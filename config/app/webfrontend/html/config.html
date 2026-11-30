@@ -812,7 +812,9 @@
   .ovp{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;background:var(--panel2);border-radius:var(--r-s);padding:8px 10px;font:inherit;color:var(--fg);cursor:pointer;text-align:left;}
   .ovp:hover{background:var(--hover-tint,var(--panel2));outline:1px solid var(--line);}
   .ovp b{font-size:14px;font-family:inherit;}
-  .ovp b.ovpd{gap:7px;min-width:0;} .ovp b.ovpd .sdot{width:8px;height:8px;}
+  .ovp b.ovpd{gap:7px;min-width:0;}
+  /* Lange Geraetenamen ohne Leerzeichen kuerzen statt die Seite zu verbreitern */
+  .ovp b.ovpd .ovpn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .ovp b.ovpd .sdot{width:8px;height:8px;}
   .ovp b.ovpd .sdot.on{box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 18%,transparent);}
   .ovp small{color:var(--muted);font-size:12px;white-space:nowrap;}
   .ovcheck{grid-column:span 1;}
@@ -2765,7 +2767,7 @@ function renderOverview(){
       '<div class="msmon" id="ovMsMon">'+msMonHTML()+'</div></button>'+
     '<div class="ovcard ovpanels"><span class="ovk">'+T('Geräte')+'</span>'+
       '<b>'+dot(online.length>0)+online.length+' / '+devs.length+' '+T('online')+'</b>'+
-      (devs.length?devSort(devs).map(d=>'<button class="ovp" data-goto="devices:list"><b class="ovpd">'+(devReconnecting(d)?'<i class="sdot wait"></i>':dot(d.online))+esc(d.name)+'</b>'+
+      (devs.length?devSort(devs).map(d=>'<button class="ovp" data-goto="devices:list"><b class="ovpd">'+(devReconnecting(d)?'<i class="sdot wait"></i>':dot(d.online))+'<span class="ovpn">'+esc(d.name)+'</span></b>'+
         '<small>'+(d.online?(d.profile?esc(d.profile):T('kein Panel')):devReconnecting(d)?T('verbindet …'):T('offline'))+'</small></button>').join('')
         :'<button class="ovp" data-goto="devices:add"><b>'+T('Noch kein Gerät verbunden')+'</b><small>'+T('Gerät hinzufügen')+' ›</small></button>')+'</div>';
   // Abfrage alle 6 s: unveraendert (und noch im Dokument) -> kein Neuaufbau, Hover/Fokus bleiben

@@ -104,7 +104,9 @@ def({ id: 'QC-B04', stage: 'pre', role: K, must: true, mode: 'auto', title: 'Sen
   o = await openPage(`${LPDEV}/?panel=sens`, { readyFn: () => typeof SENS !== 'undefined' && SENS.nightCam === true && typeof camStream === 'function', wait: 800 });
   const st = () => o.pg.evaluate(() => { const img = document.getElementById('tcam'); return { night: NIGHT.on, camnight: document.documentElement.classList.contains('camnight'), live: !!img.getAttribute('src'), still: !!img.parentElement.querySelector('canvas.camstill'), ov: !!img.parentElement.querySelector('.camnightov') }; });
   // Server-Nachrichten duerfen die simulierte Nacht nicht zuruecksetzen (tagsueber sendet lpdev night.on=false)
-  await o.pg.evaluate(() => { window.__setNight = setNight; window.__nightLog = []; setNight = on => { window.__nightLog.push(on); }; });
+  // ... und Geraete-Einstellungen vom Server nicht SENS (nightCam/prox) zuruecksetzen: der Test stellt sie lokal
+  // (sonst Race im Gesamtlauf, wenn fruehere Checks Einstellungen aendern und der Server sie neu schickt)
+  await o.pg.evaluate(() => { window.__setNight = setNight; window.__nightLog = []; setNight = on => { window.__nightLog.push(on); }; applySensors = () => {}; });
   await o.pg.evaluate(u => { lpHost.type = 'tbview'; lpHost.prox = true; lpHost.shelly = true;
     const host = document.createElement('div'); host.className = 'sv-cam-frame'; host.style.cssText = 'position:fixed;left:20px;top:20px;width:320px;height:180px;z-index:99999;background:#222;overflow:hidden';
     const img = document.createElement('img'); img.id = 'tcam'; host.appendChild(img); document.body.appendChild(host); camStream(img, u + '#?id=test', 0); }, png);

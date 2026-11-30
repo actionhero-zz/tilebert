@@ -29,6 +29,8 @@ installierten Original-LoxPanel-Version**, ohne Kollision:
 
 ## Eigene Funktionen dieses Forks
 
+- **Audioserver-Kopplung sicherer, lange Gerätenamen (0.21.6)** — Antwortet der Audioserver bei der Kopplungsprüfung mit 401/403 oder einer Weiterleitung, gehen keine Befehle ohne Anmeldung mehr an Port 7091 (sonst schließt ein gekoppelter Server den Kanal, Cover und Titel fehlen). Nachbauten mit 404 oder leerer Antwort bleiben steuerbar. Lange Gerätenamen in der Config-Übersicht werden gekürzt statt die Seite zu verbreitern. Quickcheck: Nachtkamera-Test ohne Wettlauf mit Server-Nachrichten.
+
 - **Audio-Widget wie der Audio-Baustein (0.21.5)** — Das Audio-Widget übernimmt den Aufbau der Audio-Detailansicht: Cover weichgezeichnet im Hintergrund, Raum und Zone, Titel mittig, Lautstärke-Balken rechts, Bedienpillen unten; Antippen von Titel oder Kopf öffnet die Detailansicht. Helle Cover bleiben lesbar. Loxone-Symbole werden nach dem Laden sofort neu gezeichnet. Uhr-Widget passt in jede Zellgröße, Verlauf-Widget zeigt das Hauptdiagramm ohne Abschneiden und dünnt Achsen in flachen Karten aus. Spielende Audio-Kacheln nehmen die Akzentfarbe des Themes.
 
 - **Adaptives iPad-Layout (0.21.4)** — iPads nutzen automatisch die verfügbare Browserfläche ohne pauschalen Zoom. Vorhandene Raster, Widgets und Themes bleiben erhalten; keine zusätzlichen Profile oder Einstellungen im Grid-Editor. Detailansichten und ungesendete Eingaben bleiben bei Größenänderungen erhalten. Wandpanels behalten ihre bisherige Darstellung. Stabiler Kanal bleibt 0.21.0.

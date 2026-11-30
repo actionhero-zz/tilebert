@@ -57,7 +57,7 @@ class AudioEventClient:
     # Luft. loxpanel.cfg: audiometa.response_timeout.
     PRUEF_ZEITLIMIT_S = 6
     # HTTP-Status, die nur "gerade nicht" heissen (dazu 5xx): sagen nichts
-    # ueber die Kopplung.
+    # ueber die Kopplung, der bisherige Wert bleibt.
     STATUS_UNKLAR = (408, 429)
 
     def __init__(self, host: str, port: int = 7091, user: str = "", token_provider=None,
@@ -246,6 +246,9 @@ class AudioEventClient:
           - 5xx, 408, 429, Zeitlimit, Verbindungsfehler heissen nur "gerade
             nicht" -> der bisherige Wert bleibt (None = unklar, run() prueft
             spaeter erneut).
+          - 401/403 und Weiterleitungen (3xx, werden nicht verfolgt) -> unklar
+            (None), auch eine fruehere Freigabe wird verworfen: eine verlangte
+            Anmeldung ist kein Nachweis fuer erlaubte Direktbefehle.
           - Jede andere Antwort -> nicht gekoppelt (False). Nachbauten und
             Musikserver Gen 1 antworten nicht einheitlich (auch 404, leer),
             deshalb kein strengeres Kriterium."""
@@ -253,7 +256,8 @@ class AudioEventClient:
             return
         try:
             async with self._session.get(f"http://{self.host}:{self.port}/audio/cfg/all",
-                                         timeout=aiohttp.ClientTimeout(total=self.pruef_zeitlimit_s)) as r:
+                                         timeout=aiohttp.ClientTimeout(total=self.pruef_zeitlimit_s),
+                                         allow_redirects=False) as r:
                 status, text = r.status, await r.text(errors="replace")
         except Exception as err:
             self._kopplung_unklar(f"nicht abfragbar: {str(err) or type(err).__name__}")
@@ -261,6 +265,10 @@ class AudioEventClient:
         if self.PAIRED_ERROR in text:
             paired = True
         elif status >= 500 or status in self.STATUS_UNKLAR:
+            self._kopplung_unklar(f"HTTP {status}")
+            return
+        elif status in (401, 403) or 300 <= status < 400:
+            self.paired = None
             self._kopplung_unklar(f"HTTP {status}")
             return
         else:
