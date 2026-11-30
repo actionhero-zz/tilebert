@@ -29,6 +29,8 @@ installierten Original-LoxPanel-Version**, ohne Kollision:
 
 ## Eigene Funktionen dieses Forks
 
+- **Audio-Widget wie der Audio-Baustein (0.21.5)** — Das Audio-Widget übernimmt den Aufbau der Audio-Detailansicht: Cover weichgezeichnet im Hintergrund, Raum und Zone, Titel mittig, Lautstärke-Balken rechts, Bedienpillen unten; Antippen von Titel oder Kopf öffnet die Detailansicht. Helle Cover bleiben lesbar. Loxone-Symbole werden nach dem Laden sofort neu gezeichnet. Uhr-Widget passt in jede Zellgröße, Verlauf-Widget zeigt das Hauptdiagramm ohne Abschneiden und dünnt Achsen in flachen Karten aus. Spielende Audio-Kacheln nehmen die Akzentfarbe des Themes.
+
 - **Adaptives iPad-Layout (0.21.4)** — iPads nutzen automatisch die verfügbare Browserfläche ohne pauschalen Zoom. Vorhandene Raster, Widgets und Themes bleiben erhalten; keine zusätzlichen Profile oder Einstellungen im Grid-Editor. Detailansichten und ungesendete Eingaben bleiben bei Größenänderungen erhalten. Wandpanels behalten ihre bisherige Darstellung. Stabiler Kanal bleibt 0.21.0.
 
 - **Kamera-Ladeplatzhalter (0.21.3)** — Beim Kamerawechsel überbrückt ein statischer Skeleton in Theme-Farben die Ladezeit bis zum ersten Bild. Ohne zusätzliche Timer, Animationen oder Streams; Kameratasten bleiben bedienbar. Die Installationsmeldung zeigt den IP-Platzhalter wieder vollständig. Stabiler Kanal bleibt 0.21.0.

@@ -237,28 +237,8 @@
   @keyframes eflowin{0%{transform:translate(var(--dx),var(--dy));opacity:0}12%{opacity:1}80%{opacity:1}100%{transform:translate(0,0);opacity:0}}
   .screen.split #tabs{grid-column:1 / -1;grid-row:2;}   /* Tab-Leiste ueber volle Breite */
   .screen.split .conn{grid-column:1;grid-row:1;place-self:start start;margin:6px;}
-  /* Player-Pane Innenaufbau (Cover gross oben, Titel, Transport, Lautstaerke) */
-  /* Cover = zentriertes QUADRAT, passt in die verfuegbare Flaeche (Breite ODER
-     Hoehe, je nachdem was kleiner ist) -> kein Abschneiden bei flachem Tablet. */
-  #playerpane .ppcover{flex:1;min-height:0;display:grid;place-items:center;color:var(--muted);}
-  #playerpane .ppcover>*{grid-area:1/1;}   /* Note-Platzhalter + Cover uebereinander */
-  /* Cover als zentriertes Quadrat, das in die Flaeche passt, ABER nach oben
-     begrenzt ist: sonst fuellt z.B. ein Senderlogo die halbe Seite. */
-  #playerpane .ppcover img{max-width:min(100%,300px);max-height:min(100%,300px);
-    aspect-ratio:1;object-fit:cover;
-    border-radius:var(--r-m);opacity:0;transition:opacity .2s;}
-  #playerpane .ppcover .coverph{width:96px;height:96px;display:grid;place-items:center;
-    background:rgba(var(--wash,255,255,255),.06);border-radius:var(--r-m);}
-  #playerpane .ppcover .coverph svg{width:56px;height:56px;}
-  #playerpane .pptitle{font-size:18px;font-weight:600;text-align:center;line-height:1.2;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  #playerpane .ppsub{font-size:14px;color:var(--muted);text-align:center;margin-top:-4px;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  #playerpane .pptrans{display:flex;gap:14px;justify-content:center;align-items:center;}
-  #playerpane .ppvol{display:flex;align-items:center;gap:8px;}
-  #playerpane .ppvol .sico{color:var(--muted);} #playerpane .ppvol .sico svg{width:20px;height:20px;}
-  #playerpane .ppvol .sld{flex:1;}
-  #playerpane .ppvol .sval{min-width:34px;text-align:right;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;}
+  /* Player-Pane = Audio-Widget (playerCardHtml), fuellt die Pane */
+  #playerpane .ppw{flex:1 1 0;min-height:0;} #playerpane .ppw>.svw-card{flex:1;min-width:0;}
   /* Scrollbarer Kachelbereich: var(--cols) Spalten x var(--rows) Reihen sichtbar */
   .grid{--gap:10px;grid-area:1/1;
     display:grid;grid-template-columns:repeat(var(--cols,2),1fr);
@@ -468,6 +448,13 @@
     display:grid;place-items:center;color:var(--ink);flex:0 0 auto;}
   .tctrls .tb:active{transform:scale(.92);background:rgba(var(--wash,255,255,255),.18);}
   .tctrls .tb svg{width:16px;height:16px;}
+  /* Kleine Zellen im 3er-Raster (1 Reihe hoch): Transport wie die anderen Schnellbedienungen
+     oben rechts; 1x1 hat nur fuer Play/Pause Platz. Unten waere er abgeschnitten. */
+  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile:has(.tctrls){position:relative;}
+  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls{position:absolute;top:10px;right:12px;margin:0;}
+  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls .tb{width:30px;height:30px;position:relative;}
+  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls .tb::after{content:"";position:absolute;inset:-7px;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile .tctrls .tb:not([data-c="1"]){display:none;}
   /* "nichts hier" im Kachelraster. Nur dort: ein globales .empty traf auch die
      Leerfelder vor dem 1. im Monatskalender (fp-mon-c empty), die dann eine ganze
      Zeile belegten - jeder Monat begann so am Montag. */
@@ -637,7 +624,6 @@
     background:var(--panel2);color:var(--fg);font-size:20px;line-height:1;display:grid;
     place-items:center;cursor:pointer;user-select:none;-webkit-user-select:none;}
   .sbtn:active{background:var(--glow);color:var(--on-glow,#04121f);}
-  #playerpane .ppvol .sbtn{width:30px;height:30px;font-size:18px;}
   /* Einheitliche Lautstaerke-/Wert-Leiste fuer BEIDE Player (Vollseite + Pane).
      Fuellung ueber --p (Prozent, per JS gesetzt) statt natives accent-color,
      damit sie auf jedem WebView gleich aussieht und der Track nie verschwindet.
@@ -794,11 +780,20 @@
   .svw-clock{display:flex;flex-direction:column;justify-content:center;gap:6px;color:var(--ink);}
   .svw-clock.al-left{align-items:flex-start;padding-left:10px;} .svw-clock.al-center{align-items:center;}
   .svw-clock.al-right{align-items:flex-end;padding-right:10px;}
-  .svw-clock .t{font-weight:300;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums;font-size:46px;}
-  .svw-clock .d{color:var(--muted);font-size:13px;text-transform:capitalize;}
+  .svw-clock .t{font-weight:300;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums;font-size:46px;white-space:nowrap;}
+  .svw-clock .d{color:var(--muted);font-size:13px;text-transform:capitalize;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* Nie breiter als die Zelle: Obergrenze aus Zellbreite / Zeichenzahl (--n, "07:46 AM" ist laenger als "07:46") */
+  .svw-clock{container-type:size;min-height:0;overflow:hidden;}
+  .svw-clock .t{max-width:100%;}
+  @supports (width:1cqw){ .svw-clock .t{font-size:min(var(--clk-px,46px),calc(100cqw / (var(--n,5) * .7)),58cqh);}
+    .svw-clock .d{font-size:min(var(--clk-d,13px),14cqh);} }
+  .svw[data-sz="2x1"] .svw-clock{--clk-px:84px;--clk-d:15px;} .svw[data-sz="3x1"] .svw-clock{--clk-px:100px;--clk-d:18px;}
+  .svw[data-sz="2x2"] .svw-clock{--clk-px:124px;--clk-d:20px;}
   .svw[data-sz="2x1"] .svw-clock .t{font-size:84px;} .svw[data-sz="2x1"] .svw-clock .d{font-size:15px;}
   .svw[data-sz="3x1"] .svw-clock .t{font-size:100px;} .svw[data-sz="3x1"] .svw-clock .d{font-size:18px;}
   .svw[data-sz="2x2"] .svw-clock .t{font-size:124px;} .svw[data-sz="2x2"] .svw-clock .d{font-size:20px;}
+  @supports (width:1cqw){ .svw[data-sz] .svw-clock .t{font-size:min(var(--clk-px,46px),calc(100cqw / (var(--n,5) * .7)),58cqh);}
+    .svw[data-sz] .svw-clock .d{font-size:min(var(--clk-d,13px),14cqh);} }
   /* Wetter/Kalender: gleiche Bausteine wie der klassische Screensaver, in einer Karte */
   .svw .svw-wx,.svw .svw-cal{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-tile,16px);
     padding:12px;gap:10px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;}
@@ -896,26 +891,54 @@
   .svw .svw-wxd .fp-det{grid-template-columns:repeat(3,1fr);gap:6px;}
   .svw .svw-wxd .fp-det>div{padding:6px 8px;}
   .svw .svw-energy .epane-host{flex:1;min-height:0;display:flex;flex-direction:column;}
-  .svw .svw-chart{overflow-y:auto;}
+  /* Diagramme teilen sich die Kartenhoehe wie in der Verlaufs-Pane (paintChart misst .chsvg) */
+  .svw .svw-chart{overflow:hidden;}
+  .svw .svw-chart .chart{flex:1 1 0;min-height:0;display:flex;flex-direction:column;padding:4px 0 0;}
+  .svw .svw-chart .chbody,.svw .svw-chart .chsvg{flex:1 1 0;min-height:0;}
+  .svw .svw-chart .chbody{display:flex;flex-direction:column;}
+  /* Karte zeigt nur das Hauptdiagramm (weitere stehen in der Detailansicht); einzeilig ohne Legende */
+  .svw .svw-chart .chart~.chart{display:none;}
+  .svw[data-sz$="x1"] .svw-chart .chleg{display:none;}
   .svw .svw-chart .cphead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
   .svw .svw-chart .cpname{font-weight:650;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .svw .svw-chart .cpval{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;}
-  .svw .svw-player{flex-direction:row;align-items:center;gap:14px;}
-  .svw .svw-player .spc{flex:none;height:100%;max-height:220px;aspect-ratio:1;border-radius:var(--r-m);overflow:hidden;
-    background:var(--screen);display:grid;place-items:center;color:var(--muted);position:relative;}
-  .svw .svw-player .spc svg{width:40%;height:40%;opacity:.5;}
-  .svw .svw-player .spc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;}
-  .svw .svw-player .spi{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;}
-  .svw .svw-player .spt{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .svw .svw-player .sps{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .svw .svw-player .sptr,.svw .svw-player .spv{display:flex;gap:6px;align-items:center;}
-  .svw .svw-player .btn{flex:none;width:44px;height:44px;min-height:0;min-width:0;padding:0;border-radius:50%;
-    display:grid;place-items:center;font-size:20px;}
-  .svw .svw-player .btn.big{width:54px;height:54px;}
-  .svw .svw-player .btn svg{width:22px;height:22px;}
-  .svw .svw-player .spv span{min-width:36px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums;}
-  .svw[data-sz="2x2"] .svw-player,.svw[data-sz="3x3"] .svw-player{flex-direction:column;align-items:stretch;}
-  .svw[data-sz="2x2"] .svw-player .spc,.svw[data-sz="3x3"] .svw-player .spc{height:auto;flex:1;min-height:0;align-self:center;}
+  /* Audio-Widget = Detailansicht des Audio-Bausteins im Kleinen (dcover, dhead, amid, avol, brow.act).
+     Groessen folgen der Kartenbreite (cqi); alte WebViews ohne cqi nehmen die festen Werte davor. */
+  .svw .svw-player{position:relative;container-type:inline-size;gap:8px;
+    display:grid;grid-template:"h v" auto "t v" minmax(0,1fr) "r r" auto / minmax(0,1fr) auto;}
+  /* Lautstaerke rechts ueber volle Hoehe (Kopf+Titel), sonst bleibt der Balken in flachen Karten ein Stummel */
+  .svw .svw-player .amid{display:contents;} .svw .svw-player .amid .amsp{display:none;}
+  .svw .svw-player .dhead{grid-area:h;min-width:0;} .svw .svw-player .amt{grid-area:t;min-height:0;}
+  .svw .svw-player .avol{grid-area:v;} .svw .svw-player .sptr{grid-area:r;}
+  .svw .svw-player>:not(.dcover),.svw .svw-player .amid>*{position:relative;z-index:1;}
+  .svw .svw-player{--cov-bg:var(--tile);}
+  .svw .svw-player .dcover::after{background:linear-gradient(90deg,transparent 0%,var(--tile) 85%);}
+  .saver .svw .svw-player{--cov-bg:var(--bg);}
+  .saver .svw .svw-player .dcover::after{background:linear-gradient(90deg,transparent 0%,var(--bg) 85%);}   /* Dashboard-Karte ist durchscheinend */
+  .svw .svw-player .dhead .droom{font-size:11px;}
+  .svw .svw-player .dhead .dname{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .svw .svw-player .amt{gap:2px;}
+  .svw .svw-player .amt b{font-size:18px;font-size:clamp(16px,7cqi,26px);max-width:100%;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+  .svw .svw-player .amt span{font-size:13px;font-size:clamp(13px,4.5cqi,18px);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .svw .svw-player .avol{width:36px;gap:4px;}
+  .svw .svw-player .avol .btn{height:36px;width:36px;position:relative;}
+  .svw .svw-player .avol .btn::after{content:"";position:absolute;inset:-4px 0;}   /* Tippflaeche 44 px */
+  .svw .svw-player .avol .btn svg{width:18px;height:18px;}
+  .svw .svw-player .avbar{min-height:24px;}
+  .svw .svw-player .avbar b{font-size:13px;margin-bottom:4px;}
+  .svw .svw-player .brow.act{min-height:0;gap:6px;flex:none;}
+  .svw .svw-player .brow.act .btn{height:44px;padding:0 6px;}
+  .svw .svw-player .brow.act .btn.icon.mini{height:44px;}
+  .svw .svw-player .brow.act .btn svg{width:22px;height:22px;}
+  /* Ohne Cover liegt alles auf tile: Flaechen leicht getoent statt tile auf tile */
+  .svw .svw-player:not(.hascov) :is(.brow.act .btn:not(.on),.avol .btn){background:rgba(var(--wash,255,255,255),.10);}
+  /* Schmale Karte (2x2 im 3er-Raster, Handy): alle Knoepfe gleich breit */
+  @container (max-width:320px){
+    .svw .svw-player .brow.act{gap:4px;}
+    .svw .svw-player .brow.act .btn,.svw .svw-player .brow.act .btn.icon.mini{flex:1 1 0;height:38px;padding:0;}
+    .svw .svw-player .brow.act .btn svg{width:20px;height:20px;}
+  }
   /* Menueleiste des Dashboards: links Statussymbole, rechts das X (optional
      je Profil) im Stil eines Tab-Symbols */
   .saver .sv-bar{display:none;}
@@ -1396,6 +1419,12 @@
   /* Audio: Cover transparent im Hintergrund, Titel mittig, Lautstaerke-Balken rechts */
   .dcover{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;border-radius:inherit;}
   .dcover img{width:100%;height:100%;object-fit:cover;opacity:.45;}
+  /* Helle/unruhige Cover: weichzeichnen (Schrift im Bild konkurriert nicht mit dem Titel)
+     und Texte mit einem Hof in Kartenfarbe absetzen. Schwache Panels (lite) ohne Filter. */
+  .dcover img{filter:blur(10px) saturate(1.15);transform:scale(1.12);}
+  html.lite .dcover img{filter:none;transform:none;opacity:.3;}
+  .dcover~.dhead .droom,.dcover~.dhead .dname,.dcover~* .dhead .droom,.dcover~* .dhead .dname,.dcover~* .amt b,.dcover~* .amt span{
+    text-shadow:0 0 3px var(--cov-bg,var(--face,var(--bg))),0 0 12px var(--cov-bg,var(--face,var(--bg)));}
   .dcover::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 0%,var(--face) 85%);}
   .amid{flex:1 1 auto;min-height:0;align-self:stretch;display:flex;gap:12px;align-items:stretch;}
   .amid .amsp{width:44px;flex:none;}
@@ -1865,7 +1894,6 @@
   .updown .ub:last-child::after{inset:-2px -7px -14px;}
   /* Regler -/+ (32 bzw. 30 px) und Betriebsart-Chip der Raumregelung (30 px hoch): unsichtbar auf 44 px */
   .sbtn{position:relative;} .sbtn::after{content:"";position:absolute;inset:-7px;}
-  #playerpane .ppvol .sbtn::after{inset:-7px;}
   .pchiphit{display:inline-flex;flex:none;max-width:100%;padding:7px 2px;margin:-7px -2px;cursor:pointer;}   /* 30 px Chip, 44 px Tippflaeche */
   /* Handy und 2x2-Raster: Kachelname zweizeilig statt nach einer Zeile abgeschnitten */
   .grid.cells.g2 .svw[data-sz="1x1"] .tile .name,
@@ -2477,7 +2505,7 @@ let gridCols = 2;   // effektive Spalten der aktuellen Ansicht (Vollbreit-Pane -
 let gridRows = 2;   // effektive sichtbare Zeilen pro Seite
 let profCols = 2, profRows = 2;   // Profil-Standard (aus dem Theme); Vollbreit ueberschreibt auf 4x2
 let _lastWide = null;   // zuletzt gerenderte Quer/Hoch-Entscheidung (fuer resize-Nachzug, s. render())
-let _playerBuilt = false, _playerVolDrag = false;   // fester Player (Split-Layout)
+let _playerBuilt = false;   // fester Player (Split-Layout)
 // Split-Pane pro Tab: panesCfg = {tabKennung -> "weather"|"calendar"|"wide"|"player:<zone>"|"energy:<uuid>"|"camera:<uuid>"}
 // (vom Server). themeFill = "Bildschirm fuellen" (gilt jetzt auch im Split).
 // curPlayerZone = zuletzt an den Server gemeldete Player-Zone (setplayer).
@@ -2937,7 +2965,7 @@ function askPin(cb,msg){
 let DEV_TOK='', DEV_BTN=false;
 const DS={el:null, d:null, view:'', panelSel:null, idle:0, q:Promise.resolve(), err:''};
 const DS_IDLE_MS=60000;
-const DS_EN={"Zyklus":"Cycle","Bedarf":"Demand","Zeitraum":"Period","Mindestlaufzeit":"Minimum runtime","von der Logik vorgegeben":"Defined by logic","Zyklus starten":"Start cycle","Zyklus abbrechen":"Cancel cycle","Zyklus wirklich abbrechen?":"Really cancel the cycle?","Der geplante Zyklus wird beendet.":"The scheduled cycle will end.","Weiterlaufen lassen":"Keep running","Schließen":"Close",'Gesperrt':'Locked','Typ nicht unterstützt':'Type not supported','Senden':'Send','Zeichen / ? # \\ sind nicht möglich':'Characters / ? # \\ are not possible','Rot':'Red','Orange':'Orange','Gelb':'Yellow','Grün':'Green','Türkis':'Cyan','Blau':'Blue','Violett':'Violet','Pink':'Pink','Einstellungen':'Settings','Einmal':'Once','Täglich':'Daily','Aktiv':'Active','Abbrechen':'Cancel','Übernehmen':'Apply','Effekte':'Effects','Animation':'Animation','Keine':'None','Mittel':'Medium','Viel':'High',
+const DS_EN={"Zyklus":"Cycle",'Leiser':'Volume down','Lauter':'Volume up',"Bedarf":"Demand","Zeitraum":"Period","Mindestlaufzeit":"Minimum runtime","von der Logik vorgegeben":"Defined by logic","Zyklus starten":"Start cycle","Zyklus abbrechen":"Cancel cycle","Zyklus wirklich abbrechen?":"Really cancel the cycle?","Der geplante Zyklus wird beendet.":"The scheduled cycle will end.","Weiterlaufen lassen":"Keep running","Schließen":"Close",'Gesperrt':'Locked','Typ nicht unterstützt':'Type not supported','Senden':'Send','Zeichen / ? # \\ sind nicht möglich':'Characters / ? # \\ are not possible','Rot':'Red','Orange':'Orange','Gelb':'Yellow','Grün':'Green','Türkis':'Cyan','Blau':'Blue','Violett':'Violet','Pink':'Pink','Einstellungen':'Settings','Einmal':'Once','Täglich':'Daily','Aktiv':'Active','Abbrechen':'Cancel','Übernehmen':'Apply','Effekte':'Effects','Animation':'Animation','Keine':'None','Mittel':'Medium','Viel':'High',
   'Kontrast':'Contrast','Lichtszenen':'Light scenes','Werte groß':'Large values','Animierte Symbole':'Animated icons','‹ Zurück':'‹ Back','Panel':'Panel','Töne':'Sounds','Klingel':'Doorbell','Alarm':'Alarm','Wecker':'Alarm clock',
   'Hinweis':'Notice','Tipp':'Tap','Nachts abdunkeln':'Dim at night','Präsenzerkennung':'Presence detection','Helligkeit':'Brightness','Auto':'Auto','Fest':'Fixed',
   'Standard':'Default','Helligkeit fest':'Fixed brightness','geändert':'changed','Auf Standard zurücksetzen':'Reset to default','Alarm ausschalten?':'Turn alarm off?',
@@ -3436,16 +3464,19 @@ function loxSvgClean(txt){
       out+='<'+t+a+'>'+walk(c,f,st)+'</'+t+'>'; } return out; };
   const inner=walk(root,root.getAttribute('fill')||'black',root.getAttribute('stroke')||'none'); return inner.length>20&&inner.length<20000?inner:null;
 }
+let loxIcoN=0;
 async function loadLoxIcons(){
   let changed=false;
   await Promise.all(Object.entries(LOX_ICONS).map(async([k,n])=>{
-    const key='loxi1:'+n; let inner=null;
+    const key='loxi2:'+n; let inner=null;   // loxi2: alte Eintraege (auch falsche) verwerfen
     try{ inner=localStorage.getItem(key); }catch(e){}
     if(!inner){ try{ const r=await fetch('/icon?p=IconsFilled/'+n+'.svg'); if(r.ok){ inner=loxSvgClean(await r.text());
         if(inner){ try{ localStorage.setItem(key,inner); }catch(e){} } } }catch(e){} }
     if(inner){ ICONS[k]=inner; STROKE_ICONS[k]=1; changed=true; }
   }));
-  if(changed&&typeof render==='function'){ try{ render(); }catch(e){} }
+  if(changed){ loxIcoN++;   // Live-Widgets zeichnen sonst bei gleichen Daten nicht neu
+    if(typeof render==='function'){ try{ render(); }catch(e){} }
+    if(typeof renderSaverGrid==='function'){ try{ renderSaverGrid(); }catch(e){} } }
 }
 setTimeout(loadLoxIcons,0);
 function cellIco(n){ return STROKE_ICONS[n]?svg(ICONS[n]):svgF(ICONS[n]||ICONS.info); }
@@ -3792,11 +3823,14 @@ function paintChart(box,b){
   const id='chg'+(++chSeq), c0=CH_COLORS[0];
   let s='<defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:'+c0+';stop-opacity:.28"/>'+
         '<stop offset="1" style="stop-color:'+c0+';stop-opacity:0"/></linearGradient></defs>';
-  const yt=b.kind==='digital'?[[0,'Aus'],[1,'Ein']]:[lo,(lo+hi)/2,hi].map(v=>[v,chNum(v,dec)]);
+  let yt=b.kind==='digital'?[[0,'Aus'],[1,'Ein']]:[lo,(lo+hi)/2,hi].map(v=>[v,chNum(v,dec)]);
+  // Flache Diagramme (einzeilige Widgets): Achsenbeschriftung ausduennen statt uebereinander
+  const ph=H-pT-pB; if(ph<28) yt=[]; else if(ph<56 && yt.length>2) yt=[yt[0],yt[yt.length-1]];
   yt.forEach(([v,l])=>{ s+='<line class="chgrid" x1="'+pL+'" x2="'+(W-pR)+'" y1="'+f(Y(v))+'" y2="'+f(Y(v))+'"/>'+
     '<text class="chax" x="2" y="'+f(Y(v)+4)+'" text-anchor="start">'+esc(l)+'</text>'; });
   const tk=chTicks(t0,t1);
-  tk.ticks.forEach(t=>{ const x=X(t), a=x<pL+18?'start':(x>W-pR-18?'end':'middle');
+  const tstep=(W-pL-pR)/Math.max(1,tk.ticks.length)<46?2:1;   // schmal: jede zweite Zeitmarke
+  tk.ticks.filter((t,i)=>i%tstep===0).forEach(t=>{ const x=X(t), a=x<pL+18?'start':(x>W-pR-18?'end':'middle');
     s+='<line class="chvgrid" x1="'+f(x)+'" x2="'+f(x)+'" y1="'+pT+'" y2="'+(H-pB)+'"/>'+
        '<text class="chax" x="'+f(x)+'" y="'+(H-6)+'" text-anchor="'+a+'">'+chTime(t,tk.day?Infinity:0)+'</text>'; });
   const leg=[];
@@ -4490,7 +4524,7 @@ function updateGrid(items){
     if(it.controls){ const tbs=n.querySelectorAll('.tctrls .tb');
       if(tbs.length===it.controls.length) it.controls.forEach((c,ci)=>{ const b=tbs[ci]; if(!b) return;
         b._cmd=c.cmd; b._secured=it.secured;
-        const nh=svgF(ICONS[c.icon]||ICONS.info); if(b._ih!==nh){ b._ih=nh; b.innerHTML=nh; } }); }   // _ih: zurueckgelesenes SVG-innerHTML weicht immer ab
+        const nh=cellIco(c.icon); if(b._ih!==nh){ b._ih=nh; b.innerHTML=nh; } }); }   // _ih: zurueckgelesenes SVG-innerHTML weicht immer ab
     if(it.toggle){ const sw=n.querySelector('.tswitch');
       if(sw) sw.classList.toggle('on', !!it.toggle.on); }   // Zustand live nachziehen (z.B. von woanders geschaltet)
     if(typeof it.blind === 'number'){ const sh=n.querySelector('.blindico .sh');
@@ -4576,7 +4610,7 @@ function tileHtml(it, extraCls){
   // per CLICK gebunden (kein Scroll-Wisch-Konflikt).
   const prevnext = it.prevnext
     ? '<span class="prevnext" data-prevnext="1"><span class="ub" data-dir="prev">'+svg('<path d="m15 6-6 6 6 6"/>')+'</span><span class="ub" data-dir="next">'+svg('<path d="m9 6 6 6-6 6"/>')+'</span></span>' : '';
-  const ctrls = it.controls ? '<div class="tctrls">'+it.controls.map((c,i)=>'<span class="tb" data-c="'+i+'">'+svgF(ICONS[c.icon]||ICONS.info)+'</span>').join('')+'</div>' : '';
+  const ctrls = it.controls ? '<div class="tctrls">'+it.controls.map((c,i)=>'<span class="tb" data-c="'+i+'">'+cellIco(c.icon)+'</span>').join('')+'</div>' : '';
   const tone = tileTone(it);
   const ts=it.style||{};
   const stStr = tileVarStyle(it);
@@ -5621,7 +5655,7 @@ function tickSaverClocks(d){
   d=d||nowDate();
   document.querySelectorAll('.svw-clock').forEach(c=>{
     const t=c.querySelector('.t'), ts=fmtCached('t').format(d);
-    if(t&&t.textContent!==ts) t.textContent=ts;
+    if(t&&t.textContent!==ts){ t.textContent=ts; c.style.setProperty('--n', ts.length); }
     const dd=c.querySelector('.d'); if(dd){ const ds=dd.dataset.fmt==='long'
       ? fmtCached('dl').format(d)
       : fmtCached('ds').format(d);
@@ -5699,12 +5733,20 @@ function svWidgetHTML(it, sd){
     return '<div class="svw-card svw-chart"><div class="cphead"><div class="cpname"></div><div class="cpval"></div></div>'+
       (c.blocks||[]).map(b=>chartBoxHtml(Object.assign({},b,{ranges:null}))).join('')+'</div>';
   }
-  if(it.type==='player') return svLive(it, sd)
-    ? '<div class="svw-card svw-player"><div class="spc">'+svg(ICONS.music)+'<img alt=""></div><div class="spi">'+
-      '<div class="spt"></div><div class="sps"></div><div class="sptr"></div>'+
-      '<div class="spv"><div class="btn" data-v="-5">−</div><span></span><div class="btn" data-v="5">+</div></div></div></div>'
+  // Audio wie die Detailansicht des Audio-Bausteins: Cover blass im Hintergrund,
+  // Kopf (Raum + Zone), Titel mittig, Lautstaerke-Balken rechts, Pillen unten.
+  if(it.type==='player') return svLive(it, sd) ? playerCardHtml()
     : '<div class="svw-empty">Audio lädt …</div>';
   return '';
+}
+// Geruest des Audio-Widgets (auch Split-Player): Bausteine der Audio-Detailansicht
+function playerCardHtml(){
+  return '<div class="svw-card svw-player"><div class="dcover" aria-hidden="true"><img alt=""></div>'+
+      '<div class="dhead"><div class="droom"></div><div class="dname"></div></div>'+
+      '<div class="amid"><div class="amsp"></div><div class="amt"><b class="spt"></b><span class="sps"></span></div>'+
+      '<div class="avol"><div class="btn" data-av="1" role="button" aria-label="'+esc(dsT('Lauter'))+'">'+svg(ICONS.plus)+'</div>'+
+      '<div class="avbar"><i></i><b></b></div><div class="btn" data-av="-1" role="button" aria-label="'+esc(dsT('Leiser'))+'">'+svg(ICONS.minus)+'</div></div></div>'+
+      '<div class="brow act sptr"></div></div>';
 }
 function svLive(it, sd){
   sd=sd||saverData||{};
@@ -5717,37 +5759,40 @@ function svLive(it, sd){
 function svPaintLive(cell, it, sd){
   const d=svLive(it, sd); if(!d) return;
   if(it.type==='energy'){ const h=cell.querySelector('.epane-host'); if(h) paintEnergy(h,d,2); return; }
-  const key=JSON.stringify(d); if(cell._live===key) return; cell._live=key;
+  const key=loxIcoN+JSON.stringify(d); if(cell._live===key) return; cell._live=key;
   if(it.type==='chart'){
     const pg=cell.querySelector('.svw-chart'); if(!pg) return;
     pg.querySelector('.cpname').textContent=d.name||''; pg.querySelector('.cpval').textContent=d.value||'';
     paintCharts(pg, d.blocks||[]); return;
   }
-  if(it.type==='player') svPaintPlayer(cell, d);
+  if(it.type==='player') svPaintPlayer(cell, d, it.uuid);
 }
-// Audio-Widget: Cover, Titel, Transport-Buttons und Lautstaerke +/- (gleiche
-// Bloecke wie der Split-Player, {k:cover|title|row|slider}).
-function svPaintPlayer(cell, d){
-  const cover=d.find(b=>b.k==='cover'), title=d.find(b=>b.k==='title'), row=d.find(b=>b.k==='row'), sl=d.find(b=>b.k==='slider');
-  const img=cell.querySelector('.spc img');
-  if(img){ const src=cover&&cover.src;
-    if(src){ if(img.getAttribute('src')!==src){ img.onload=()=>img.style.opacity='1'; img.onerror=()=>img.style.opacity='0'; img.src=src; } }
-    else { img.removeAttribute('src'); img.style.opacity='0'; } }
-  cell.querySelector('.spt').textContent=title?(title.text||''):'';
-  cell.querySelector('.sps').textContent=title?(title.sub||''):'';
-  const tr=cell.querySelector('.sptr'), cells=(row&&row.cells)||[];
+// Audio-Widget: Bloecke wie der Split-Player ({k:dhead|cover|title|row|slider}),
+// gezeichnet mit den Bausteinen der Audio-Detailansicht (dcover, amid, avol, brow.act).
+function svPaintPlayer(cell, d, id){
+  const pick=k=>d.find(b=>b.k===k);
+  const hd=pick('dhead'), cover=pick('cover'), title=pick('title'), row=pick('row'), sl=pick('slider');
+  const card=cell.querySelector('.svw-player'); if(!card) return;
+  // Kopf/Titel antippen -> Detailansicht wie bei der Kachel (Lautstaerke/Pillen bedienen sich selbst)
+  if(id&&card._id!==id){ if(!card._id) card.querySelectorAll('.dhead,.amt').forEach(n=>n.addEventListener('click',ev=>{ ev.stopPropagation(); qsGo(cell, card._id); })); card._id=id; }
+  const img=card.querySelector('.dcover img'), src=cover&&cover.src;
+  card.classList.toggle('hascov', !!src);
+  if(src){ if(img.getAttribute('src')!==src){ img.style.opacity='0'; img.onload=()=>img.style.opacity=''; img.onerror=()=>img.style.opacity='0'; img.src=src; } }
+  else img.removeAttribute('src');
+  card.querySelector('.dhead .droom').textContent=hd?(hd.room||''):'';
+  card.querySelector('.dhead .dname').textContent=hd?(hd.name||''):'';
+  card.querySelector('.spt').textContent=title?(title.text||''):'';
+  card.querySelector('.sps').textContent=title?(title.sub||''):'';
   // Knoepfe nur bei geaendertem Aufbau neu (Lautstaerke/Titel aendern sich oft); Befehl haengt am Knoten (_c)
-  const th=cells.map((c,i)=>'<div class="btn'+(c.icon?' icon':'')+(c.big?' big':'')+'" data-c="'+i+'">'+
-    (c.icon?svgF(ICONS[c.icon]||ICONS.info):esc(c.label||''))+'</div>').join('');
-  if(tr._h!==th){ tr._h=th; tr.innerHTML=th;
+  const tr=card.querySelector('.sptr'), cells=(row&&row.cells)||[];
+  const th=cells.map(cellHtml).join('');
+  if(tr._h!==th){ tr._h=th; tr.innerHTML=th; tr.className='brow act sptr'+actCls(cells);
     tr.querySelectorAll('[data-c]').forEach(n=>n.addEventListener('pointerdown',ev=>{ ev.preventDefault(); const c=n._c; if(c&&c.cmd) sendCmdQ(c.cmd.uuid,c.cmd.cmd); })); }
   tr.querySelectorAll('[data-c]').forEach(n=>{ n._c=cells[+n.dataset.c]; });
-  const v=cell.querySelector('.spv'); if(!v) return;
-  v.style.display=(sl&&sl.cmd)?'':'none';
-  v.querySelector('span').textContent=sl?String(sl.value):'';
-  v.querySelectorAll('[data-v]').forEach(b=>b.onpointerdown=ev=>{ ev.preventDefault(); if(!sl||!sl.cmd) return;
-    const nv=Math.max(0,Math.min(100,(+sl.value||0)+(+b.dataset.v)));
-    sendCmdQ(sl.cmd.uuid,sl.cmd.tmpl.replace('{v}',nv)); });
+  // Lautstaerke: derselbe Balken wie in der Detailansicht (einmal binden, dann nur Werte)
+  const av=card.querySelector('.avol'); av.hidden=!(sl&&sl.cmd);
+  if(sl&&sl.cmd){ const vol={value:+sl.value||0, min:sl.min??0, max:sl.max??100, cmd:sl.cmd};
+    if(!card._am) bindAudio(card,{vol}); else { card._am.vol=vol; avPaint(card,vol); } }
 }
 // ---- Schnellstart (Widget "quick") ----
 // Zeilen kommen vom Server (wd.quick[uuid] = {name, room, kind, state, on, move, pct, hold, secured,
@@ -7002,57 +7047,13 @@ function showNotify(text, level, secs){
   lpToast('lpnotifyMsg', text, level==='crit'?'crit':(level==='warn'?'warn':'ok'), Math.max(1,(secs||5)));
   hideSaver();
 }
-// Fester Player im Split-Layout (linke Spalte). Baut das Grundgeruest einmal
-// auf und aktualisiert danach nur Cover/Titel/Transport/Lautstaerke in-place
-// (kein Neu-Rendern bei jedem 0.3s-Update -> kein Cover-Flackern).
+// Fester Player im Split-Layout: dasselbe Geruest wie das Audio-Widget, einmal
+// gebaut, danach nur in-place aktualisiert (kein Cover-Flackern bei 0.3s-Updates).
 function renderPlayer(blocks){
   const pane=el('playerpane'); if(!pane||!Array.isArray(blocks)) return;
-  const cover=blocks.find(b=>b.k==='cover');
-  const title=blocks.find(b=>b.k==='title');
-  const row=blocks.find(b=>b.k==='row');
-  const sl=blocks.find(b=>b.k==='slider');
-  if(!_playerBuilt){
-    pane.innerHTML=
-      '<div class="fp-page solo pppage">'+
-      '<div class="ppcover"><div class="coverph">'+svg(ICONS.music)+'</div><img id="ppimg" alt=""></div>'+
-      '<div class="pptitle" id="pptitle"></div>'+
-      '<div class="ppsub" id="ppsub"></div>'+
-      '<div class="pptrans" id="pptrans"></div>'+
-      '<div class="ppvol"><span class="sico">'+svg(ICONS.vol)+'</span>'+
-        '<button type="button" class="sbtn" data-sd="dn">−</button>'+
-        '<input type="range" class="sld" id="ppsld" min="0" max="100" value="0">'+
-        '<button type="button" class="sbtn" data-sd="up">+</button><span class="sval" id="ppsldv">0</span></div>'+
-      '</div>';
-    const s=el('ppsld');
-    pane.querySelector('.ppvol .sbtn[data-sd="dn"]').addEventListener('pointerdown',ev=>{ ev.preventDefault(); nudgeSld(s,-SLD_STEP,el('ppsldv')); });
-    pane.querySelector('.ppvol .sbtn[data-sd="up"]').addEventListener('pointerdown',ev=>{ ev.preventDefault(); nudgeSld(s,SLD_STEP,el('ppsldv')); });
-    s.addEventListener('input',()=>{ _playerVolDrag=true; sldFill(s); el('ppsldv').textContent=s.value; });
-    s.addEventListener('change',()=>{ _playerVolDrag=false;
-      if(s._uuid&&s._tmpl) sendCmdQ(s._uuid,s._tmpl.replace('{v}',s.value)); });
-    _playerBuilt=true;
-  }
-  // Cover nur bei Aenderung neu laden (sonst Flackern)
-  const img=el('ppimg');
-  if(img){ if(cover&&cover.src){ if(img.getAttribute('src')!==cover.src){
-        img.onload=()=>img.style.opacity='1'; img.onerror=()=>img.style.opacity='0'; img.src=cover.src; } }
-    else { img.removeAttribute('src'); img.style.opacity='0'; } }
-  el('pptitle').textContent=title?(title.text||''):'';
-  el('ppsub').textContent=title?(title.sub||''):'';
-  // Transport-Buttons: einmal bauen, dann Icon+cmd in-place aktualisieren
-  const tr=el('pptrans'), cells=(row&&row.cells)||[];
-  if(tr){
-    if(tr.children.length!==cells.length){
-      tr.innerHTML=cells.map((c,i)=>'<div class="btn'+(c.icon?' icon':'')+(c.big?' big':'')+'" data-c="'+i+'"></div>').join('');
-      tr.querySelectorAll('[data-c]').forEach(n=>n.addEventListener('pointerdown',ev=>{ ev.preventDefault();
-        if(n._cmd) sendCmdQ(n._cmd.uuid,n._cmd.cmd); }));
-    }
-    cells.forEach((c,i)=>{ const n=tr.querySelector('[data-c="'+i+'"]'); if(!n)return;
-      n._cmd=c.cmd||null;
-      n.innerHTML=c.icon?svgF(ICONS[c.icon]||ICONS.info):esc(c.label||'');
-      n.className='btn'+(c.icon?' icon':'')+(c.big?' big':''); });
-  }
-  if(sl){ const s=el('ppsld'); if(s&&sl.cmd){ s._uuid=sl.cmd.uuid; s._tmpl=sl.cmd.tmpl; }
-    if(s&&!_playerVolDrag){ s.value=sl.value; sldFill(s); el('ppsldv').textContent=sl.value; } }
+  if(!_playerBuilt){ pane.innerHTML='<div class="svw ppw">'+playerCardHtml()+'</div>'; _playerBuilt=true; }
+  const raw=paneForTab(activeTab())||'';
+  svPaintPlayer(pane.firstChild, blocks, raw.indexOf('player:')===0?raw.slice(7):'');
 }
 function resetIdle(){ clearTimeout(idleTimer);
   idleTimer=setTimeout(()=>{ goTab(tabsCfg[0]||'favoriten'); showSaver(); }, SAVER_IDLE_MS);

@@ -283,7 +283,7 @@ log = logging.getLogger("loxpanel.webvisu")
 # kennt sie nicht). Bei jedem Release-Bump hier mitziehen - einziger
 # zuverlaessiger Weg zu pruefen, ob ein Update den Container tatsaechlich neu
 # gebaut hat (z.B. bei einem haengenden Docker-Build-Cache).
-APP_VERSION = "0.21.4"
+APP_VERSION = "0.21.5"
 _WEB = Path(__file__).resolve().parent.parent / "webfrontend" / "html"
 HTML = _WEB / "panel.html"
 CONFIG_HTML = _WEB / "config.html"
@@ -4026,7 +4026,13 @@ class App:
         except Exception:
             log.exception("player_blocks fehlgeschlagen (%s)", uuid)
             return None
-        return [b for b in (v.get("blocks") or []) if b.get("k") != "more"]
+        out = [b for b in (v.get("blocks") or []) if b.get("k") not in ("more", "dhead")]
+        # Kopf wie in der Detailansicht (Raum + Zone)
+        room = _clean((self.rooms.get(c.get("room")) or {}).get("name"))
+        name = _clean(c.get("name"))
+        if room and room.casefold() in ((name or "").casefold(), "nicht zugeordnet", "unassigned"):
+            room = ""
+        return [{"k": "dhead", "room": room, "name": name}] + out
 
     def saver_data(self, prof: dict) -> dict | None:
         """Live-Daten fuer die Screensaver-Belegung eines Profils: Kacheln der
@@ -7329,8 +7335,6 @@ class App:
                            "cmd": {"uuid": ua, "cmd": "pause" if playing else "play"}},
                           {"icon": "next", "cmd": {"uuid": ua, "cmd": "queueplus"}},
                       ])
-            if playing:
-                it["colorFixed"] = "#e0a24d"        # Icon eingefaerbt, solange Wiedergabe laeuft
         elif t == "AudioZoneV2":
             # Audioserver Gen 2: wird ueber den Miniserver gesteuert (play/pause/
             # prev/next/volume) — nicht ueber das Gen-1-Audio-Backend (kein playerid).
@@ -7349,8 +7353,6 @@ class App:
                            "cmd": {"uuid": ua, "cmd": "pause" if playing else "play"}},
                           {"icon": "next", "cmd": {"uuid": ua, "cmd": "next"}},
                       ])
-            if playing:
-                it["colorFixed"] = "#e0a24d"
         elif t == "Pushbutton":
             # Wie Switch/TimedSwitch: Tap auf die Kachel navigiert (Detail mit
             # explizitem "Ausloesen"-Button), der eigentliche Taster ist ein
