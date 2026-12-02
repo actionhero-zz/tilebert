@@ -177,7 +177,9 @@ def test_auth_rejected() -> None:
 
 # --- 5) stream_task: Pausenlogik -----------------------------------------------------
 async def test_stream_task() -> None:
+    import miniserver
     import webvisu
+    from bausteine import W      # stream_task liest Konstanten ueber W (Umbau 1.5)
 
     class LoxoneAuthError(RuntimeError):
         pass
@@ -191,6 +193,8 @@ async def test_stream_task() -> None:
         app.ms_up_since = app.ms_down_since = 0.0
         app._pending_reload = False
         app._retry_now = asyncio.Event()
+        app._last_close = (None, "", False)
+        app.https_auto = app._proto_redetect = False   # Protokoll-Erkennung hier aus
         attempts: list[str] = []
 
         async def start():
@@ -200,13 +204,12 @@ async def test_stream_task() -> None:
         async def noop(*a, **k):
             return None
 
-        app.start = start
-        app._close_conn = noop
-        app._reauth = noop
-        app._refresh_structure = noop
-        saved = webvisu.MS_RETRY, webvisu.MS_RETRY_AUTH
-        webvisu.MS_RETRY, webvisu.MS_RETRY_AUTH = (0.2,), (3,)   # Test-Zeiten
-        task = asyncio.create_task(app.stream_task())
+        app.start = start                       # App-Methode: am Objekt ersetzen
+        saved_fn = miniserver._close_conn, miniserver._refresh_structure
+        miniserver._close_conn = miniserver._refresh_structure = noop   # Modulfunktionen (Umbau 1.5)
+        saved = W.MS_RETRY, W.MS_RETRY_AUTH
+        W.MS_RETRY, W.MS_RETRY_AUTH = (0.2,), (3,)   # Test-Zeiten
+        task = asyncio.create_task(webvisu.stream_task(app))
         await asyncio.sleep(0.15)               # 1. Versuch laeuft/ist durch
         if wake:
             app._retry_now.set()                # = reconnect() mit neuen Zugangsdaten
@@ -217,7 +220,8 @@ async def test_stream_task() -> None:
             await task
         except asyncio.CancelledError:
             pass
-        webvisu.MS_RETRY, webvisu.MS_RETRY_AUTH = saved
+        W.MS_RETRY, W.MS_RETRY_AUTH = saved
+        miniserver._close_conn, miniserver._refresh_structure = saved_fn
         return n, attempts, app
 
     n_net, _, app_net = await run(ConnectionError("Netz weg"), False, False)
@@ -236,7 +240,8 @@ async def test_stream_task() -> None:
 
     async def no_sys():
         return {}
-    app_auth.ms_sysinfo = no_sys
+    saved_sys = W.ms_sysinfo
+    W.ms_sysinfo = lambda _app: no_sys()        # routen/ ruft W.ms_sysinfo(app)
     app_auth.ms_up = False
     app_auth.ms_next_retry = time.time() + 120
     import json as _json
@@ -244,6 +249,7 @@ async def test_stream_task() -> None:
     check("5f msstatus: reason=auth, retryIn ~120 s", d.get("reason") == "auth" and 115 <= (d.get("retryIn") or 0) <= 120, str(d))
     app_auth.ms_up = True
     d = _json.loads((await webvisu.api_msstatus(req)).text)
+    W.ms_sysinfo = saved_sys
     check("5g msstatus: bei Verbindung kein Grund/keine Restzeit", d.get("reason") is None and d.get("retryIn") is None, str(d))
 
     r = webvisu._ms_reason_code

@@ -226,7 +226,7 @@ def device_list(app) -> dict:
         e["model"] = model
         tbver = str(_tb_info(app, e["name"], idx).get("ver") or "")
         e["tbver"] = tbver                             # gemeldete TbViewer-Version (versionName)
-        e["tbold"] = bool(tbver) and W._ver_tuple(tbver) < W._ver_tuple(W._launcher_bundled_name())
+        e["tbold"] = bool(tbver) and W._ver_tuple(tbver) < W._ver_tuple(_launcher_bundled_name())
         tbv = e["kiosk"] == "tbview" or (not e["kiosk"] and e["kiosk_last"] == "tbview")   # offline: zuletzt TbViewer
         e["type"] = "agent" if e["agent"] else ("tbview" if tbv else ("fully" if fully else "browser"))
         # Aktionen je Geraetetyp: Android -> adb; Fully nur wenn angegeben
@@ -452,18 +452,18 @@ async def fully_install(app, device: str, ip: str = "") -> dict:
     if apk is None:
         return {"ok": False, "error": ver, "source": src}
     target = f"{ip}:5555"
-    async with W._adb_lock:
-        code, out = await W._adb("connect", target, timeout=15)
+    async with _adb_lock:
+        code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
             return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-        code, out = await W._adb("-s", target, "get-state", timeout=10)
+        code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
         # -g: App-Rechte (Kamera, Mikrofon, Speicher ...) gleich erteilen; alte
         # Android-Versionen (< 6) kennen -g nicht -> ohne wiederholen.
-        code, out = await W._adb("-s", target, "install", "-r", "-g", str(apk), timeout=240)
+        code, out = await _adb("-s", target, "install", "-r", "-g", str(apk), timeout=240)
         if "Success" not in out and ("-g" in out or "Unknown option" in out or "unknown option" in out):
-            code, out = await W._adb("-s", target, "install", "-r", str(apk), timeout=240)
+            code, out = await _adb("-s", target, "install", "-r", str(apk), timeout=240)
     ok = "Success" in out
     W.log.info("Fully Kiosk %s auf %s (%s): %s", ver, device or ip, target, "ok" if ok else out[-200:])
     return {"ok": ok, "version": ver, "source": src,
@@ -481,20 +481,20 @@ async def device_touch_sound(app, device: str, ip: str = "", on=None) -> dict:
     if not W.shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
-    async with W._adb_lock:
-        code, out = await W._adb("connect", target, timeout=15)
+    async with _adb_lock:
+        code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
             return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-        code, out = await W._adb("-s", target, "get-state", timeout=10)
+        code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
         if on is not None:
-            code, out = await W._adb("-s", target, "shell", "settings", "put", "system",
+            code, out = await _adb("-s", target, "shell", "settings", "put", "system",
                                    "sound_effects_enabled", "1" if on else "0", timeout=10)
             if code != 0:
                 return {"ok": False, "error": "Tipp-Töne nicht gesetzt: " + out[-200:]}
             W.log.info("Tipp-Toene %s (%s): %s", device or ip, target, "an" if on else "aus")
-        code, out = await W._adb("-s", target, "shell", "settings", "get", "system", "sound_effects_enabled", timeout=10)
+        code, out = await _adb("-s", target, "shell", "settings", "get", "system", "sound_effects_enabled", timeout=10)
     v = out.strip().splitlines()[-1] if out.strip() else ""
     return {"ok": True, "on": v != "0"}   # nicht gesetzt ("null") = Android-Standard an
 
@@ -513,27 +513,27 @@ async def device_brightness(app, device: str, ip: str = "", value=None, auto=Non
     if not W.shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
-    async with W._adb_lock:
-        code, out = await W._adb("connect", target, timeout=15)
+    async with _adb_lock:
+        code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
             return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-        code, out = await W._adb("-s", target, "get-state", timeout=10)
+        code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
         if auto is True:
-            code, out = await W._adb("-s", target, "shell", "settings", "put", "system", "screen_brightness_mode", "1", timeout=10)
+            code, out = await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness_mode", "1", timeout=10)
             if code != 0:
                 return {"ok": False, "error": "Automatik nicht gesetzt: " + out[-200:]}
             W.log.info("Helligkeit %s (%s) auf automatisch gestellt", device or ip, target)
         elif value is not None:
             v = max(1, min(255, int(value)))
-            await W._adb("-s", target, "shell", "settings", "put", "system", "screen_brightness_mode", "0", timeout=10)
-            code, out = await W._adb("-s", target, "shell", "settings", "put", "system", "screen_brightness", str(v), timeout=10)
+            await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness_mode", "0", timeout=10)
+            code, out = await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness", str(v), timeout=10)
             if code != 0:
                 return {"ok": False, "error": "Helligkeit nicht gesetzt: " + out[-200:]}
             W.log.info("Helligkeit %s (%s) auf %d gesetzt", device or ip, target, v)
-        code, out = await W._adb("-s", target, "shell", "settings", "get", "system", "screen_brightness", timeout=10)
-        _c, mode = await W._adb("-s", target, "shell", "settings", "get", "system", "screen_brightness_mode", timeout=10)
+        code, out = await _adb("-s", target, "shell", "settings", "get", "system", "screen_brightness", timeout=10)
+        _c, mode = await _adb("-s", target, "shell", "settings", "get", "system", "screen_brightness_mode", timeout=10)
     try:
         cur = int(out.strip().splitlines()[-1])
     except (ValueError, IndexError):
@@ -571,23 +571,23 @@ async def kiosk_restart(app, device: str, action: str = "app", ip: str = "") -> 
     if not W.shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
-    async with W._adb_lock:
-        code, out = await W._adb("connect", target, timeout=15)
+    async with _adb_lock:
+        code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
             return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-        code, out = await W._adb("-s", target, "get-state", timeout=10)
+        code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
         if action == "reboot":
-            code, out = await W._adb("-s", target, "reboot", timeout=15)
+            code, out = await _adb("-s", target, "reboot", timeout=15)
             W.log.info("Geraet %s (%s) per adb neu gestartet: %s", device, target, out or code)
             return {"ok": code == 0, "via": "adb", **({} if code == 0 else {"error": out})}
-        await W._adb("-s", target, "shell", "am", "force-stop", "de.ozerov.fully", timeout=15)
+        await _adb("-s", target, "shell", "am", "force-stop", "de.ozerov.fully", timeout=15)
         # Ueber den Launcher starten (oeffnet Fully mit der Panel-URL); fehlt er,
         # Fully direkt starten - es laedt dann seine eigene Start-URL.
-        code, out = await W._adb("-s", target, "shell", "am", "start", "-n", f"{W.LAUNCHER_PKG}/.Main", timeout=15)
+        code, out = await _adb("-s", target, "shell", "am", "start", "-n", f"{W.LAUNCHER_PKG}/.Main", timeout=15)
         if code != 0 or "rror" in out:
-            code, out = await W._adb("-s", target, "shell", "monkey", "-p", "de.ozerov.fully",
+            code, out = await _adb("-s", target, "shell", "monkey", "-p", "de.ozerov.fully",
                                    "-c", "android.intent.category.LAUNCHER", "1", timeout=15)
     ok = code == 0 and "rror" not in out
     W.log.info("Fully auf %s (%s) neu gestartet: %s", device, target, "ok" if ok else out)
@@ -606,17 +606,17 @@ async def launcher_version(app, device: str, ip: str = "") -> dict:
     if not W.shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
-    async with W._adb_lock:
-        code, out = await W._adb("connect", target, timeout=15)
+    async with _adb_lock:
+        code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
             return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar")}
-        code, out = await W._adb("-s", target, "get-state", timeout=10)
+        code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben"}
-        code, out = await W._adb("-s", target, "shell", "dumpsys", "package", W.LAUNCHER_PKG, timeout=15)
-    return {"ok": True, "installed": W._launcher_ver_of(out) if code == 0 else 0,
-            "installedName": W._launcher_name_of(out) if code == 0 else "",
-            "bundled": W._launcher_bundled_ver()}
+        code, out = await _adb("-s", target, "shell", "dumpsys", "package", W.LAUNCHER_PKG, timeout=15)
+    return {"ok": True, "installed": _launcher_ver_of(out) if code == 0 else 0,
+            "installedName": _launcher_name_of(out) if code == 0 else "",
+            "bundled": _launcher_bundled_ver()}
 
 
 async def device_adblog(app, device: str, ip: str = "") -> dict:
@@ -666,25 +666,25 @@ async def device_adblog(app, device: str, ip: str = "") -> dict:
                                      "system_app_anr", "data_app_anr", "system_app_crash", "data_app_crash"]),
         # Kiosk/WebView zuerst und ueber den ganzen Puffer: die Konsole der Seite steht
         # unter "chromium"/"cr_*", der Kiosk unter seinem Paketnamen
-        ("Systemprotokoll Kiosk/WebView (logcat, gefiltert)", [W._LOGCAT_APP]),
+        ("Systemprotokoll Kiosk/WebView (logcat, gefiltert)", [_LOGCAT_APP]),
         # Rauschen der Shelly-Firmware (~1/s) und des WLAN-Treibers ausblenden, sonst
         # reichen 3000 Zeilen keine Stunde zurueck
-        (f"Systemprotokoll (logcat, ohne Firmware-/WLAN-Rauschen, letzte {W._LOGCAT_LINES} Zeilen)", [W._LOGCAT_ALL]),
+        (f"Systemprotokoll (logcat, ohne Firmware-/WLAN-Rauschen, letzte {_LOGCAT_LINES} Zeilen)", [_LOGCAT_ALL]),
     ]
-    async with W._adb_lock:
-        code, out = await W._adb("connect", target, timeout=15)
+    async with _adb_lock:
+        code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
             return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-        code, out = await W._adb("-s", target, "get-state", timeout=10)
+        code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
         for title, cmd in steps:
-            code, out = await W._adb("-s", target, "shell", *cmd, timeout=40)
+            code, out = await _adb("-s", target, "shell", *cmd, timeout=40)
             parts.append(f"\n===== {title} =====\n{out[-400000:] if out else '(leer)'}")
     W.log.info("Geräte-Log von %s (%s) geholt", device, ip)
     # Das Log landet u. U. im Forum: Geraetekennungen (Seriennummer, android_id,
     # MAC-Adressen, IPv6-Privacy-Secret ...) schwaerzen
-    return {"ok": True, "text": W._devlog_redact("\n".join(parts))}
+    return {"ok": True, "text": _devlog_redact("\n".join(parts))}
 
 
 async def _agent_start(app, agent: dict, profile: str) -> bool:

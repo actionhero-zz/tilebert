@@ -20,8 +20,7 @@ import calendar
 import contextlib
 import copy  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import gzip  # noqa: F401  # routen/ nutzt es ueber W
-import hashlib
-import hmac
+import hashlib  # noqa: F401  # routen/ nutzt es ueber W
 import ipaddress  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import json
 import logging
@@ -36,7 +35,7 @@ import time
 from datetime import date, datetime, timedelta  # noqa: F401  # date nutzen bausteine/, dienste/, seiten/ ueber W
 from pathlib import Path
 
-import ssl as _ssl
+import ssl as _ssl  # noqa: F401  # routen/ nutzt es ueber W
 from urllib.parse import quote, unquote, urlencode, urlparse, urlsplit  # noqa: F401  # urlencode nutzen die Bausteine ueber W
 
 import aiohttp
@@ -44,9 +43,8 @@ from aiohttp import WSMsgType, web
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from loxone_api import LoxoneClient  # noqa: E402
-from loxone_api.client import LoxoneAuthError  # noqa: E402
-from loxone_ws import (LoxoneWS, WS_CLOSE_NO_HAMMER, TokenRejected, describe_close,  # noqa: E402
-                       lock_seconds, ll_code, ll_obj, ll_part)
+from loxone_api.client import LoxoneAuthError  # noqa: E402,F401  # routen/ nutzt es ueber W
+from loxone_ws import LoxoneWS  # noqa: E402
 from gemeinsam import (  # noqa: E402,F401  # Gemeinsame Konstanten und reine Helfer des Servers
     AAL_STATUS,
     AMBIENT_BG_MODES,
@@ -710,6 +708,36 @@ from seiten.ansicht import (  # noqa: E402,F401  # Seiten
     _with_head,
     aufruf_route,
 )
+from miniserver import (  # noqa: E402,F401  # Miniserver-Verbindung (frueher App-Methoden)
+    _adopt_structure,
+    _apply_structure,
+    _close_conn,
+    _connect_ws,
+    _free_stale,
+    _irc_cal_arm,
+    _irc_cal_check,
+    _kill_token,
+    _ms_http,
+    _ms_jdev,
+    _open_ws,
+    _proto_check,
+    _proto_from_cfg,
+    _refresh_structure,
+    _renew_token,
+    _replace_token,
+    _secured_command,
+    _set_token,
+    _spot_command_ok,
+    _ssl_ctx,
+    _structure_sig,
+    ms_ok,
+    ms_sysinfo,
+    needs_pin,
+    not_permitted,
+    reconnect,
+    sec_uuids,
+    stream_task,
+)
 
 def _irc_base_load(host: str) -> None:
     """Gemerkte IRCv2-Zeitbasis fuer diesen Miniserver uebernehmen (sonst Startwert)."""
@@ -805,7 +833,7 @@ class App:
         # trotzdem, /settings bleibt bedienbar; verbunden wird erst mit host.
         self.host, self.port = ms.get("host", ""), ms.get("port", 443)
         _irc_base_load(self.host)
-        self._proto_from_cfg(ms)
+        _proto_from_cfg(self, ms)
         self.user, self.password = ms.get("user", ""), ms.get("pass", "")
         self.verify_tls = ms.get("verify_tls", False)
 
@@ -1047,15 +1075,6 @@ class App:
                 _EXC_SEEN[key] = time.monotonic()
                 log.error("Hintergrund-Task fehlgeschlagen: %s", err, exc_info=err)
 
-    def _ssl_ctx(self) -> _ssl.SSLContext:
-        ctx = _ssl.SSLContext(_ssl.PROTOCOL_TLS_CLIENT)
-        if not self.verify_tls:
-            ctx.check_hostname = False
-            ctx.verify_mode = _ssl.CERT_NONE
-        else:
-            ctx.load_default_certs(_ssl.Purpose.SERVER_AUTH)   # System-CAs, sonst scheitert jedes Zertifikat
-        return ctx
-
     def housekeeping(self) -> None:
         """Datenmuell vermeiden: Reste geloeschter Bausteine und lange nicht
         gesehener Geraete entfernen. Nur mit geladener Struktur (sonst waere
@@ -1100,187 +1119,9 @@ class App:
         except Exception:
             log.exception("Aufraeumen fehlgeschlagen")
 
-    def _apply_structure(self, st: dict) -> None:
-        self.controls = st.get("controls", {})
-        _canon_types(self.controls)   # z. B. AcControl -> ACControl
-        self.rooms = st.get("rooms", {})
-        self.cats = st.get("cats", {})
-        # Audioserver-Adressen fuer den Gen-2-Event-Kanal: {serverUUID: "host:port"}
-        ms = st.get("mediaServer") or {}
-        self.mediaservers = {u: (v or {}).get("host", "")
-                             for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
-        self.mediaserver_names = {u: str((v or {}).get("name") or "")[:60]
-                                  for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
-        _audiometa_migrate(self)
-        # Standort des Miniservers (Loxone setzt latitude/longitude immer, fuer
-        # Astro/Sonnenstand) -> Wetter ohne Konfiguration (Fallback fuer loxpanel.cfg).
-        info = st.get("msInfo") or {}
-        try:
-            self.ms_lat = float(info["latitude"]) if info.get("latitude") not in (None, "") else None
-            self.ms_lon = float(info["longitude"]) if info.get("longitude") not in (None, "") else None
-        except (TypeError, ValueError, KeyError):
-            self.ms_lat = self.ms_lon = None
-        self.ms_location = str(info.get("location") or "").strip()
-        self.rooms_with = sorted(
-            {c.get("room") for c in self.controls.values() if c.get("room") in self.rooms},
-            key=lambda r: self.rooms[r].get("name", ""))
-        self.cats_with = sorted(
-            {c.get("cat") for c in self.controls.values() if c.get("cat") in self.cats},
-            key=lambda c: self.cats[c].get("name", ""))
-        self.bell_map = {}
-        self.alarm_map = {}
-        self.sec_map = {}
-        # Sperre (jLocked): je Befehlsempfaenger der State, der fuer ihn gilt.
-        # Ein Unterbaustein ohne eigenen jLocked folgt seinem Baustein.
-        self.sperre_state = {}
-
-        def _sperre_eintragen(u: str, c: dict, erbe: str | None) -> None:
-            st = (c.get("states") or {}).get("jLocked") or erbe
-            if st:
-                for k in (u, c.get("uuidAction")):
-                    if isinstance(k, str) and k:
-                        self.sperre_state[k] = st
-            for su, s in (c.get("subControls") or {}).items():
-                if isinstance(s, dict):
-                    _sperre_eintragen(su, s, st)
-        for _u, _c in self.controls.items():
-            if isinstance(_c, dict):
-                _sperre_eintragen(_u, _c, None)
-        self.push_state = {}
-        for _pu, _pc in self.controls.items():
-            if _pc.get("type") == "Pushbutton":
-                _ps = (_pc.get("states") or {}).get("active")
-                if isinstance(_ps, str):
-                    self.push_state[_ps] = _pu
-        # Betriebsarten (id -> Name) fuer die Wecker-Wiederholung: die `modes`
-        # eines Eintrags verweisen hierauf (z.B. Wochentage Mo-So).
-        self.op_modes = {str(k): v for k, v in (st.get("operatingModes") or {}).items()}
-        # Globale States der Anlage (Name -> UUID): u.a. Sonnenauf-/-untergang und
-        # die aktiven Betriebsmodi. Die Werte kommen ueber den WS-Stream in
-        # self.states. Roh uebernehmen, die Belegung ist je Anlage verschieden.
-        self.global_states = dict(st.get("globalStates") or {})
-        # UTC-Abstand des Miniservers (Zeitbasis fuer Loxone-Zeiten, siehe _ms_wall)
-        self._mstime_uuid = str(self.global_states.get("miniserverTime") or "")
-        # Loxone-Wetterdienst: nur vorhanden, wenn die Anlage ihn gebucht hat.
-        # Enthaelt die State-UUIDs (actual/forecast), die Wetterlage-Texte und
-        # die Formatstrings mit den Einheiten. Der Wetterpuffer gehoert zu diesen
-        # UUIDs und wird mit der Struktur zusammen verworfen.
-        wsrv = st.get("weatherServer")
-        self.weather_cfg = wsrv if isinstance(wsrv, dict) else {}
-        self._lox_wx = {}
-        self._struct_loaded = True
-        _wx_migrate(self)
-        self.playerid_by_action = {}
-        self.audiohost_by_action = {}
-        for _u, _c in self.controls.items():
-            if _c.get("type") == "Intercom":
-                _bu = (_c.get("states") or {}).get("bell")
-                if _bu:
-                    self.bell_map[_bu] = _u
-            elif _c.get("type") in SEC_ALARM_TYPES:
-                _lu = (_c.get("states") or {}).get("level")
-                if _lu:
-                    self.sec_map[_lu] = _u
-            elif _c.get("type") == "AlarmClock":
-                _au = (_c.get("states") or {}).get("isAlarmActive")
-                if _au:
-                    self.alarm_map[_au] = _u
-            elif _c.get("type") in ("AudioZone", "AudioZoneV2"):
-                # Beide Zonentypen werden direkt am Audioserver (7091) gesteuert:
-                # AudioZone -> Musikserver, AudioZoneV2 -> Audioserver Gen2 (Sonn).
-                # Der Umweg ueber den Miniserver (sps/io) reicht roomfav/play NICHT
-                # zuverlaessig durch; der Direktkanal (auch beim Sonn, ohne Token
-                # getestet) funktioniert fuer play/pause/next/volume/roomfav.
-                _det = _c.get("details") or {}
-                _pid = _det.get("playerid")
-                _ua = _c.get("uuidAction")
-                if _ua and _pid is not None:
-                    self.playerid_by_action[_ua] = int(_pid)
-                    _hp = self.mediaservers.get(_det.get("server"))
-                    if _hp:
-                        self.audiohost_by_action[_ua] = _hp.split(":")[0].strip()
-        log.info("Struktur: %d Controls, %d Räume, %d Kategorien, %d Intercom-Klingeln, %d Wecker, %d AudioZones",
-                 len(self.controls), len(self.rooms_with), len(self.cats_with),
-                 len(self.bell_map), len(self.alarm_map), len(self.playerid_by_action))
-
-    @staticmethod
-    def _structure_sig(st: dict) -> str:
-        """Signatur der Loxone-Struktur (Controls/Raeume/Kategorien). Aendert sich
-        nur bei Config-Aenderungen (Namen, neue/entfernte Controls …), nicht bei
-        State-Werten – die kommen separat ueber den WS-Stream."""
-        try:
-            rel = {"controls": st.get("controls", {}), "rooms": st.get("rooms", {}),
-                   "cats": st.get("cats", {})}
-            raw = json.dumps(rel, sort_keys=True, ensure_ascii=False, default=str)
-            return hashlib.md5(raw.encode("utf-8")).hexdigest()
-        except (TypeError, ValueError):
-            return ""
-
-    def _adopt_structure(self, st: dict) -> bool:
-        """Struktur anwenden und melden, ob sie sich seit der letzten Verbindung
-        geaendert hat (Grundlage fuer den Panel-Reload). Beim allerersten Anwenden
-        (`_struct_sig` noch None) gilt sie nie als 'geaendert' — frisch verbundene
-        Panels holen sich die Ansichten ohnehin neu."""
-        sig = self._structure_sig(st)
-        changed = bool(self._struct_sig and sig and sig != self._struct_sig)
-        self._apply_structure(st)
-        self._struct_sig = sig
-        self.housekeeping()
-        return changed
-
-    async def _refresh_structure(self) -> bool:
-        """Struktur neu vom Miniserver laden und anwenden, WENN sie sich geaendert
-        hat (Loxone-Config geaendert). Gibt True bei Aenderung zurueck. Rein lesend;
-        Fehler werden vom Aufrufer isoliert, damit die Verbindungs-Schleife lebt."""
-        if self.client is None:
-            return False
-        try:
-            st = await self.client.load_structure()
-        except Exception as err:
-            if "401" not in str(err):
-                raise
-            # Token inzwischen abgelaufen (die Trennung kam evtl. genau deshalb): neues holen,
-            # das alte freigeben (falls es doch noch gilt), Struktur einmal erneut laden
-            log.info("Miniserver-Token beim Struktur-Abgleich abgelehnt -> neues Token")
-            async with self._auth_lock:
-                await self._replace_token(self.client, kill_old=True)
-            st = await self.client.load_structure()
-        if not self._adopt_structure(st):
-            return False                      # unveraendert -> nichts tun (kein Panel-Reload)
-        self.states = {}                      # nach Struktur-Wechsel States frisch (MS sendet neu)
-        self._dirty = True
-        return True
-
-    def _proto_from_cfg(self, ms: dict) -> None:
-        """Protokoll-Zustand aus der Miniserver-Config: https = wirksames Schema (None =
-        noch unbekannt, dann aus dem Port), https_auto = selbst erkennen. Ein gemerktes
-        Ergebnis gilt bis zu einem Verbindungsfehler; alte Configs ohne Feld erkennen beim
-        ersten Verbinden."""
-        h = ms.get("https")
-        self.https = h if isinstance(h, bool) else None
-        self.https_auto = _ms_proto_auto(ms)
-        self._proto_ok = not self.https_auto or self.https is not None
-        self._proto_redetect = True          # einmal neu erkennen je erfolgreicher Verbindung
-
-    async def _proto_check(self) -> bool:
-        """Bei automatischer Wahl das Protokoll des Ports erkennen, falls (noch) offen.
-        -> True, wenn sich das Schema dadurch geaendert hat."""
-        if not self.https_auto or self._proto_ok or not self.host:
-            return False
-        found = await _ms_detect_https(self.host, self.port)
-        if found is None:
-            return False                     # nicht erreichbar: naechster Versuch (nach Pause) prueft erneut
-        self._proto_ok = True
-        old, self.https = _ms_https(self.port, self.https), found
-        _ms_proto_store(self.host, self.port, found)
-        if old != found:
-            log.info("Miniserver-Protokoll erkannt: %s auf Port %s", "HTTPS" if found else "HTTP", self.port)
-            return True
-        return False
-
     async def start(self) -> None:
         try:
-            await self._proto_check()
+            await _proto_check(self)
             self.client = _make_client(self.host, self.user, self.password,
                                        self.port, self.verify_tls, self.https)
             await self.client.__aenter__()
@@ -1298,137 +1139,21 @@ class App:
                     log.info("Vorhandenes Miniserver-Token abgelehnt -> neues Token")
                     self.client._jwt = None
             if st is None:
-                await self._replace_token(self.client, kill_old=False)
+                await _replace_token(self, self.client, kill_old=False)
                 st = await self.client.load_structure()
             # Reconnect nach Miniserver-Reboot (z.B. Loxone-Config hochgeladen):
             # hat sich die Struktur geaendert, Panels neu laden lassen. Beim
             # allerersten Start ist _struct_sig None -> kein Reload.
-            if self._adopt_structure(st):
+            if _adopt_structure(self, st):
                 self._pending_reload = True
-            self.icon_session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self._ssl_ctx()))
-            await self._connect_ws()
+            self.icon_session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=_ssl_ctx(self)))
+            await _connect_ws(self)
             log.info("Mit Miniserver verbunden (%s).", self.host)
         except Exception:
             if self.ws is not None:
                 self._last_close = (self.ws.close_code, self.ws.close_reason, self.ws.out_of_service)
-            await self._close_conn()   # sauber zuruecksetzen, damit Retry neu aufbaut
+            await _close_conn(self)   # sauber zuruecksetzen, damit Retry neu aufbaut
             raise
-
-    async def _close_conn(self) -> None:
-        for c in (self.ws, self.icon_session, self.client):
-            try:
-                if c:
-                    await c.close()
-            except Exception:
-                pass
-        self.ws = self.icon_session = self.client = None
-
-    async def reconnect(self) -> int:
-        """Verbindung mit (ge-aenderter) Config neu aufbauen. Gibt Control-Anzahl
-        zurueck; wirft bei falschen Zugangsdaten. Alte Verbindung bleibt bei
-        Fehler bestehen (neuer Client wird nur bei Erfolg uebernommen)."""
-        ms = _config()
-        missing = [k for k in ("host", "user", "pass") if not ms.get(k)]
-        if missing:
-            raise ValueError(
-                "Miniserver-Konfiguration unvollstaendig (fehlt: "
-                + ", ".join(missing) + "). Bitte unter Einstellungen -> "
-                "Miniserver Host, Benutzer und Passwort eintragen.")
-        newc = _make_client(ms["host"], ms["user"], ms["pass"],
-                            ms.get("port", 443), ms.get("verify_tls", False), ms.get("https"))
-        try:
-            await newc.__aenter__()
-            alg = (await newc.getkey2()).hashAlg
-            jwt = await _getjwt(newc)
-            st = await newc.load_structure()
-        except Exception:
-            try:
-                await newc.close()
-            except Exception:
-                pass
-            raise
-        # Erfolg -> uebernehmen
-        self.host, self.port = ms["host"], ms.get("port", 443)
-        _irc_base_load(self.host)
-        self._proto_from_cfg(ms)
-        self.user, self.password = ms["user"], ms["pass"]
-        self.verify_tls = ms.get("verify_tls", False)
-        old_client, self.client = self.client, newc
-        old_jwt, old_user, old_alg = self.jwt, self._jwt_user, self.alg
-        self.alg = alg
-        self._set_token(jwt)
-        stale, self._stale_jwt = self._stale_jwt, []
-        if old_client is not None:
-            # Tokens der alten Verbindung freigeben (alter Client = alter Miniserver/Benutzer)
-            for j, u, a in ([(old_jwt, old_user, old_alg)] if old_jwt and old_jwt != jwt else []) + stale:
-                await self._kill_token(old_client, j, u, a)
-        # Anderer/geaenderter Miniserver -> Struktur evtl. anders, dann Panels neu laden.
-        if self._adopt_structure(st):
-            self._pending_reload = True
-        self.states = {}
-        old_is, self.icon_session = self.icon_session, \
-            aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self._ssl_ctx()))
-        self.icon_cache = {}
-        self.stat_cache, self.stat2_cache, self.stat_memo = {}, {}, {}   # anderer Miniserver -> andere Verlaeufe
-        self.stat_gen += 1
-        old_ws, self.ws = self.ws, None   # stream_task baut WS mit neuen Daten neu auf
-        self.intercom_cfg = _intercom_config()
-        self._dirty = True
-        for closer in (old_client, old_is, old_ws):
-            try:
-                if closer:
-                    await closer.close()
-            except Exception:
-                pass
-        self.ms_next_retry = 0.0
-        self._retry_now.set()   # neue/korrigierte Zugangsdaten: nicht erst die Pause abwarten
-        return len(self.controls)
-
-    async def _connect_ws(self) -> None:
-        """WS aufbauen und mit dem VORHANDENEN Token anmelden (authwithtoken). Nur wenn
-        der Miniserver es ablehnt (abgelaufen/entwertet), ein neues holen und einmal neu
-        verbinden. So entsteht nicht bei jeder Trennung ein weiteres Token."""
-        await self._open_ws()
-        try:
-            await self.ws.connect()
-            await self._free_stale()
-            return
-        except TokenRejected as err:
-            log.info("Miniserver-Token fuer WS abgelehnt (Code %s) -> neues Token", err.code)
-            with contextlib.suppress(Exception):
-                await self.ws.close()
-        if not self.client:
-            raise ConnectionError("keine Verbindung zum Miniserver")
-        async with self._auth_lock:
-            await self._replace_token(self.client, kill_old=False)   # abgelehntes Token ist schon ungueltig
-        await self._open_ws()
-        try:
-            await self.ws.connect()
-        except TokenRejected as err:
-            # Auch das frische Token abgelehnt: kein Netzfehler, sondern Ablehnung -> langer
-            # Abstand (MS_RETRY_AUTH) statt alle 5-60 s ein weiteres Token; frisches freigeben
-            err.fresh = True
-            await self._kill_token(self.client, self.jwt, self._jwt_user, self.alg)
-            raise
-        await self._free_stale()
-
-    async def _free_stale(self) -> None:
-        """Ersetzte, evtl. noch gueltige Tokens freigeben, sobald der WS mit dem neuen
-        Token laeuft (killtoken auf das Token des laufenden WS wuerde ihn trennen)."""
-        while self._stale_jwt:
-            jwt, user, alg = self._stale_jwt.pop()
-            if self.client and jwt != self.jwt:
-                await self._kill_token(self.client, jwt, user, alg)
-
-    async def _open_ws(self) -> None:
-        if self.ws is not None:
-            with contextlib.suppress(Exception):
-                await self.ws.close()
-        self.ws = LoxoneWS(host=self.host, port=self.port, user=self.user, jwt=self.jwt,
-                           hash_alg=self.alg, verify_tls=self.verify_tls,
-                           secure=_ms_https(self.port, self.https))
-        self.ws.on_token = self._on_token_refreshed     # Token vor Ablauf erneuern (refreshjwt)
-        self.ws.ms_off = lambda: _MS_OFF
 
     def _on_token_refreshed(self, old: str, new: str, valid_until: int | None) -> None:
         """Der WS hat sein Token per refreshjwt erneuert: ab jetzt das neue fuer HTTP und
@@ -1443,84 +1168,6 @@ class App:
         self._auth_gen += 1                  # parallele 401-Wiederholungen nehmen das neue Token
         if self.client is not None:
             self.client._jwt = new           # Struktur-Abruf (loxone_api) ebenso
-
-    def _set_token(self, jwt: str) -> None:
-        self.jwt = jwt
-        self._jwt_user = self.user
-        self._auth_gen += 1
-        self._auth_at = time.monotonic()
-
-    async def _replace_token(self, client, kill_old: bool) -> None:
-        """Neues Token holen; das bisherige (falls noch gueltig) freigeben (killtoken),
-        damit sich am Miniserver keine Tokens ansammeln (Doku: token storage clean)."""
-        old, old_user = self.jwt, self._jwt_user
-        self._set_token(await _getjwt(client))
-        if kill_old and old and old != self.jwt:
-            if self.ws is not None and not getattr(getattr(self.ws, "_ws", None), "closed", True):
-                # Der laufende WS ist mit dem alten Token angemeldet: erst nach dem naechsten
-                # WS-Aufbau (bzw. beim Stoppen) freigeben, sonst schliesst der Miniserver ihn
-                self._stale_jwt.append((old, old_user, self.alg))
-                del self._stale_jwt[:-3]
-            else:
-                await self._kill_token(client, old, old_user, self.alg)
-
-    async def _kill_token(self, client, jwt: str, user: str | None, alg: str) -> None:
-        """Token am Miniserver freigeben (best effort, hoechstens 5 s)."""
-        try:
-            await asyncio.wait_for(_ms_token_frei(client, jwt, user or self.user, alg), 5)
-        except Exception as err:
-            log.debug("Token nicht freigegeben: %s", type(err).__name__)
-
-    async def _renew_token(self, seen_gen: int) -> bool:
-        """Nach einem 401 neu anmelden. Hat eine parallele Anfrage das schon
-        getan (Zaehler weiter als seen_gen), genuegt es, erneut zu senden. Innerhalb
-        von TOKEN_RENEW_MIN nach der letzten Anmeldung nicht noch einmal: dann liegt
-        der 401 nicht am Token. -> True, wenn sich ein Neuversuch lohnt."""
-        async with self._auth_lock:
-            if self._auth_gen != seen_gen:
-                return True
-            if not self.client or time.monotonic() - self._auth_at < TOKEN_RENEW_MIN:
-                return False
-            self._auth_at = time.monotonic()     # auch ein Fehlversuch sperrt fuer TOKEN_RENEW_MIN
-            try:
-                # 401 kann auch fehlende Rechte heissen: dann ist das alte Token noch gueltig -> freigeben
-                await self._replace_token(self.client, kill_old=True)
-            except Exception as err:            # z. B. Passwort geaendert, Miniserver startet neu
-                log.warning("Neuanmeldung am Miniserver fehlgeschlagen: %s", err or type(err).__name__)
-                return False
-            log.info("Miniserver-Token abgelaufen -> neu angemeldet")
-            return True
-
-    async def _ms_http(self, path: str, timeout: float, renew: bool = True) -> tuple[int, bytes, str]:
-        """GET an den Miniserver mit dem aktuellen Token; bei 401 (und renew)
-        einmal neu anmelden und wiederholen. -> (HTTP-Status, Inhalt, Content-Type). Wirft
-        ConnectionError ohne Verbindung, sonst aiohttp.ClientError/TimeoutError."""
-        async def once() -> tuple[int, bytes, str]:
-            if self.icon_session is None:
-                raise ConnectionError("keine Verbindung zum Miniserver")
-            scheme = "https" if _ms_https(self.port, self.https) else "http"
-            headers = {"Authorization": f"Bearer {self.jwt}"} if self.jwt else {}
-            async with self.icon_session.get(f"{scheme}://{self.host}:{self.port}/{path.lstrip('/')}",
-                                             headers=headers,
-                                             timeout=aiohttp.ClientTimeout(total=timeout)) as r:
-                return r.status, await r.read(), r.headers.get("Content-Type", "")
-        gen = self._auth_gen
-        res = await once()
-        if res[0] == 401 and renew and await self._renew_token(gen):
-            res = await once()
-        return res
-
-    async def _ms_jdev(self, path: str, timeout: float = MS_CMD_TIMEOUT,
-                       renew: bool = True) -> tuple[str, object]:
-        """jdev-Befehl ueber _ms_http. -> (Code, LL.value); Code ist der
-        LL-Code der Antwort, ohne lesbares JSON der HTTP-Status."""
-        status, body, _ = await self._ms_http("jdev/" + path.lstrip("/"), timeout, renew)
-        try:
-            payload = json.loads(body.decode("utf-8", "replace").lstrip("\ufeff").strip("\x00"))
-        except ValueError:
-            payload = None
-        code = ll_code(payload)        # "Code": "200" oder "code": 200
-        return (code or str(status)), ll_part(payload).get("value")
 
     # ---- Zustands-Helfer ----
     def _state(self, control: dict, name: str):
@@ -2169,7 +1816,7 @@ class App:
             self.icon_cache[path] = hit
             return hit
         try:
-            status, body, ctype = await self._ms_http(path, 6)
+            status, body, ctype = await _ms_http(self, path, 6)
         except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError):
             return None
         if status != 200:
@@ -2600,60 +2247,6 @@ class App:
     def _mark_dirty(self) -> None:
         self._dirty = True
 
-    def sec_uuids(self) -> list[str]:
-        """UUIDs (Baustein + uuidAction + Unterbausteine), die der Miniserver als gesichert
-        (isSecured) fuehrt. Das Panel fragt dafuer auf JEDEM Bedienweg die PIN ab."""
-        key = (id(self.controls), len(self.controls))
-        if self._sec_memo[0] != key:
-            out: set[str] = set()
-            for k, c in self.controls.items():
-                if not isinstance(c, dict):
-                    continue
-                if c.get("isSecured"):
-                    out.add(str(k))
-                    if c.get("uuidAction"):
-                        out.add(str(c["uuidAction"]))
-                # Unterbausteine nach ihrem eigenen isSecured bzw. dem des Elternbausteins
-                # (Lichtkreis einer gesicherten Lichtsteuerung: ebenfalls nur mit PIN)
-                for sc in (c.get("subControls") or {}).values():
-                    if isinstance(sc, dict) and (sc.get("isSecured") or c.get("isSecured")) and sc.get("uuidAction"):
-                        out.add(str(sc["uuidAction"]))
-            # Zentralbausteine mit direkten Sammelbefehlen: gesichertes Mitglied -> der
-            # Befehl an den Zentralbaustein braucht die PIN (Doku "Central Objects")
-            for k, c in self.controls.items():
-                if isinstance(c, dict) and c.get("type") in self._CENTRAL_DIRECT and any(
-                        (self.controls.get(m.get("uuid")) or {}).get("isSecured")
-                        for m in ((c.get("details") or {}).get("controls") or []) if isinstance(m, dict)):
-                    out.add(str(k))
-                    if c.get("uuidAction"):
-                        out.add(str(c["uuidAction"]))
-            self._sec_memo = (key, sorted(out))
-        return self._sec_memo[1]
-
-    def needs_pin(self, uuid: str, cmd: str) -> bool:
-        """Befehl ohne PIN an einen gesicherten Baustein: nicht ausfuehren, PIN verlangen."""
-        if not uuid or (cmd.startswith(("__", "roomfav/get")) and not cmd.startswith(("__irrig/", "__ircov/"))):
-            return False
-        return uuid in self.sec_uuids()
-
-    def _spot_command_ok(self, uuid, cmd):
-        c = _resolve_control_by_action(self, uuid) or {}
-        if c.get("type") != "SpotPriceOptimizer" or not cmd.startswith("start/"):
-            return True
-        parts = cmd.split("/")
-        if len(parts) != 3:
-            return False
-        demand, period = (self._num(v) for v in parts[1:])
-        if demand is None or period is None or period < 1 or period % 1:
-            return False
-        det = c.get("details") or {}
-        if det.get("demandByLogic"):
-            if demand != 0:
-                return False
-        elif demand < 0.25 or (demand * 4) % 1 or demand > period:
-            return False
-        return not det.get("periodByLogic") or period == _spot_num(self, c, "period")
-
     async def command(self, uuid: str, cmd: str, pin: str | None = None) -> str | None:
         """Fuehrt einen Befehl aus. Mit pin: gesicherter Befehl (Visu-Passwort)."""
         if not (self.client and uuid and cmd):
@@ -2667,7 +2260,7 @@ class App:
             return None
         if self._sperre_text(uuid):
             return "423"
-        if not self._spot_command_ok(uuid, cmd):
+        if not _spot_command_ok(self, uuid, cmd):
             return None
         if cmd.startswith("__central/"):
             return await _central_do(self, uuid, cmd.split("/", 1)[1], pin)
@@ -2690,7 +2283,7 @@ class App:
                 return None
             now = time.time()
             real = f"override/{mid}/{_s2009_irc(now + secs)}"
-            su = self._irc_cal_arm(uuid, mid, secs, now, pin is not None)   # vor dem Senden: WS-Update kann vor der Antwort kommen
+            su = _irc_cal_arm(self, uuid, mid, secs, now, pin is not None)   # vor dem Senden: WS-Update kann vor der Antwort kommen
             res = await self.command(uuid, real, pin)
             if su and res != "200":
                 self._irc_cal.pop(su, None)
@@ -2717,7 +2310,7 @@ class App:
         cmd = _central_cmd(self, uuid, cmd)
         try:
             if pin is not None:
-                return await self._secured_command(uuid, cmd, pin)
+                return await _secured_command(self, uuid, cmd, pin)
             # AudioZone-Steuerung: Ein mit dem Miniserver GEKOPPELTER Loxone-
             # Audioserver lehnt Befehle auf Port 7091 OHNE Anmeldung ab
             # ("command not allowed when paired") und schliesst die Verbindung.
@@ -2762,7 +2355,7 @@ class App:
                 return None
             # Miniserver: gekoppelte Zonen (Transport + roomfav-Fallback),
             # unbekannter Kopplungsstatus, roomfav/get und Nicht-Audio-Befehle.
-            code, _ = await self._ms_jdev(f"sps/io/{uuid}/{cmd}")
+            code, _ = await _ms_jdev(self, f"sps/io/{uuid}/{cmd}")
             if code == "200":
                 log.info("cmd %s/%s", uuid, cmd)
             else:
@@ -2772,101 +2365,6 @@ class App:
             log.warning("cmd %s/%s fehlgeschlagen: %s", uuid, cmd, err or type(err).__name__)
             return None
 
-    def not_permitted(self, uuid: str, cmd: str) -> bool:
-        """True, wenn ein Code 423 vom Miniserver 'gerade nicht berechtigt' heisst
-        (NFC Code Touch output/<n>) und nicht die eigene PIN-Sperre ist."""
-        c = _resolve_control_by_action(self, uuid) or self.controls.get(uuid) or {}
-        if c.get("type") != "NfcCodeTouch" or not cmd.startswith("output/"):
-            return False
-        return time.monotonic() >= self._pin_fail.get(uuid, (0, 0.0))[1]
-
-    async def _secured_command(self, uuid: str, cmd: str, pin: str) -> str | None:
-        """Loxone secured-command: getvisusalt -> Hash(visuPw:salt) -> HMAC(key) -> ios."""
-        if self._sperre_text(uuid):
-            return "423"
-        # PIN-Raten bremsen: nach 5 Fehlversuchen je Baustein wachsende Sperre (1-16 min)
-        fails, until = self._pin_fail.get(uuid, (0, 0.0))
-        if time.monotonic() < until:
-            log.warning("PIN fuer %s gesperrt (zu viele Fehlversuche)", uuid)
-            return "423"
-        # Ein abgelaufenes Token faellt hier auf (und wird erneuert), nicht erst
-        # beim ios-Aufruf: dort hiesse ein Fehler "Visu-Passwort falsch".
-        _, val = await self._ms_jdev(f"sys/getvisusalt/{quote(self.user, safe='')}")
-        val = ll_obj(val)              # Objekt, oder JSON-Text (Firmware-Eigenheit)
-        val = val if isinstance(val, dict) else {}
-        key, salt = val.get("key", ""), val.get("salt", "")
-        if not key or not salt:
-            # Ohne Schluessel waere jeder Hash falsch und wuerde als falsche PIN zaehlen
-            log.warning("getvisusalt ohne Schluessel/Salt - gesicherter Befehl %s nicht gesendet", uuid)
-            return None
-        alg = (val.get("hashAlg") or "SHA1").upper()
-        digest = hashlib.sha256 if alg == "SHA256" else hashlib.sha1
-        pwhash = digest(f"{pin}:{salt}".encode()).hexdigest().upper()
-        h = hmac.new(bytes.fromhex(key), pwhash.encode(), digest).hexdigest()
-        # Der Hash gilt nur einmal, und ein Fehler hier heisst meist falsches
-        # Visu-Passwort -> nicht neu anmelden (das Token war eben noch gueltig).
-        code, _ = await self._ms_jdev(f"sps/ios/{h}/{uuid}/{cmd}", renew=False)
-        log.info("secured cmd %s/%s -> Code %s", uuid, cmd, code)
-        if str(code) == "200":
-            self._pin_fail.pop(uuid, None)
-        elif str(code) == "423" and self.not_permitted(uuid, cmd):
-            pass        # PIN stimmte, Benutzer gerade nicht berechtigt (NFC output/<n>): kein Fehlversuch
-        else:
-            fails += 1
-            self._pin_fail[uuid] = (fails, time.monotonic() + (60 * 2 ** min(fails - 5, 4) if fails >= 5 else 0))
-        return code
-
-    # ---- Zeitbasis IRCv2 (Selbstkalibrierung) ----------------------------------
-    # Die Doku nennt fuer override/<modus>/<until> und overrideEntries.start/end nur
-    # "Seconds since 2009" ohne Zone. Nach einem eigenen Override setzt der Miniserver
-    # overrideEntries[0].start auf "jetzt" - daran laesst sich ablesen, ob er Ortszeit
-    # oder UTC meint. Die Basis wird gemerkt; passte sie beim ersten Mal nicht, wird
-    # der Override einmal mit korrigierter Endzeit wiederholt (nicht bei PIN-Bausteinen).
-    def _irc_cal_arm(self, uuid: str, mid: int, secs: int, sent_at: float, secured: bool) -> str | None:
-        if _MS_OFF is None and _container_off() == 0:
-            return None         # beide Basen gleich (UTC): nichts zu lernen
-        c = _resolve_control_by_action(self, uuid) or {}
-        su = (c.get("states") or {}).get("overrideEntries")
-        if not isinstance(su, str):
-            return None
-        self._irc_cal[su] = (uuid, mid, secs, sent_at, secured)
-        return su
-
-    def _irc_cal_check(self, su: str, value: object) -> None:
-        global _IRC_BASE
-        uuid, mid, secs, sent_at, secured = self._irc_cal.get(su) or (None, 0, 0, 0.0, True)
-        if uuid is None:
-            return
-        if time.time() - sent_at > 120:
-            self._irc_cal.pop(su, None)
-            return
-        ents = ll_obj(value) if isinstance(value, str) else value
-        try:
-            start = int(float(ents[0]["start"]))
-        except (TypeError, ValueError, KeyError, IndexError):
-            return              # (noch) kein Eintrag: auf das naechste Update warten
-        if start < _s2009_local(sent_at) - 900 and start < int(sent_at) - _EPOCH_2009 - 900:
-            return              # alter Eintrag (Override von vorher): auf den neuen warten
-        self._irc_cal.pop(su, None)
-        loc, utc = _s2009_local(sent_at), int(sent_at) - _EPOCH_2009
-        if loc == utc:
-            return
-        base = "local" if abs(start - loc) <= abs(start - utc) else "utc"
-        if min(abs(start - loc), abs(start - utc)) > 600:
-            log.info("IRCv2-Zeitbasis: overrideEntries.start=%s passt zu keiner Basis - unveraendert", start)
-            return
-        if base != _IRC_BASE:
-            log.info("IRCv2-Zeitbasis: Miniserver rechnet in %s (bisher %s)", base, _IRC_BASE)
-            _IRC_BASE = base
-            _irc_base_store(self.host, base)
-            if not secured:
-                rest = int(sent_at + secs - time.time())
-                if rest >= 60:
-                    self._spawn(self.command(uuid, f"__ircov/{mid}/{rest}"))
-            else:
-                log.warning("IRCv2-Zeitbasis korrigiert: Endzeit des eben gesetzten Overrides (PIN-Baustein) "
-                            "um %d min verschoben, folgende stimmen", abs(utc - loc) // 60)
-
     def _on_value(self, uuid: str, value: object) -> None:
         self.states[uuid] = value
         self._diag_vals += 1
@@ -2874,7 +2372,7 @@ class App:
         if uuid == self._mstime_uuid:
             _ms_set_time(value)
         if uuid in self._irc_cal:
-            self._irc_cal_check(uuid, value)
+            _irc_cal_check(self, uuid, value)
         if uuid in self.bell_map:
             now = bool(value)
             if now != bool(self._bell_prev.get(uuid)):
@@ -2934,150 +2432,6 @@ class App:
         self._lox_wx[uuid] = entries
         self._front_refresh.set()
 
-    async def stream_task(self) -> None:
-        # Dauer-Loop: Erstverbindung + Reconnect zum Miniserver. Bricht NIEMALS
-        # den HTTP-Server ab — auch wenn der Miniserver (noch) nicht erreichbar
-        # oder das Passwort falsch ist (dann bleibt /settings bedienbar).
-        # Wartezeit zwischen Versuchen waechst (MS_RETRY). Von vorn beginnt sie
-        # erst, wenn eine Verbindung mindestens so lange hielt wie die laengste
-        # Wartezeit - sonst liefe ein Miniserver, der sofort wieder trennt, in
-        # eine Anmeldung alle paar Sekunden. Lehnt der Miniserver die Anmeldung
-        # ab, gelten die deutlich laengeren MS_RETRY_AUTH (Schutz vor Sperre).
-        retry, auth_retry, connected_at = 0, 0, None
-        while True:
-            try:
-                if not self.host:
-                    # Noch kein Miniserver konfiguriert -> auf /settings warten
-                    # (kein Verbindungsversuch, kein Log-Spam).
-                    await asyncio.sleep(5)
-                    continue
-                if self.client is not None and await self._proto_check():
-                    await self._close_conn()    # Protokoll neu erkannt und anders: Client neu bauen
-                if self.client is None:
-                    await self.start()          # Erstverbindung / nach hartem Reset
-                elif self.ws is None:
-                    # Reiner WS-Neuaufbau (z.B. nach Miniserver-Reboot durch eine
-                    # Loxone-Config-Aenderung): Struktur mitziehen, damit neue/
-                    # umbenannte Controls ohne tilebert-Neustart erscheinen. Fehler
-                    # isoliert -> Reconnect scheitert nie an der Struktur.
-                    try:
-                        if await self._refresh_structure():
-                            self._pending_reload = True   # Panels neu laden lassen
-                            log.info("Loxone-Struktur geaendert -> uebernommen, Panels werden neu geladen")
-                    except LoxoneAuthError:
-                        raise                     # Neuanmeldung abgelehnt: nicht gleich noch einmal per WS
-                    except Exception:
-                        log.exception("Struktur-Refresh beim Reconnect uebersprungen")
-                    await self._connect_ws()    # WS neu (Settings-Reconnect / nach Abriss)
-                connected_at = time.monotonic()
-                auth_retry = 0                  # Anmeldung hat funktioniert
-                self._proto_redetect = True     # nach dem naechsten Fehler darf wieder einmal erkannt werden
-                self._retry_now.clear()
-                self.ms_reason, self.ms_next_retry = "", 0.0
-                self.ms_up, self.ms_up_since = True, time.time()
-                ws = self.ws
-                await ws.stream(self._on_value, self._on_weather)
-                code = getattr(ws, "close_code", None)
-                why = describe_close(code)
-                raise ConnectionError(
-                    "WS-Stream beendet"
-                    + (f" (Close-Code {code}" + (f": {why}" if why else "") + ")" if code and code != 1000 else "")
-                    + (" - Miniserver meldete Neustart/Update" if getattr(ws, "out_of_service", False) else ""))
-            except asyncio.CancelledError:
-                raise
-            except Exception as err:
-                if self.ms_up:
-                    self.ms_up, self.ms_down_since = False, time.time()
-                if connected_at is not None and time.monotonic() - connected_at >= MS_RETRY[-1]:
-                    retry = 0
-                connected_at = None
-                close_code = getattr(self.ws, "close_code", None) if self.ws else None
-                close_reason = str(getattr(self.ws, "close_reason", "") or "") if self.ws else ""
-                oos = bool(getattr(self.ws, "out_of_service", False)) if self.ws else False
-                try:
-                    if self.ws:
-                        await self.ws.close()
-                except Exception:
-                    pass
-                self.ws = None
-                if self.ws is None and (self._last_close[0] is not None or self._last_close[2]):
-                    close_code, close_reason, oos = self._last_close   # WS scheiterte schon in start()
-                self._last_close = (None, "", False)
-                rejected = _auth_rejected(err) or close_code in WS_CLOSE_NO_HAMMER or bool(getattr(err, "fresh", False))
-                # Kein Neuanmelden auf Verdacht: der naechste WS-Aufbau versucht zuerst das
-                # vorhandene Token (authwithtoken) und holt nur bei Ablehnung ein neues.
-                # Fehler des HTTP-Clients (getkey2/getjwt/Struktur) -> harter Reset wie bisher.
-                if type(err).__name__ in ("LoxoneAuthError", "LoxoneRequestError"):
-                    await self._close_conn()
-                lock = lock_seconds(close_reason) if close_code == 4003 else None
-                if close_code == 4003 and lock is not None:
-                    # Restsperre aus dem Close-Grund (lxcommunicator): genau so lange warten
-                    wait = min(max(lock + 5, 30), 24 * 3600)
-                    auth_retry += 1
-                    log.warning("Miniserver-Anmeldung gesperrt (zu viele Fehlversuche) — noch %d s, "
-                                "naechster Versuch in %d s", lock, wait)
-                elif rejected:
-                    wait = MS_RETRY_AUTH[min(auth_retry, len(MS_RETRY_AUTH) - 1)]
-                    auth_retry += 1
-                    log.warning("Miniserver lehnt die Anmeldung ab (%s) — naechster Versuch in %d min "
-                                "(Schutz vor Konto-Sperre; Zugangsdaten unter Einstellungen pruefen, "
-                                "neue Eingaben wirken sofort)", err, wait // 60)
-                elif oos or close_code == 4007:
-                    # Neustart/Update: der Miniserver liefert erst einmal 503 -> nicht sofort
-                    # anklopfen (lxcommunicator schliesst und wartet ebenfalls)
-                    wait = max(MS_RETRY_OOS, MS_RETRY[min(retry, len(MS_RETRY) - 1)])
-                    retry += 1
-                    log.warning("Miniserver startet neu/wird aktualisiert — neuer Versuch in %ss", wait)
-                else:
-                    wait = MS_RETRY[min(retry, len(MS_RETRY) - 1)]
-                    retry += 1
-                    log.warning("Miniserver nicht verbunden (%s) — neuer Versuch in %ss", err, wait)
-                if self.https_auto and self._proto_redetect and not rejected and close_code != 4003:
-                    # Automatische Protokollwahl: Fehler kann am Schema liegen (Port umgestellt) ->
-                    # beim naechsten Versuch (nach der Pause) EINMAL neu erkennen, bis wieder verbunden
-                    self._proto_ok, self._proto_redetect = False, False
-                self.ms_reason = _ms_reason_code(rejected, close_code, oos)
-                self.ms_next_retry = time.time() + wait
-                # Pause, aber durch reconnect() (neue Zugangsdaten) jederzeit abbrechbar.
-                try:
-                    await asyncio.wait_for(self._retry_now.wait(), timeout=wait)
-                except asyncio.TimeoutError:
-                    pass
-                # Signal verbrauchen: sonst bliebe es gesetzt und der naechste Fehlversuch
-                # ginge ohne jede Pause im Kreis.
-                self._retry_now.clear()
-
-    async def ms_sysinfo(self) -> dict:
-        """Systemwerte des Miniservers fuer die Startseite, hoechstens alle 30 s
-        abgefragt: Firmware, CPU-Last, Tasks und die Antwortzeit (ms) der
-        CPU-Abfrage. Fehlende Werte (aeltere/neuere Firmware) bleiben weg."""
-        now = time.monotonic()
-        if not self.ms_up or now - self._msinfo_t < 30:
-            return self._msinfo if self.ms_up else {}
-        self._msinfo_t = now
-
-        async def one(path: str):
-            t0 = time.monotonic()
-            try:
-                code, val = await self._ms_jdev(path, timeout=3, renew=False)
-            except Exception:
-                return None, None
-            ms = round((time.monotonic() - t0) * 1000)
-            return (str(val).strip() if code == "200" and val not in (None, "") else None), ms
-
-        keys = (("cpu", "sys/cpu"), ("tasks", "sys/numtasks"), ("fw", "cfg/version"))
-        res = await asyncio.gather(*(one(p) for _, p in keys))
-        info = {k: v for (k, _), (v, _) in zip(keys, res) if v}
-        if res[0][1] is not None and res[0][0]:
-            info["rtt"] = res[0][1]
-        self._msinfo = info
-        return info
-
-    def ms_ok(self, now: float | None = None) -> bool:
-        """Miniserver fuer die Panels erreichbar? Kurze Abbrueche (Reconnect,
-        Token-Erneuerung) bis MS_OFFLINE_GRACE zaehlen noch als erreichbar."""
-        return self.ms_up or (now or time.time()) - self.ms_down_since < MS_OFFLINE_GRACE
-
     async def close(self) -> None:
         if self.client and self.jwt:
             # Beim Stoppen (Update/Neustart) das Token freigeben (zuerst: docker stop laesst
@@ -3085,7 +2439,7 @@ class App:
             # eines am Miniserver liegen. Der Miniserver schliesst den WS dann selbst.
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(asyncio.gather(*(
-                    self._kill_token(self.client, jwt, user, alg)
+                    _kill_token(self, self.client, jwt, user, alg)
                     for jwt, user, alg in [(self.jwt, self._jwt_user, self.alg)] + self._stale_jwt)), 4)
             self.jwt, self._stale_jwt = None, []
         if self.ws:
@@ -3460,11 +2814,11 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
         if _sv is not None:
             await _send_or_drop(app, ws, _sv)
             app._last_sent.setdefault(ws, {})["saver"] = _sv
-        _mok = app.ms_ok()
+        _mok = ms_ok(app)
         await _send_or_drop(app, ws, {"t": "ms", "ok": _mok, "since": int(app.ms_down_since * 1000),
                                      "why": "" if _mok else (app.ms_reason or "")})
         await _send_or_drop(app, ws, {"t": "cmdwatch", "on": app.cmd_watch})
-        _sec = {"t": "sec", "u": app.sec_uuids()}
+        _sec = {"t": "sec", "u": sec_uuids(app)}
         await _send_or_drop(app, ws, _sec)
         app._last_sent.setdefault(ws, {})["sec"] = _sec
         await _send_or_drop(app, ws, {"t": "diag", "on": app.diag})
@@ -3505,7 +2859,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                         await _send_or_drop(app, ws, {"t": "cmdresult", "ok": False, "gesperrt": True})
                     await _send_or_drop(app, ws, {"t": "notify", "level": "warn", "secs": 4, "text": sperre})
                     continue
-                if pin is None and app.needs_pin(str(data.get("uuid") or ""), str(data.get("cmd") or "")):
+                if pin is None and needs_pin(app, str(data.get("uuid") or ""), str(data.get("cmd") or "")):
                     # Gesicherter Baustein ohne PIN (Weg ohne eigene Abfrage): nicht senden, PIN verlangen
                     if data.get("id") is not None:
                         await _send_or_drop(app, ws, {"t": "cmdack", "id": data.get("id"), "ok": True})
@@ -3520,7 +2874,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 if data.get("id") is not None:
                     # Quittung fuer das Befehls-Monitoring des Panels
                     await _send_or_drop(app, ws, {"t": "cmdack", "id": data.get("id"), "ok": code == "200"})
-                if code == "423" and app.not_permitted(str(data.get("uuid") or ""), str(data.get("cmd") or "")):
+                if code == "423" and not_permitted(app, str(data.get("uuid") or ""), str(data.get("cmd") or "")):
                     # NFC Code Touch output/<n>: 423 = Benutzer gerade nicht berechtigt (Doku),
                     # kein Fehler und keine falsche PIN -> klare Meldung statt Fehlerhinweis
                     if pin is not None:
@@ -3608,7 +2962,7 @@ async def on_startup(a: web.Application) -> None:
     # Zugangsdaten erreichbar.
     app: App = a["app"]
     _diag_apply(app.diag)
-    a["tasks"] = [asyncio.create_task(app.stream_task()),
+    a["tasks"] = [asyncio.create_task(stream_task(app)),
                   asyncio.create_task(broadcaster(app)),
                   asyncio.create_task(audio_events_task(app)),
                   asyncio.create_task(front_task(app))]

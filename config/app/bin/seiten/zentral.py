@@ -302,7 +302,7 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
         blocks += [{"k": "mlist", "rows": rows, "fade": len(rows) > 3}, {"k": "row", "act": True, "cells": cells}]
     v = {"t": "view", "title": W._clean(c.get("name")), "tab": "zentral", "route": route,
          "anchor": "bottom", "blocks": blocks}
-    if gid in app.sec_uuids():
+    if gid in W.sec_uuids(app):
         v["secured"] = True
     return v
 

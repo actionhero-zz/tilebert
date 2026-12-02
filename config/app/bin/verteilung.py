@@ -111,7 +111,7 @@ async def _broadcast_tick(app) -> None:
         app._spawn(_nightly_restarts(app))
     if app.diag and now >= app._diag_next:
         _diag_stats(app, now)
-    ok = app.ms_ok(now)
+    ok = W.ms_ok(app, now)
     if ok != app.ms_sent:
         app.ms_sent = ok
         if not ok:
@@ -256,7 +256,7 @@ async def _push_conn(app, ws, route) -> None:
         if not await _send_or_drop(app, ws, msg, _memo_json(memo, rk, msg)):
             return
         last["view"] = msg
-    sec_msg = {"t": "sec", "u": app.sec_uuids()}
+    sec_msg = {"t": "sec", "u": W.sec_uuids(app)}
     if sec_msg != last.get("sec"):
         if not await _send_or_drop(app, ws, sec_msg):
             return

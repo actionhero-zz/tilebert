@@ -22,7 +22,7 @@ async def _stat_load(app, ua: str, ym: str) -> None:
             paths.reverse()
         status, body, seen404 = 0, b"", False
         for i, path in enumerate(paths):
-            status, body, _ = await app._ms_http(path, 20)
+            status, body, _ = await W._ms_http(app, path, 20)
             if status == 200:
                 app._stat_doc_path_tried = True   # ein funktionierender Weg ist bekannt
                 if i:
@@ -68,7 +68,7 @@ async def _stat2_load(app, key: tuple, ua: str, gid: str, out: str, span: int) -
     path = f"jdev/sps/getStatistic/{ua}/raw/{now - span - 3600}/{now}/all/{W.quote(gid)}/{W.quote(out)}"
     try:
         async with app.stat2_sem:
-            status, body, _ = await app._ms_http(path, 30)
+            status, body, _ = await W._ms_http(app, path, 30)
         if status != 200:
             W.log.info("Statistik V2 %s: HTTP %s", path, status)
         elif not body:
@@ -385,7 +385,7 @@ async def _prognose_load(app, uuid: str, ua: str, stand) -> None:
     sie gehoert; danach neu rendern lassen. Ein Abruffehler legt None ab."""
     eintraege = None
     try:
-        code, wert = await app._ms_jdev(f"sps/io/{ua}/getForecasts")
+        code, wert = await W._ms_jdev(app, f"sps/io/{ua}/getForecasts")
         if code == "200":
             eintraege = W._prognose_lesen(wert)
             if eintraege is None:

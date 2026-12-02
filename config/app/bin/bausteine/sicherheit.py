@@ -387,7 +387,7 @@ async def _nfc_fetch(app, uuid: str, hd) -> None:
     ua = c.get("uuidAction") or uuid
     rows: list = []
     try:
-        code, val = await app._ms_jdev(f"sps/io/{ua}/history")
+        code, val = await W._ms_jdev(app, f"sps/io/{ua}/history")
         if code == "200":
             rows = _nfc_rows(app, c, val)
         else:

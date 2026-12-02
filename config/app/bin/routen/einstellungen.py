@@ -220,14 +220,14 @@ async def api_msstatus(request: W.web.Request) -> W.web.Response:
     app: W.App = request.app["app"]
     rx = getattr(app.ws, "_last_rx", 0) if app.ws else 0
     return W.web.json_response({
-        "configured": bool(app.host), "up": app.ms_up, "ok": app.ms_ok(),
+        "configured": bool(app.host), "up": app.ms_up, "ok": W.ms_ok(app),
         "since": int((app.ms_up_since if app.ms_up else app.ms_down_since) * 1000),
         "lastRx": round(W.time.monotonic() - rx, 1) if (app.ms_up and rx) else None,
         # Nur bei Trennung: Grund-Code + Sekunden bis zum naechsten Versuch (None = laeuft gerade)
         "reason": None if app.ms_up else (app.ms_reason or None),
         "retryIn": (max(0, int(app.ms_next_retry - W.time.time()))
                     if (not app.ms_up and app.ms_next_retry) else None),
-        "sys": await app.ms_sysinfo(),
+        "sys": await W.ms_sysinfo(app),
     }, headers=W._NOCACHE)
 
 
@@ -290,7 +290,7 @@ async def api_settings_ms(request: W.web.Request) -> W.web.Response:
     except OSError as err:
         return W.web.json_response({"ok": False, "error": str(err)}, status=500)
     try:
-        n = await app.reconnect()
+        n = await W.reconnect(app)
         W.log.info("Miniserver-Settings gespeichert, verbunden (%d Controls)", n)
         return W.web.json_response({"ok": True, "connected": True, "nControls": n, "proto": proto})
     except Exception as err:
@@ -832,7 +832,7 @@ async def api_msio(request: W.web.Request) -> W.web.Response:
     else:
         return W.web.json_response({"ok": False, "error": "name= oder list=in|out"}, status=400)
     try:
-        code, val = await app._ms_jdev(path, 8)
+        code, val = await W._ms_jdev(app, path, 8)
     except Exception as err:
         return W.web.json_response({"ok": False, "error": str(err)})
     return W.web.json_response({"ok": code == "200", "code": code, "path": path, "value": val})
