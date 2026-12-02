@@ -133,15 +133,15 @@ async def api_save_devices(request: W.web.Request) -> W.web.Response:
             disp["password"] = alt["password"]
         else:
             verworfen.append(n)
-    old = {n: app.effective_scale(n) for n in set(app.devices) | set(devices)}
+    old = {n: W.effective_scale(app, n) for n in set(app.devices) | set(devices)}
     try:
-        app._write_devices(devices)
+        W._write_devices(app, devices)
     except Exception as err:
         return W.web.json_response({"ok": False, "error": str(err)}, status=500)
     for n, sc in old.items():                      # Skalierung live nachziehen (ohne Neuladen)
-        if app.effective_scale(n) != sc:
-            await W._push(app, {"t": "scale", "scale": app.effective_scale(n)}, "", n)
-    return W.web.json_response({"ok": True, "devices": W.App._devices_export(devices),
+        if W.effective_scale(app, n) != sc:
+            await W._push(app, {"t": "scale", "scale": W.effective_scale(app, n)}, "", n)
+    return W.web.json_response({"ok": True, "devices": W._devices_export(devices),
                               "kennwortVerworfen": verworfen})
 
 
@@ -149,7 +149,7 @@ async def api_devices_get(request: W.web.Request) -> W.web.Response:
     """Alle Anzeigegeraete (Agent, Kiosk-App, Browser) mit Online-Status,
     Ansicht und Typ; Browser ohne Kennung getrennt nach IP."""
     app: W.App = request.app["app"]
-    return W.web.json_response(app.device_list())
+    return W.web.json_response(W.device_list(app))
 
 
 async def api_device_prefs(request: W.web.Request) -> W.web.Response:
@@ -187,25 +187,25 @@ async def api_device_prefs(request: W.web.Request) -> W.web.Response:
         devs = dict(app.devices)
         devs[name] = ent
         try:
-            app._write_devices(devs)
+            W._write_devices(app, devs)
         except Exception as err:
             return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-        await app.prefs_push(name)
+        await W.prefs_push(app, name)
         if (cur.get("prefs") or {}).get("panel") != new.get("panel"):
             await W._push(app, {"t": "switch", "panel": new.get("panel", "")}, "", name)   # Panel am Geraet gewechselt
     cfg = app.devices.get(name) if isinstance(app.devices.get(name), dict) else {}
     pid = next(((app.conn_prof.get(w) or {}).get("id") for w in app.conn_prof if app.conn_dev.get(w) == name), None)
     pid = pid or (cfg.get("prefs") or {}).get("panel") or None
-    e = app.effective_prefs(name, pid)
+    e = W.effective_prefs(app, name, pid)
     flat = {"sound." + k: e["v"]["sound"][k] for k in W.PREF_SOUNDS}
     flat.update({k: e["v"][k] for k in ("nightDim", "prox", "autoBright", "brightMin", "brightMax", "brightFix", "panel", *W.FX_KEYS)})
-    es = app.effective_prefs(name, pid, True)["v"]          # Standard: ohne Geraete-Aenderungen
+    es = W.effective_prefs(app, name, pid, True)["v"]          # Standard: ohne Geraete-Aenderungen
     std = {"sound." + k: es["sound"][k] for k in W.PREF_SOUNDS}
     std.update({k: es[k] for k in ("nightDim", "prox", "autoBright", "brightMin", "brightMax", "brightFix", *W.FX_KEYS)})
     extra = {"panels": [{"id": k, "title": str((v or {}).get("title") or k)[:40]} for k, v in app.panels.items()],
              "current": pid or ""} if ds else {}
     return W.web.json_response({"ok": True, "device": name, "model": cfg.get("model") or "", **extra,
-                              "prefs": cfg.get("prefs") or {}, "caps": app.device_caps(name), "std": std,
+                              "prefs": cfg.get("prefs") or {}, "caps": W.device_caps(app, name), "std": std,
                               "intercom": any(c.get("type") == "Intercom" for c in app.controls.values()),
                               "effective": {k: {"value": flat[k], "src": e["src"][k]} for k in flat}})
 
@@ -231,7 +231,7 @@ async def api_device_switch(request: W.web.Request) -> W.web.Response:
     agent = next((a for a in app.agents.values()
                   if a.get("name") == device and (now - a["ts"]) < 600), None)
     if agent:
-        ok = await app._agent_start(agent, panel)
+        ok = await W._agent_start(app, agent, panel)
         return W.web.json_response({"ok": ok, "sent": 1 if ok else 0, "via": "agent"})
     return W.web.json_response({"ok": False, "sent": 0, "error": "Gerät nicht online"})
 
@@ -274,7 +274,7 @@ async def api_device_ip(request: W.web.Request) -> W.web.Response:
         ip = str(a)
     except ValueError:
         return W.web.json_response({"ok": False, "error": "Das ist keine gültige IP-Adresse. Beispiel: 192.168.1.77."}, status=400)
-    if not app.set_device_ip(name, ip):
+    if not W.set_device_ip(app, name, ip):
         return W.web.json_response({"ok": False, "error": "Gerät noch nicht erkannt. Öffne das Panel einmal am Gerät oder lege es unter „Gerät hinzufügen“ mit IP an."}, status=404)
     return W.web.json_response({"ok": True, "ip": ip})
 
@@ -287,7 +287,7 @@ async def api_device_rename(request: W.web.Request) -> W.web.Response:
     new = str(d.get("new") or "").strip()[:60]
     if not old or not new:
         return W.web.json_response({"ok": False, "error": "Alter und neuer Name nötig."}, status=400)
-    return W.web.json_response(await app.device_rename(old, new))
+    return W.web.json_response(await W.device_rename(app, old, new))
 
 
 async def api_device_delete(request: W.web.Request) -> W.web.Response:
@@ -297,7 +297,7 @@ async def api_device_delete(request: W.web.Request) -> W.web.Response:
     name = str(d.get("name") or "").strip()[:60]
     if not name:
         return W.web.json_response({"ok": False, "error": "name fehlt"}, status=400)
-    return W.web.json_response(await app.device_delete(name))
+    return W.web.json_response(await W.device_delete(app, name))
 
 
 async def api_device_adblog(request: W.web.Request) -> W.web.Response:
@@ -306,7 +306,7 @@ async def api_device_adblog(request: W.web.Request) -> W.web.Response:
     dev = str(request.query.get("device") or "").strip()
     if not dev:
         return W.web.json_response({"ok": False, "error": "device fehlt"}, status=400)
-    res = await app.device_adblog(dev, str(request.query.get("ip") or ""))
+    res = await W.device_adblog(app, dev, str(request.query.get("ip") or ""))
     if not res.get("ok"):
         return W.web.json_response(res)
     name = "geraet-" + W.re.sub(r"[^A-Za-z0-9_-]+", "-", dev)[:40] + W.datetime.now().strftime("-%Y%m%d-%H%M") + ".log"
@@ -323,7 +323,7 @@ async def api_kiosk_restart(request: W.web.Request) -> W.web.Response:
     action = "reboot" if str(d.get("action") or request.query.get("action") or "") == "reboot" else "app"
     if not dev:
         return W.web.json_response({"ok": False, "error": "device fehlt"}, status=400)
-    return W.web.json_response(await app.kiosk_restart(dev, action, str(d.get("ip") or "")))
+    return W.web.json_response(await W.kiosk_restart(app, dev, action, str(d.get("ip") or "")))
 
 
 async def api_kiosk_fully(request: W.web.Request) -> W.web.Response:
@@ -331,7 +331,7 @@ async def api_kiosk_fully(request: W.web.Request) -> W.web.Response:
     app: W.App = request.app["app"]
     d = await W._json_or_empty(request)
     dev = str(d.get("device") or "").strip()
-    return W.web.json_response(await app.fully_install(dev, str(d.get("ip") or "")))
+    return W.web.json_response(await W.fully_install(app, dev, str(d.get("ip") or "")))
 
 
 async def api_kiosk_brightness(request: W.web.Request) -> W.web.Response:
@@ -344,7 +344,7 @@ async def api_kiosk_brightness(request: W.web.Request) -> W.web.Response:
             v = int(v)
         except (TypeError, ValueError):
             return W.web.json_response({"ok": False, "error": "ungültiger Wert"}, status=400)
-    return W.web.json_response(await app.device_brightness(str(d.get("device") or "").strip(), str(d.get("ip") or ""), v,
+    return W.web.json_response(await W.device_brightness(app, str(d.get("device") or "").strip(), str(d.get("ip") or ""), v,
                                                          True if d.get("auto") is True else None))
 
 
@@ -353,7 +353,7 @@ async def api_kiosk_touchsound(request: W.web.Request) -> W.web.Response:
     app: W.App = request.app["app"]
     d = await W._json_or_empty(request)
     on = d.get("on")
-    return W.web.json_response(await app.device_touch_sound(str(d.get("device") or "").strip(), str(d.get("ip") or ""),
+    return W.web.json_response(await W.device_touch_sound(app, str(d.get("device") or "").strip(), str(d.get("ip") or ""),
                                                           on if isinstance(on, bool) else None))
 
 
@@ -374,7 +374,7 @@ async def api_kiosk_fully_source(request: W.web.Request) -> W.web.Response:
             W._write_cfg(cfg)
         except OSError as err:
             return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-    return W.web.json_response({"ok": True, **app.fully_source()})
+    return W.web.json_response({"ok": True, **W.fully_source(app)})
 
 
 async def api_kiosk_fully_upload(request: W.web.Request) -> W.web.Response:
@@ -384,7 +384,7 @@ async def api_kiosk_fully_upload(request: W.web.Request) -> W.web.Response:
     dest = W.FULLY_DIR / W.FULLY_UPLOAD
     if request.query.get("delete"):
         dest.unlink(missing_ok=True)
-        return W.web.json_response({"ok": True, **app.fully_source()})
+        return W.web.json_response({"ok": True, **W.fully_source(app)})
     try:
         reader = await request.multipart()
     except Exception:
@@ -419,7 +419,7 @@ async def api_kiosk_fully_upload(request: W.web.Request) -> W.web.Response:
         return W.web.json_response({"ok": False, "error": "keine gültige APK (max. 80 MB)"}, status=400)
     tmp.replace(dest)
     W.log.info("Eigene Fully-APK hochgeladen (%d KB)", size // 1024)
-    return W.web.json_response({"ok": True, **app.fully_source()})
+    return W.web.json_response({"ok": True, **W.fully_source(app)})
 
 
 async def api_display(request: W.web.Request) -> W.web.Response:
@@ -441,7 +441,7 @@ async def api_display(request: W.web.Request) -> W.web.Response:
             return W.web.json_response({"ok": False, "error": "on=1|0 fehlt"}, status=400)
     panel, device = W._push_filter(request, d)
     n = await W._push(app, {"t": "display", "on": on}, panel, device)
-    drivers = await app.display_drivers(on, device, panel)
+    drivers = await W.display_drivers(app, on, device, panel)
     return W.web.json_response({"ok": True, "sent": n, "on": on, "drivers": drivers})
 
 
@@ -449,7 +449,7 @@ async def api_panel_launcher_version(request: W.web.Request) -> W.web.Response:
     """Launcher-Version am Panel vs. Update: POST {device, ip?}."""
     app: W.App = request.app["app"]
     d = await W._json_or_empty(request)
-    return W.web.json_response(await app.launcher_version(str(d.get("device") or "").strip(), str(d.get("ip") or "")))
+    return W.web.json_response(await W.launcher_version(app, str(d.get("device") or "").strip(), str(d.get("ip") or "")))
 
 
 async def api_panel_launcher(request: W.web.Request) -> W.web.Response:
@@ -561,7 +561,7 @@ async def api_panel_launcher(request: W.web.Request) -> W.web.Response:
         cfg = app.devices.get(name)
         if isinstance(cfg, dict) and cfg.get("fully"):
             try:
-                app._write_devices({**app.devices, name: {k: v for k, v in cfg.items() if k != "fully"}})
+                W._write_devices(app, {**app.devices, name: {k: v for k, v in cfg.items() if k != "fully"}})
             except Exception as err:
                 W.log.warning("fully bei '%s' nicht zurueckgesetzt: %s", name, err)
     W.log.info("TbViewer auf %s eingerichtet (%s, %s, URL %s)", target, device, display or "Anzeige unveraendert", url)

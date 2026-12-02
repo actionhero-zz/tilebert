@@ -62,7 +62,7 @@ async def api_meta(request: W.web.Request) -> W.web.Response:
             "iconUrl": app._icon_url(app.rooms[ru].get("image")), "room": True}
            for ru in app.rooms_with],
         "panels": panels,
-        "devices": W.App._devices_export(app.devices),
+        "devices": W._devices_export(app.devices),
         "wsDevices": sorted({d for d in app.conn_dev.values() if d}),
         "theme": {"ui": {k: v for k, v in (app.theme.get("ui") or {}).items()
                          if k in W.THEME_UI_KEYS},

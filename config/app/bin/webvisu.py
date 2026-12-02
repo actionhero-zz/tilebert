@@ -18,18 +18,18 @@ import argparse
 import asyncio
 import calendar
 import contextlib
-import copy  # noqa: F401  # dienste/ nutzt es ueber W
+import copy  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import gzip  # noqa: F401  # routen/ nutzt es ueber W
 import hashlib
 import hmac
-import ipaddress
+import ipaddress  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import json
 import logging
 import math
 import os
 import re
 import shlex  # noqa: F401  # routen/ nutzt es ueber W
-import shutil
+import shutil  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import struct
 import sys
 import time
@@ -554,6 +554,53 @@ from dienste.front import (  # noqa: E402,F401  # Front-Dienst
     _wx_om_active,
     front_task,
 )
+from dienste.geraete import (  # noqa: E402,F401  # Geraete-Dienst (frueher App-Methoden)
+    _agent_start,
+    _dev_source_override,
+    _device_ip,
+    _devices_export,
+    _devinfo_index,
+    _drive_display,
+    _fully_apk,
+    _fx_mig_done,
+    _fx_mig_init,
+    _has_agent,
+    _ring_targets_rename,
+    _save_devinfo,
+    _save_kiosk_last,
+    _tb_info,
+    _type_defaults,
+    _write_devices,
+    device_adblog,
+    device_brightness,
+    device_caps,
+    device_delete,
+    device_detect,
+    device_last_ip,
+    device_list,
+    device_reach,
+    device_rename,
+    device_summary,
+    device_touch_sound,
+    devinfo_name,
+    display_drivers,
+    drop_kiosk_last,
+    effective_prefs,
+    effective_scale,
+    fully_install,
+    fully_source,
+    fx_of,
+    is_wall_device,
+    kiosk_restart,
+    launcher_version,
+    migrate_fx,
+    migrate_panel_prefs,
+    migrate_ring_targets,
+    note_kiosk,
+    prefs_msg,
+    prefs_push,
+    set_device_ip,
+)
 
 def _irc_base_load(host: str) -> None:
     """Gemerkte IRCv2-Zeitbasis fuer diesen Miniserver uebernehmen (sonst Startwert)."""
@@ -692,8 +739,8 @@ class App:
         self.kiosk_last = load_kiosk_last()   # Geraetename -> zuletzt gemeldeter Kiosk-Typ
         self.devinfo = load_devinfo()   # uid -> {name, info, ip, first, last} (Geraete-Erkennung)
         if seed_kiosk_last(self.kiosk_last, self.devinfo):
-            self._save_kiosk_last()
-        self._fx_pending = self._fx_mig_init()   # Effekte: Geraete, die noch uebernehmen (s. migrate_fx)
+            _save_kiosk_last(self)
+        self._fx_pending = _fx_mig_init(self)   # Effekte: Geraete, die noch uebernehmen (s. migrate_fx)
         self.last_mode = ""             # zuletzt gesetzter Betriebsmodus (fuer Nachziehen beim Verbinden)
         self._struct_sig: str | None = None   # Signatur der Loxone-Struktur (erkennt Config-Aenderungen)
         self._pending_reload = False          # -> Panels beim naechsten Tick neu laden ({t:"reload"})
@@ -935,9 +982,9 @@ class App:
             drop = [nm for nm in names if nm and nm not in still and isinstance(self.devices.get(nm), dict)
                     and not self.devices[nm].get("modes") and not self.devices[nm].get("display")]
             if drop:
-                self._write_devices({k: v for k, v in self.devices.items() if k not in drop})
+                _write_devices(self, {k: v for k, v in self.devices.items() if k not in drop})
             if stale:
-                self._save_devinfo()
+                _save_devinfo(self)
             if gone or n or stale or drop:
                 log.info("Aufgeraeumt: %d Szenen-Licht, %d Klingeltoene, %d Steckbriefe, %d Geraete",
                          len(gone), n, len(stale), len(drop))
@@ -2072,26 +2119,13 @@ class App:
     def alarm_off(self) -> set:
         return set(((self.theme or {}).get("ui") or {}).get("alarmOff") or [])
 
-    def _dev_source_override(self, dev: str, kind: str):
-        d = self.devices.get(dev) if dev else None
-        src = ((d or {}).get("prefs") or {}).get("sources") if isinstance(d, dict) else None
-        v = src.get(kind) if isinstance(src, dict) else None
-        return v if isinstance(v, list) else None
-
-    def is_wall_device(self, dev: str) -> bool:
-        """Wandgeraet/Tablet = alles ausser Handy und PC-Browser (Typ-Vorgabe 'persoenlich')."""
-        d = self.devices.get(dev) if dev else None
-        mk = (d or {}).get("model") if isinstance(d, dict) else ""
-        mk = mk or ((self.device_summary(dev) or {}).get("guess") if dev else "") or ""
-        return mk not in _PERSONAL_MODELS
-
     def _ring_wants(self, dev: str, uuid: str) -> bool:
         if not dev:
             return True
         rt = (self.intercom_cfg.get(uuid) or {}).get("ringTargets") if isinstance(self.intercom_cfg.get(uuid), dict) else None
         if isinstance(rt, list):
             return dev in rt
-        return self.is_wall_device(dev)
+        return is_wall_device(self, dev)
 
     def _panel_cells(self, prof: dict | None, memo: dict | None = None) -> list:
         """Alle Kacheln/Ordner aller Tabs eines Panels - dieselbe Quelle wie das Rendering (_tab_layout)."""
@@ -2126,7 +2160,7 @@ class App:
         return False
 
     def _wants(self, kind: str, dev: str, prof: dict | None, uuid: str, memo: dict | None = None) -> bool:
-        ov = self._dev_source_override(dev, kind) if kind in ("ring", "wake", "alarm") else None
+        ov = _dev_source_override(self, dev, kind) if kind in ("ring", "wake", "alarm") else None
         if ov is not None:
             return uuid in ov
         if kind == "ring":
@@ -2144,28 +2178,6 @@ class App:
         memo: dict = {}
         return [ws for ws, prof in list(self.conn_prof.items())
                 if self._wants(kind, self.conn_dev.get(ws, ""), prof, uuid, memo)]
-
-    def device_reach(self, dev: str, prof: dict | None, memo: dict | None = None) -> dict:
-        """Trockenlauf fuer die Anzeige am Geraet: welche Bausteine erreichen es?
-        {ring: [Namen], wake: [Namen], alarm: Anzahl, alarmNames: [Namen]}. Nur Anzeige."""
-        memo = memo if memo is not None else {}
-        # Bausteine einmal je memo nach Typ vorsortieren (Geraeteliste: sonst je Geraet 4x alle Controls)
-        by = memo.get(("_typ",))
-        if by is None:
-            by = memo[("_typ",)] = {"Intercom": [], "AlarmClock": [], "sec": []}
-            for u, c in self.controls.items():
-                t = c.get("type")
-                if t in ("Intercom", "AlarmClock"):
-                    by[t].append((u, c))
-                if t in SEC_ALARM_TYPES:
-                    by["sec"].append((u, c))
-
-        def names(typ, kind):
-            return sorted(_clean(c.get("name")) for u, c in by[typ]
-                          if self._wants(kind, dev, prof, u, memo))
-        al = sorted(_clean(c.get("name")) for u, c in by["sec"] if self._wants("alarm", dev, prof, u, memo))
-        return {"ring": names("Intercom", "ring"), "wake": names("AlarmClock", "wake"), "alarm": len(al),
-                "alarmNames": al, "intercoms": len(by["Intercom"])}
 
     def _smoke_cause(self, c: dict) -> str:
         """Ausloeser eines Brand-/Wassermelders. alarmCause ist laut Structure File 16.0
@@ -2949,536 +2961,6 @@ class App:
         v = ui.get("reloadHours")
         return max(0, min(168, float(v))) if isinstance(v, (int, float)) else None
 
-    def _has_agent(self, name: str) -> bool:
-        """True, wenn zu einer Geraetekennung (?device=) ein Panel-Agent bekannt
-        ist, der sich in den letzten 10 Minuten gemeldet hat. Dann schaltet der
-        Agent das Display und startet Chromium neu; die Visu haelt sich mit
-        eigener Abschaltung und eigenem Reload zurueck."""
-        if not name:
-            return False
-        now = time.time()
-        return any(a.get("name") == name and (now - a.get("ts", 0)) < 600
-                   for a in self.agents.values())
-
-    def device_list(self) -> dict:
-        """Alle bekannten Anzeigegeraete, zusammengefuehrt ueber den Namen:
-        Panel-Agenten (Announce), verbundene Browser (?device=) und die in
-        panels.json konfigurierten Geraete (Betriebsmodus-Automatik). Browser
-        ohne Kennung stehen getrennt unter `anonymous` (nach IP) und koennen
-        aus den Einstellungen benannt werden (`/api/device/name`)."""
-        now = time.time()
-        devs: dict[str, dict] = {}
-
-        def entry(name: str) -> dict:
-            return devs.setdefault(name, {
-                "name": name, "agent": None, "connections": 0, "online": False,
-                "profile": "", "kiosk": "", "ip": "", "lastSeen": 0.0, "configured": False})
-
-        for a in self.agents.values():
-            if (now - a["ts"]) >= 600:
-                continue
-            e = entry(a["name"])
-            e["agent"] = {"ip": a["ip"], "port": a["port"], "kiosk": a["kiosk"],
-                          "panel": a["panel"], "online": (now - a["ts"]) < 60}
-            e["ip"] = a["ip"]
-            e["lastSeen"] = max(e["lastSeen"], a["ts"])
-            e["online"] = e["online"] or e["agent"]["online"]
-        anonymous = []
-        for ws, info in list(self.conn_info.items()):
-            prof = (self.conn_prof.get(ws) or {}).get("id", "")
-            if not info.get("dev"):
-                anonymous.append({"ip": info.get("ip", ""), "profile": prof,
-                                  "kiosk": info.get("kiosk", ""), "since": info.get("ts", 0)})
-                continue
-            e = entry(info["dev"])
-            e["connections"] += 1
-            e["online"] = True
-            e["profile"] = prof
-            e["kiosk"] = info.get("kiosk") or e["kiosk"]
-            e["ip"] = e["ip"] or info.get("ip", "")
-            e["lastSeen"] = max(e["lastSeen"], info.get("ts", 0))
-        for name in self.devices:
-            entry(name)["configured"] = True
-        for name, t in list(self._dev_gone.items()):
-            if name in devs and not devs[name]["online"]:
-                devs[name]["lastSeen"] = max(devs[name]["lastSeen"], t)
-        memo: dict = {}
-        idx = self._devinfo_index(devs)                # devinfo einmal statt je Geraet zweimal durchlaufen
-        profs: dict = {}                               # aufgeloeste Profile je pid (gleich fuer alle Geraete)
-        for e in devs.values():
-            e["detected"] = self.device_summary(e["name"], idx)
-            if not e["ip"] and e["detected"] and e["detected"].get("ip"):
-                e["ip"] = e["detected"]["ip"]       # offline: letzte bekannte IP (auch aus der Sicherung)
-                e["ipLast"] = True
-            cfg = self.devices.get(e["name"]) if isinstance(self.devices.get(e["name"]), dict) else {}
-            model = cfg.get("model") or ""
-            e["kiosk_last"] = self.kiosk_last.get(e["name"], "")
-            fully = e["kiosk"] == "fully" or (e["kiosk_last"] != "tbview" and bool(cfg.get("fully")))
-            # Fully-Neustart nur, wenn das Geraet wirklich mit Fully laeuft
-            fully_run = e["kiosk"] == "fully" or (e["kiosk"] != "tbview" and e["kiosk_last"] == "fully")
-            e["model"] = model
-            tbver = str(self._tb_info(e["name"], idx).get("ver") or "")
-            e["tbver"] = tbver                             # gemeldete TbViewer-Version (versionName)
-            e["tbold"] = bool(tbver) and _ver_tuple(tbver) < _ver_tuple(_launcher_bundled_name())
-            tbv = e["kiosk"] == "tbview" or (not e["kiosk"] and e["kiosk_last"] == "tbview")   # offline: zuletzt TbViewer
-            e["type"] = "agent" if e["agent"] else ("tbview" if tbv else ("fully" if fully else "browser"))
-            # Aktionen je Geraetetyp: Android -> adb; Fully nur wenn angegeben
-            os_ = (DEVICE_MODELS.get(model) or {}).get("os")
-            e["caps"] = ([c for c, ok in (("kioskrestart", os_ == "android" and fully_run),
-                                          ("fullyinstall", os_ == "android"),
-                                          ("brightness", os_ == "android"),
-                                          ("reboot", os_ == "android")) if ok])
-            if e["agent"] and not e["profile"]:
-                e["profile"] = e["agent"]["panel"]
-            pid = e["profile"] or cfg.get("prefs", {}).get("panel") if isinstance(cfg.get("prefs"), dict) else e["profile"]
-            try:
-                prof = profs.get(pid or None)
-                if prof is None:
-                    prof = profs[pid or None] = self.resolve_profile(pid or None)
-                e["reach"] = self.device_reach(e["name"], prof, memo)
-            except Exception:
-                log.exception("Reichweite fuer Geraet %s fehlgeschlagen", e["name"])
-                e["reach"] = {"ring": [], "wake": [], "alarm": 0}
-        anonymous.sort(key=lambda a: a["ip"])
-        return {"devices": sorted(devs.values(), key=lambda e: e["name"].lower()),
-                "anonymous": anonymous, "profiles": sorted(self.panels)}
-
-    async def display_drivers(self, on: bool, device: str = "", panel: str = "") -> list:
-        """Display ueber die HTTP-Schnittstelle der Kiosk-App schalten (Fully
-        Kiosk Remote Admin, WallPanel). Betroffen sind Geraete mit `display`-
-        Treiber in panels.json: bei `device` genau dieses, bei `panel` die, die
-        das Profil gerade zeigen, sonst alle. Liefert je Geraet ein Ergebnis."""
-        showing = {}
-        for ws, info in list(self.conn_info.items()):
-            if info.get("dev"):
-                showing[info["dev"]] = (self.conn_prof.get(ws) or {}).get("id", "")
-        out = []
-        for name, cfg in self.devices.items():
-            disp = cfg.get("display") if isinstance(cfg, dict) else None
-            if not disp:
-                continue
-            if device and name != device:
-                continue
-            if panel and not device and showing.get(name) != panel:
-                continue
-            out.append(await self._drive_display(name, disp, on))
-        return out
-
-    async def _drive_display(self, name: str, disp: dict, on: bool) -> dict:
-        sess = self._drv_session
-        if sess is None or sess.closed:
-            sess = self._drv_session = aiohttp.ClientSession(
-                timeout=aiohttp.ClientTimeout(total=6))
-        drv = disp.get("driver")
-        res = {"device": name, "driver": drv, "on": on}
-        pw = str(disp.get("password") or "")
-
-        def von_gegenstelle(text: str) -> str:
-            # Gibt die Gegenstelle die Anfrage wieder (Echo, Fehlerseite), stuende
-            # das Kennwort im Klartext darin. Nur hier ersetzen: In selbst
-            # gebildeten Meldungen ("Cannot connect to host h:port") verriete die
-            # Ersetzung ueber den frei waehlbaren Port, ob er das Kennwort enthaelt.
-            return text.replace(pw, "***") if pw else text
-        try:
-            if drv == "fully":
-                # Fully Kiosk Browser, Remote Admin: GET /?cmd=screenOn|screenOff&password=...
-                url = (f"http://{disp['host']}:{disp['port']}/?cmd="
-                       f"{'screenOn' if on else 'screenOff'}&type=json"
-                       f"&password={quote(str(disp.get('password') or ''), safe='')}")
-                async with sess.get(url) as r:
-                    txt = (await r.text())[:300]
-                    ok = r.status == 200
-                    try:
-                        j = json.loads(txt)
-                        if isinstance(j, dict) and str(j.get("status", "")).lower() == "error":
-                            ok, txt = False, str(j.get("statustext") or txt)
-                    except ValueError:
-                        pass
-            else:
-                # WallPanel: POST /api/command {"wake": true|false}. false gibt nur
-                # den Bildschirmschoner von WallPanel frei (eigene Abschaltzeit dort).
-                url = f"http://{disp['host']}:{disp['port']}/api/command"
-                async with sess.post(url, json={"wake": bool(on)}) as r:
-                    txt = (await r.text())[:300]
-                    ok = r.status == 200
-            if not ok:
-                res["error"] = f"HTTP {r.status}: {von_gegenstelle(txt)}".strip()
-        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as err:
-            # ValueError: Host, den die Namensaufloesung nicht annimmt
-            ok = False
-            # Ohne die Adresse: InvalidURL und ClientResponseError nennen sie
-            # ganz, bei Fully samt Kennwort.
-            if isinstance(err, aiohttp.InvalidURL):
-                res["error"] = f"ungültige Adresse {disp['host']}:{disp['port']}"
-            elif isinstance(err, aiohttp.ClientResponseError):
-                res["error"] = f"HTTP {err.status}: {von_gegenstelle(err.message)}"
-            else:
-                res["error"] = str(err) or err.__class__.__name__
-        res["ok"] = ok
-        if not ok:
-            # Das Kennwort so, wie es verschickt wurde: aus einem Echo der
-            # Anfrage oder einer Meldung mit der ganzen Adresse. Ersetzt den
-            # ganzen Wert, das Ergebnis haengt also nicht vom Kennwort ab.
-            res["error"] = re.sub(r"password=[^&\s]*", "password=***", res["error"])
-            log.warning("Display-Treiber %s (%s): %s", name, drv, res["error"])
-        return res
-
-    def _device_ip(self, device: str) -> str:
-        """Letzte bekannte IP eines Geraets: offene Visu-Verbindung, sonst
-        Display-Treiber oder Agent."""
-        for info in self.conn_info.values():
-            if info.get("dev") == device and info.get("ip"):
-                return info["ip"]
-        cfg = self.devices.get(device)
-        disp = cfg.get("display") if isinstance(cfg, dict) else None
-        if isinstance(disp, dict) and disp.get("host"):
-            return str(disp["host"])
-        for a in self.agents.values():
-            if a.get("name") == device and a.get("ip"):
-                return a["ip"]
-        return self.device_last_ip(device)
-
-    def device_last_ip(self, device: str) -> str:
-        """Zuletzt bekannte IP aus devinfo.json (ueberlebt Neustart und Sicherung/Wiederherstellung)."""
-        best = None
-        for e in self.devinfo.values():
-            if isinstance(e, dict) and e.get("name") == device and e.get("ip") and (best is None or e.get("last", 0) > best.get("last", 0)):
-                best = e
-        return str(best["ip"]) if best else ""
-
-    def set_device_ip(self, device: str, ip: str) -> bool:
-        """IP eines Geraets von Hand setzen (bei allen devinfo-Eintraegen des Namens); wirkt, solange das Geraet offline ist."""
-        n = 0
-        for e in self.devinfo.values():
-            if isinstance(e, dict) and e.get("name") == device:
-                e["ip"] = ip
-                n += 1
-        if n:
-            self._save_devinfo()
-        return n > 0
-
-    def fully_source(self) -> dict:
-        """Woher kommt die Fully-APK? Reihenfolge: eigene hochgeladene Datei >
-        eigene Adresse (Download-Seite oder direkter .apk-Link) > offizielle
-        Seite fully-kiosk.com. Dazu die zuletzt geladene Version."""
-        cfg = _load_cfg().get("fully") or {}
-        url = cfg.get("url") if isinstance(cfg, dict) else ""
-        up = FULLY_DIR / FULLY_UPLOAD
-        cached = sorted(FULLY_DIR.glob("Fully-Kiosk-Browser-v*.apk")) if FULLY_DIR.is_dir() else []
-        return {
-            "default": FULLY_PAGE,
-            "url": url or "",
-            "upload": ({"size": up.stat().st_size, "date": int(up.stat().st_mtime * 1000)} if up.is_file() else None),
-            "cached": (cached[-1].name.replace("Fully-Kiosk-Browser-v", "").replace(".apk", "") if cached else ""),
-            "mode": "upload" if up.is_file() else ("url" if url else "default"),
-        }
-
-    async def _fully_apk(self) -> tuple[Path | None, str, str]:
-        """Fully-Kiosk-APK bereitstellen -> (Datei, Version, Quelle) bzw.
-        (None, Fehlertext, Quelle). Offizielle Seite: der Download-Link traegt die
-        Version im Namen (".../Fully-Kiosk-Browser-v1.61.3.apk"), genommen wird
-        die hoechste. Geladene Dateien bleiben liegen, bis eine neuere erscheint."""
-        src = self.fully_source()
-        FULLY_DIR.mkdir(parents=True, exist_ok=True)
-        if src["mode"] == "upload":
-            return FULLY_DIR / FULLY_UPLOAD, "eigene Datei", "Eigene hochgeladene Datei"
-        page = src["url"] or FULLY_PAGE
-        hint = (" - Verbindung des Servers prüfen und später erneut versuchen")
-        sess = self._drv_session
-        if sess is None or sess.closed:
-            sess = self._drv_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6))
-        hdr = {"User-Agent": "Mozilla/5.0 LoxPanel"}
-        if re.search(r"\.apk(\?.*)?$", page, re.I):   # direkter Link
-            url = page
-            m = re.search(r"v?(\d+(?:\.\d+){1,3})", page.rsplit("/", 1)[-1])
-            ver = m.group(1) if m else "unbekannt"
-        else:
-            try:
-                async with sess.get(page, timeout=aiohttp.ClientTimeout(total=20), headers=hdr) as r:
-                    html = await r.text()
-            except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
-                return None, f"Download-Seite nicht erreichbar ({err}){hint}", page
-            links = {}
-            for m in _FULLY_APK_RE.finditer(html):
-                links[tuple(int(x) for x in m.group(2).split("."))] = (m.group(1), m.group(2))
-            if not links:
-                return None, "Kein Fully-Download-Link auf der Seite gefunden (Seite geändert?)" + hint, page
-            url, ver = links[max(links)]
-        f = FULLY_DIR / f"Fully-Kiosk-Browser-v{ver}.apk"
-        if ver != "unbekannt" and f.is_file() and f.stat().st_size > 1_000_000:
-            return f, ver, url
-        try:
-            async with sess.get(url, timeout=aiohttp.ClientTimeout(total=180), headers=hdr) as r:
-                if r.status != 200:
-                    return None, f"Download fehlgeschlagen (HTTP {r.status}){hint}", url
-                data = await r.content.read(FULLY_MAX_BYTES + 1)
-        except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
-            return None, f"Download fehlgeschlagen ({err}){hint}", url
-        if len(data) > FULLY_MAX_BYTES or not data.startswith(b"PK"):
-            return None, "Download ist keine gültige APK" + hint, url
-        for old in FULLY_DIR.glob("Fully-Kiosk-Browser-v*.apk"):   # aeltere Versionen aufraeumen
-            old.unlink(missing_ok=True)
-        f.write_bytes(data)
-        log.info("Fully Kiosk %s heruntergeladen von %s (%d KB)", ver, url, len(data) // 1024)
-        return f, ver, url
-
-    async def fully_install(self, device: str, ip: str = "") -> dict:
-        """Fully Kiosk Browser per adb auf ein Android-Panel installieren bzw.
-        aktualisieren. Voraussetzung wie beim Launcher: adb ueber WLAN am Panel
-        aktiv und diesem Server erlaubt."""
-        ip = ip or self._device_ip(device)
-        try:
-            ip = str(ipaddress.ip_address(ip.strip()))
-        except (ValueError, AttributeError):
-            return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-        if not shutil.which("adb"):
-            return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
-        apk, ver, src = await self._fully_apk()
-        if apk is None:
-            return {"ok": False, "error": ver, "source": src}
-        target = f"{ip}:5555"
-        async with _adb_lock:
-            code, out = await _adb("connect", target, timeout=15)
-            if "connected" not in out or "failed" in out:
-                return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-            code, out = await _adb("-s", target, "get-state", timeout=10)
-            if out != "device":
-                return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
-            # -g: App-Rechte (Kamera, Mikrofon, Speicher ...) gleich erteilen; alte
-            # Android-Versionen (< 6) kennen -g nicht -> ohne wiederholen.
-            code, out = await _adb("-s", target, "install", "-r", "-g", str(apk), timeout=240)
-            if "Success" not in out and ("-g" in out or "Unknown option" in out or "unknown option" in out):
-                code, out = await _adb("-s", target, "install", "-r", str(apk), timeout=240)
-        ok = "Success" in out
-        log.info("Fully Kiosk %s auf %s (%s): %s", ver, device or ip, target, "ok" if ok else out[-200:])
-        return {"ok": ok, "version": ver, "source": src,
-                **({} if ok else {"error": "Installation fehlgeschlagen: " + out[-200:]})}
-
-    async def device_touch_sound(self, device: str, ip: str = "", on=None) -> dict:
-        """Android-Tipp-Toene ("Toene bei Beruehrung", sound_effects_enabled) per
-        adb lesen bzw. setzen. Sie klicken bei jedem Antippen eines Bedienelements."""
-        ip = ip or self._device_ip(device)
-        try:
-            ip = str(ipaddress.ip_address(ip.strip()))
-        except (ValueError, AttributeError):
-            return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-        if not shutil.which("adb"):
-            return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
-        target = f"{ip}:5555"
-        async with _adb_lock:
-            code, out = await _adb("connect", target, timeout=15)
-            if "connected" not in out or "failed" in out:
-                return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-            code, out = await _adb("-s", target, "get-state", timeout=10)
-            if out != "device":
-                return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
-            if on is not None:
-                code, out = await _adb("-s", target, "shell", "settings", "put", "system",
-                                       "sound_effects_enabled", "1" if on else "0", timeout=10)
-                if code != 0:
-                    return {"ok": False, "error": "Tipp-Töne nicht gesetzt: " + out[-200:]}
-                log.info("Tipp-Toene %s (%s): %s", device or ip, target, "an" if on else "aus")
-            code, out = await _adb("-s", target, "shell", "settings", "get", "system", "sound_effects_enabled", timeout=10)
-        v = out.strip().splitlines()[-1] if out.strip() else ""
-        return {"ok": True, "on": v != "0"}   # nicht gesetzt ("null") = Android-Standard an
-
-    async def device_brightness(self, device: str, ip: str = "", value=None, auto=None) -> dict:
-        """Display-Helligkeit eines Android-Panels per adb lesen bzw. setzen.
-        auto=True: das Geraet regelt selbst (screen_brightness_mode 1).
-        value (1-255): fester Wert - schaltet die Automatik ab, sonst
-        ueberschreibt Android den Wert gleich wieder. Ohne beides: nur lesen.
-        Antwort: {value, auto}."""
-        ip = ip or self._device_ip(device)
-        try:
-            ip = str(ipaddress.ip_address(ip.strip()))
-        except (ValueError, AttributeError):
-            return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-        if not shutil.which("adb"):
-            return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
-        target = f"{ip}:5555"
-        async with _adb_lock:
-            code, out = await _adb("connect", target, timeout=15)
-            if "connected" not in out or "failed" in out:
-                return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-            code, out = await _adb("-s", target, "get-state", timeout=10)
-            if out != "device":
-                return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
-            if auto is True:
-                code, out = await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness_mode", "1", timeout=10)
-                if code != 0:
-                    return {"ok": False, "error": "Automatik nicht gesetzt: " + out[-200:]}
-                log.info("Helligkeit %s (%s) auf automatisch gestellt", device or ip, target)
-            elif value is not None:
-                v = max(1, min(255, int(value)))
-                await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness_mode", "0", timeout=10)
-                code, out = await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness", str(v), timeout=10)
-                if code != 0:
-                    return {"ok": False, "error": "Helligkeit nicht gesetzt: " + out[-200:]}
-                log.info("Helligkeit %s (%s) auf %d gesetzt", device or ip, target, v)
-            code, out = await _adb("-s", target, "shell", "settings", "get", "system", "screen_brightness", timeout=10)
-            _c, mode = await _adb("-s", target, "shell", "settings", "get", "system", "screen_brightness_mode", timeout=10)
-        try:
-            cur = int(out.strip().splitlines()[-1])
-        except (ValueError, IndexError):
-            return {"ok": value is not None or auto is True,
-                    "error": None if (value is not None or auto is True) else "Helligkeit nicht lesbar"}
-        return {"ok": True, "value": cur, "auto": mode.strip().endswith("1")}
-
-    async def kiosk_restart(self, device: str, action: str = "app", ip: str = "") -> dict:
-        """Android-Panel per adb neu starten (ohne Fully-PLUS-Lizenz):
-        action "app"    - Fully beenden und ueber den LoxPanel-Launcher (mit der
-                          gespeicherten Panel-URL) neu starten,
-        action "reboot" - ganzes Geraet neu starten (wenn das Display haengt).
-        Voraussetzung: adb ueber WLAN am Panel aktiv und diesem Server erlaubt
-        (einmalig bei der Einrichtung des Launchers bestaetigt)."""
-        ip = ip or self._device_ip(device)
-        try:
-            ip = str(ipaddress.ip_address(ip.strip()))
-        except (ValueError, AttributeError):
-            return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-        model = ((self.devices.get(device) or {}) if isinstance(self.devices.get(device), dict) else {}).get("model")
-        if action == "reboot" and (DEVICE_MODELS.get(model) or {}).get("shelly"):
-            # Shelly Wall Display: eigene lokale Schnittstelle (Shelly-RPC) -
-            # klappt ohne adb; sonst weiter unten per adb.
-            try:
-                sess = self._drv_session
-                if sess is None or sess.closed:
-                    sess = self._drv_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6))
-                async with sess.get(f"http://{ip}/rpc/Shelly.Reboot") as r:
-                    if r.status == 200:
-                        log.info("Shelly %s (%s) per Shelly-RPC neu gestartet", device, ip)
-                        return {"ok": True, "via": "shelly"}
-            except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
-                pass
-        if not shutil.which("adb"):
-            return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
-        target = f"{ip}:5555"
-        async with _adb_lock:
-            code, out = await _adb("connect", target, timeout=15)
-            if "connected" not in out or "failed" in out:
-                return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-            code, out = await _adb("-s", target, "get-state", timeout=10)
-            if out != "device":
-                return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
-            if action == "reboot":
-                code, out = await _adb("-s", target, "reboot", timeout=15)
-                log.info("Geraet %s (%s) per adb neu gestartet: %s", device, target, out or code)
-                return {"ok": code == 0, "via": "adb", **({} if code == 0 else {"error": out})}
-            await _adb("-s", target, "shell", "am", "force-stop", "de.ozerov.fully", timeout=15)
-            # Ueber den Launcher starten (oeffnet Fully mit der Panel-URL); fehlt er,
-            # Fully direkt starten - es laedt dann seine eigene Start-URL.
-            code, out = await _adb("-s", target, "shell", "am", "start", "-n", f"{LAUNCHER_PKG}/.Main", timeout=15)
-            if code != 0 or "rror" in out:
-                code, out = await _adb("-s", target, "shell", "monkey", "-p", "de.ozerov.fully",
-                                       "-c", "android.intent.category.LAUNCHER", "1", timeout=15)
-        ok = code == 0 and "rror" not in out
-        log.info("Fully auf %s (%s) neu gestartet: %s", device, target, "ok" if ok else out)
-        return {"ok": ok, "via": "adb", **({} if ok else {"error": out[-300:]})}
-
-    async def launcher_version(self, device: str, ip: str = "") -> dict:
-        """Installierte LoxPanel-Launcher-Version per adb lesen (nur lesend) und
-        mit der im Update mitgelieferten vergleichen -> {ok, installed, bundled}.
-        installed 0 = nicht installiert."""
-        ip = ip or self._device_ip(device)
-        try:
-            ip = str(ipaddress.ip_address(ip.strip()))
-        except (ValueError, AttributeError):
-            return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-        if not shutil.which("adb"):
-            return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
-        target = f"{ip}:5555"
-        async with _adb_lock:
-            code, out = await _adb("connect", target, timeout=15)
-            if "connected" not in out or "failed" in out:
-                return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar")}
-            code, out = await _adb("-s", target, "get-state", timeout=10)
-            if out != "device":
-                return {"ok": False, "error": "adb nicht freigegeben"}
-            code, out = await _adb("-s", target, "shell", "dumpsys", "package", LAUNCHER_PKG, timeout=15)
-        return {"ok": True, "installed": _launcher_ver_of(out) if code == 0 else 0,
-                "installedName": _launcher_name_of(out) if code == 0 else "",
-                "bundled": _launcher_bundled_ver()}
-
-    async def device_adblog(self, device: str, ip: str = "") -> dict:
-        """Android-Geraet (Shelly, Tablet) per adb auslesen - NUR lesend: Sensoren (inkl.
-        10 s Mitschnitt Naeherungssensor), Systemprotokoll, ANR-Eintraege ("isn't
-        responding"), Speicher, CPU, Laufzeit. -> {ok, text|error}"""
-        ip = ip or self._device_ip(device)
-        try:
-            ip = str(ipaddress.ip_address(ip.strip()))
-        except (ValueError, AttributeError):
-            return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-        if not shutil.which("adb"):
-            return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
-        target = f"{ip}:5555"
-        parts = [f"tilebert Geräte-Log · {device} ({ip}) · {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} · Version {APP_VERSION}"]
-        # Naeherungssensor 10 s mitschneiden (gleich zu Beginn - die Config bittet
-        # dann um Annaeherung): Roh-Eingaben per getevent im Hintergrund, parallel
-        # jede Sekunde die Proximity-Zeilen aus dumpsys sensorservice.
-        prox = ("echo '--- Eingabegeraete mit Abstand/Proximity (getevent -pl) ---'; "
-                "getevent -pl 2>&1 | grep -iE 'add device|name:|ABS_DISTANCE|prox'; "
-                "f=/data/local/tmp/loxpanel_getevent.txt; getevent -lt > $f 2>&1 & p=$!; "
-                "i=0; while [ $i -lt 10 ]; do echo \"--- dumpsys sensorservice, Sekunde $i ---\"; "
-                "dumpsys sensorservice | grep -iE -A6 'prox' | head -n 40; sleep 1; i=$((i+1)); done; "
-                "kill $p 2>/dev/null; echo '--- getevent -lt (10 s, ohne SYN_REPORT) ---'; "
-                "grep -v SYN_REPORT $f | head -n 400; rm -f $f")
-        steps = [
-            ("Sensoren: Näherungssensor 10 s Mitschnitt (Hand annähern und wegnehmen)", [prox]),
-            ("Sensoren (Liste + letzte Werte, dumpsys sensorservice)", ["dumpsys", "sensorservice"]),
-            ("Laufzeit", ["uptime"]),
-            ("Android", ["getprop", "ro.build.display.id"]),
-            ("Speicher", ["cat", "/proc/meminfo"]),
-            ("Speicher je App", ["dumpsys", "meminfo", "-c"]),
-            ("Speicher Kiosk-Browser (Fully)", ["dumpsys", "meminfo", "de.ozerov.fully"]),
-            # Wer spielt Ton ab (Tipp-Toene, Klingel)? Abspiel-Verlauf je App + Einstellung
-            ("Tipp-Töne (Android-Einstellung)", ["settings", "get", "system", "sound_effects_enabled"]),
-            ("Audio (Abspiel-Verlauf je App)", ["dumpsys", "audio"]),
-            # Herstellereigene Schalter finden (z.B. Shelly-Tippton am Android-Schalter vorbei)
-            ("Einstellungen system", ["settings", "list", "system"]),
-            ("Einstellungen global", ["settings", "list", "global"]),
-            ("Einstellungen secure", ["settings", "list", "secure"]),
-            ("Systemeigenschaften", ["getprop"]),
-            ("CPU", ["dumpsys", "cpuinfo"]),
-            ("Prozesse (top)", ["top", "-b", "-n", "1", "-m", "25"]),
-            # Wakelocks, Display an/aus, Bildschirm-Timeout (wer haelt das Geraet wach?)
-            ("Energie (dumpsys power: Wakelocks, Display)", ["dumpsys", "power"]),
-            ("ANR / Abstürze (dropbox)", ["dumpsys", "dropbox", "--print", "system_server_anr",
-                                         "system_app_anr", "data_app_anr", "system_app_crash", "data_app_crash"]),
-            # Kiosk/WebView zuerst und ueber den ganzen Puffer: die Konsole der Seite steht
-            # unter "chromium"/"cr_*", der Kiosk unter seinem Paketnamen
-            ("Systemprotokoll Kiosk/WebView (logcat, gefiltert)", [_LOGCAT_APP]),
-            # Rauschen der Shelly-Firmware (~1/s) und des WLAN-Treibers ausblenden, sonst
-            # reichen 3000 Zeilen keine Stunde zurueck
-            (f"Systemprotokoll (logcat, ohne Firmware-/WLAN-Rauschen, letzte {_LOGCAT_LINES} Zeilen)", [_LOGCAT_ALL]),
-        ]
-        async with _adb_lock:
-            code, out = await _adb("connect", target, timeout=15)
-            if "connected" not in out or "failed" in out:
-                return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
-            code, out = await _adb("-s", target, "get-state", timeout=10)
-            if out != "device":
-                return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
-            for title, cmd in steps:
-                code, out = await _adb("-s", target, "shell", *cmd, timeout=40)
-                parts.append(f"\n===== {title} =====\n{out[-400000:] if out else '(leer)'}")
-        log.info("Geräte-Log von %s (%s) geholt", device, ip)
-        # Das Log landet u. U. im Forum: Geraetekennungen (Seriennummer, android_id,
-        # MAC-Adressen, IPv6-Privacy-Secret ...) schwaerzen
-        return {"ok": True, "text": _devlog_redact("\n".join(parts))}
-
-    async def _agent_start(self, agent: dict, profile: str) -> bool:
-        """Startet den Kiosk eines Panel-Agenten mit einem Profil (Fernbefehl)."""
-        url = f"http://{agent['ip']}:{agent['port']}/start"
-        try:
-            async with aiohttp.ClientSession() as s:
-                async with s.post(url, json={"panel": profile},
-                                  timeout=aiohttp.ClientTimeout(total=8)) as r:
-                    return r.status == 200
-        except Exception as err:
-            log.warning("Agent %s Start(%s) fehlgeschlagen: %s",
-                        agent.get("name"), profile, err)
-            return False
-
     async def switch_mode(self, mode: str) -> list:
         """Betriebsmodus-Wechsel (von Loxone via /api/mode): jedes Panel mit
         aktiver Automatik und einer Zuordnung fuer diesen Modus auf sein Profil
@@ -3516,7 +2998,7 @@ class App:
                         ent["prefs"] = pr
                     devs = dict(self.devices)
                     devs[name] = ent
-                    self._write_devices(devs)
+                    _write_devices(self, devs)
                 except Exception as err:
                     log.warning("Panel-Wahl von %s nicht zurueckgesetzt: %s", name, err)
             ws_targets = [ws for ws, dev in self.conn_dev.items() if dev == name]
@@ -3533,7 +3015,7 @@ class App:
                 continue
             agent = by_name.get(name)
             if agent:
-                ok = await self._agent_start(agent, profile)
+                ok = await _agent_start(self, agent, profile)
                 results.append({"panel": name, "profile": profile,
                                 "ok": ok, "via": "agent"})
             else:
@@ -3648,484 +3130,6 @@ class App:
     def _write_panels(self, panels: dict) -> None:
         self._persist_panels_file(panels, self.devices)
         self.panels = load_panels()
-
-    def note_kiosk(self, dev: str, kiosk: str) -> None:
-        """Kiosk-Typ eines Geraets beim Verbinden merken (nur bei Aenderung schreiben)."""
-        if not dev or kiosk not in ("tbview", "fully"):
-            return
-        if self.kiosk_last.get(dev) == kiosk:          # unveraendert: nur ans Ende schieben (zuletzt gesehen), nicht schreiben
-            self.kiosk_last[dev] = self.kiosk_last.pop(dev)
-            return
-        self.kiosk_last.pop(dev, None)
-        self.kiosk_last[dev] = kiosk          # ans Ende = zuletzt gesehen
-        while len(self.kiosk_last) > KIOSKLAST_MAX:
-            del self.kiosk_last[next(iter(self.kiosk_last))]   # aeltesten raus
-        self._save_kiosk_last()
-
-    def _save_kiosk_last(self) -> None:
-        try:
-            _atomic_write(KIOSKLAST_FILE, json.dumps(self.kiosk_last, indent=1, ensure_ascii=False) + "\n")
-        except OSError as err:
-            log.warning("kiosk_last.json nicht geschrieben: %s", err)
-
-    def drop_kiosk_last(self, old: str, new: str = "") -> None:
-        """Eintrag beim Loeschen (new leer) bzw. Umbenennen uebernehmen."""
-        if old not in self.kiosk_last:
-            return
-        v = self.kiosk_last.pop(old)
-        if new:
-            self.kiosk_last[new] = v
-        self._save_kiosk_last()
-
-    def _save_devinfo(self) -> None:
-        try:
-            # ohne indent: der C-Encoder ist ~4x schneller (266 KB blockierten sonst ~40 ms den Event-Loop)
-            _atomic_write(DEVINFO_FILE, json.dumps(self.devinfo, ensure_ascii=False) + "\n")
-        except OSError as err:
-            log.warning("devinfo.json nicht geschrieben: %s", err)
-
-    def devinfo_name(self, uid: str) -> str:
-        """Gespeicherter Name zu einer Geraete-ID (falls schon erkannt)."""
-        e = self.devinfo.get(uid) if uid else None
-        return (e or {}).get("name", "") if isinstance(e, dict) else ""
-
-    def device_detect(self, uid: str, dev: str, info: dict, ip: str, srv: str = "") -> tuple[str, bool]:
-        """Steckbrief eines Geraets verarbeiten. Liefert (Name, neu angelegt).
-        Ohne Namen bekommt das Geraet einen Vorschlag (eindeutig gemacht); ist
-        der Geraetetyp noch nicht gesetzt, wird er aus dem Steckbrief erkannt
-        und mit seinen Vorgaben (Fully, Zoom ueber den Typ) eingetragen."""
-        now = time.time()
-        e = self.devinfo.get(uid) if isinstance(self.devinfo.get(uid), dict) else {}
-        name = dev or e.get("name") or ""
-        created = False
-        if not name:
-            # Uebernahme: genau ein schon angelegtes Geraet (z. B. frueher mit
-            # ?device= benannt) ohne Steckbrief, gerade offline und vom selben Typ
-            # -> das ist dieses Geraet; Name und Einstellungen bleiben.
-            named = {v.get("name") for v in self.devinfo.values() if isinstance(v, dict)}
-            online = {i.get("dev") for i in self.conn_info.values() if i.get("dev")}
-            guess = guess_device_model(info)
-            cand = [n for n, c in self.devices.items() if isinstance(c, dict) and n not in named
-                    and n not in online and guess != "other" and c.get("model") == guess]
-            if len(cand) == 1:
-                name = cand[0]
-        if not name:
-            base = device_auto_name(info)
-            taken = set(self.devices) | {v.get("name") for v in self.devinfo.values() if isinstance(v, dict)}
-            name, n = base, 2
-            while name in taken:
-                name, n = f"{base} {n}", n + 1
-            created = True
-        # "zuletzt gesehen" mind. taeglich speichern: sonst bliebe auf der Platte der
-        # alte Stand und das Aufraeumen nach einem Neustart hielte aktive Geraete
-        # fuer 90 Tage verschwunden und loeschte sie.
-        srv = srv[:120] if re.match(r"^[A-Za-z0-9.\-\[\]:]{1,120}$", srv or "") else (e.get("srv") or "")
-        changed = (e.get("name") != name or e.get("info") != info or e.get("ip") != ip
-                   or e.get("srv") != srv or now - (e.get("last") or 0) > 86400)
-        # srv = Adresse (Host:Port), unter der das Geraet diesen Server zuletzt erreicht hat;
-        # nach Umzug/Sicherung erkennt die Config daran, dass das Geraet die neue Adresse nicht kennt
-        self.devinfo[uid] = {"name": name, "info": info, "ip": ip, "srv": srv,
-                             "first": e.get("first") or now, "last": now}
-        cfg = self.devices.get(name) if isinstance(self.devices.get(name), dict) else None
-        if cfg is None or not cfg.get("model"):
-            model = guess_device_model(info)
-            ncfg = dict(cfg or {"auto": True, "modes": {}})
-            ncfg["model"] = model
-            if info.get("fully") and DEVICE_MODELS[model]["os"] == "android":
-                ncfg["fully"] = True
-            devs = dict(self.devices)
-            devs[name] = ncfg
-            try:
-                self._write_devices(devs)
-                log.info("Geraet erkannt: '%s' -> %s", name, model)
-            except Exception as err:
-                log.warning("Geraet '%s' nicht gespeichert: %s", name, err)
-            created = created or cfg is None
-        if changed or created:
-            self._save_devinfo()
-        return name, created
-
-    async def device_rename(self, old: str, new: str) -> dict:
-        """Geraet umbenennen: Einstellungen und Steckbriefe ziehen mit; verbundene
-        Visu bekommt den neuen Namen (merkt ihn sich, verbindet neu)."""
-        if not new or new == old:
-            return {"ok": False, "error": "Der neue Name fehlt."}
-        if new in self.devices or any(isinstance(e, dict) and e.get("name") == new for e in self.devinfo.values()):
-            return {"ok": False, "error": "Dieser Name ist schon vergeben."}
-        devs = {(new if k == old else k): v for k, v in self.devices.items()}
-        n_info = 0
-        for e in self.devinfo.values():
-            if isinstance(e, dict) and e.get("name") == old:
-                e["name"] = new
-                n_info += 1
-        if old in self.devices:
-            self._write_devices(devs)
-        if n_info:
-            self._save_devinfo()
-        self.drop_kiosk_last(old, new)
-        self._ring_targets_rename(old, new)
-        n = await _push(self, {"t": "setdevice", "name": new}, "", old)
-        log.info("Geraet umbenannt: '%s' -> '%s' (%d verbunden)", old, new, n)
-        return {"ok": old in devs or new in devs or n_info > 0 or n > 0, "online": n}
-
-    def _ring_targets_rename(self, old: str, new: str = "") -> None:
-        """Gerätename in intercom[*].ringTargets mitziehen (new) bzw. entfernen (leer)."""
-        try:
-            cfg = _load_cfg()
-            ic = cfg.get("intercom")
-            hit = False
-            for e in (ic.values() if isinstance(ic, dict) else []):
-                rt = e.get("ringTargets") if isinstance(e, dict) else None
-                if isinstance(rt, list) and old in rt:
-                    e["ringTargets"] = sorted({(new if n == old else n) for n in rt} - {""})
-                    hit = True
-            if hit:
-                _write_cfg(cfg)
-                self.intercom_cfg = _intercom_config()
-        except Exception:
-            log.exception("ringTargets fuer Geraet %s nicht nachgezogen", old)
-
-    async def device_delete(self, name: str) -> dict:
-        """Geraet vergessen: Einstellungen und Steckbriefe. Ist es gerade
-        verbunden, vergisst es seinen Namen und meldet sich neu an."""
-        devs = {k: v for k, v in self.devices.items() if k != name}
-        had = name in self.devices
-        uids = [u for u, e in self.devinfo.items() if isinstance(e, dict) and e.get("name") == name]
-        for u in uids:
-            del self.devinfo[u]
-        if had:
-            self._write_devices(devs)
-        if uids:
-            self._save_devinfo()
-        self.drop_kiosk_last(name)
-        self._ring_targets_rename(name, "")
-        n = await _push(self, {"t": "forget"}, "", name)
-        log.info("Geraet geloescht: '%s' (%d Steckbrief(e), %d verbunden)", name, len(uids), n)
-        return {"ok": had or bool(uids) or n > 0, "online": n}
-
-    def _devinfo_index(self, names) -> dict:
-        """name -> (uid, juengster devinfo-Eintrag) fuer die angefragten Namen; gleiche Auswahl
-        wie device_summary/_tb_info, aber EIN Durchlauf (Geraeteliste: sonst Geraete x devinfo)."""
-        idx: dict = {}
-        for uid, e in self.devinfo.items():
-            if isinstance(e, dict) and isinstance(e.get("name"), str) and e["name"] in names:
-                b = idx.get(e["name"])
-                if b is None or e.get("last", 0) > b[1].get("last", 0):
-                    idx[e.get("name")] = (uid, e)
-        return idx
-
-    def device_summary(self, name: str, idx: dict | None = None) -> dict | None:
-        """Erkannte Eigenschaften eines Geraets fuer die Geraeteliste (idx: _devinfo_index)."""
-        best = None
-        if idx is not None:
-            best = idx.get(name)
-        else:
-            for uid, e in self.devinfo.items():
-                if isinstance(e, dict) and e.get("name") == name and (best is None or e.get("last", 0) > best[1].get("last", 0)):
-                    best = (uid, e)
-        if not best:
-            return None
-        uid, e = best
-        i = e.get("info") or {}
-        osn, br = _ua_parts(i)
-        f = i.get("fully") or {}
-        hw = " ".join(x for x in (f.get("manuf"), f.get("model") or i.get("model")) if x)
-        scr = ""
-        if i.get("sw") and i.get("sh"):
-            scr = f"{i['sw']}×{i['sh']}" + (f" @{i['dpr']:g}x" if i.get("dpr") and i["dpr"] != 1 else "")
-        return {"uid": uid, "os": osn, "browser": br, "hw": hw, "screen": scr,
-                "view": f"{i['vw']}×{i['vh']}" if i.get("vw") else "",
-                "cores": i.get("cores"), "mem": i.get("mem"), "touch": bool(i.get("touch")),
-                "mac": f.get("mac", ""), "pwa": bool(i.get("pwa")), "ip": e.get("ip", ""), "srv": e.get("srv", ""),
-                "first": e.get("first"), "last": e.get("last"), "guess": guess_device_model(i)}
-
-    def effective_scale(self, dev: str) -> str | float:
-        """Wirksame Skalierung eines Geraets: eigene Einstellung, sonst die
-        Vorgabe seines Geraetetyps (Tablet/iPad: auto), sonst aus."""
-        d = self.devices.get(dev) if dev else None
-        if not isinstance(d, dict):
-            return "off"
-        sc = _clean_scale(d.get("scale"))
-        if sc is not None:
-            return sc
-        return (DEVICE_MODELS.get(d.get("model") or "") or {}).get("scale", "off")
-
-    def _tb_info(self, name: str, idx: dict | None = None) -> dict:
-        """Zuletzt gemeldete TbViewer-Angaben (getDeviceInfo) eines Geraets."""
-        best = None
-        if idx is not None:
-            best = (idx.get(name) or (None, None))[1]
-            return ((best or {}).get("info") or {}).get("tbview") or {}
-        for e in self.devinfo.values():
-            if isinstance(e, dict) and e.get("name") == name and (best is None or e.get("last", 0) > best.get("last", 0)):
-                best = e
-        return ((best or {}).get("info") or {}).get("tbview") or {}
-
-    def device_caps(self, name: str) -> dict:
-        """Zuletzt gemeldete Faehigkeiten eines Geraets (TbViewer getDeviceInfo):
-        {prox, light} als bool (unbekannt = Schluessel fehlt) und win = TbViewer kann die
-        Fensterhelligkeit setzen (auch ohne Lichtsensor)."""
-        tb = self._tb_info(name)
-        c = {k: tb[k] for k in ("prox", "light") if isinstance(tb.get(k), bool)}
-        if self.kiosk_last.get(name) == "tbview":
-            c["win"] = True
-        return c
-
-    def _type_defaults(self, dev: str, d: dict) -> dict:
-        """Typ-Vorgabe eines Geraets (DEVICE_MODELS[..]["defaults"]); ohne gewaehlten Typ der
-        erkannte (Steckbrief), Tablet je nach Sensor (caps) bzw. Browser statt TbViewer."""
-        mk = d.get("model") or ((self.device_summary(dev) or {}).get("guess") if dev else "") or ""
-        m = DEVICE_MODELS.get(mk) or {}
-        td = dict(m.get("defaults") or {})
-        cp = self.device_caps(dev)
-        if m.get("defaults_sensor") and (cp.get("prox") or cp.get("light")):
-            td.update(m["defaults_sensor"])
-        if m.get("defaults_browser") and self.kiosk_last.get(dev) != "tbview":
-            for k, v in m["defaults_browser"].items():
-                td[k] = ({**(td.get("sound") or {}), **v} if k == "sound" else v)
-            td.pop("autoBright", None); td.pop("brightFix", None)
-        if self.kiosk_last.get(dev) not in ("tbview", "fully"):
-            td.pop("autoBright", None); td.pop("brightFix", None)   # Browser: Helligkeit bleibt beim System
-        return td
-
-    def effective_prefs(self, dev: str, pid: str | None, ignore_dev: bool = False) -> dict:
-        """Wirksame Geraete-Einstellungen: {"v": {...}, "src": {schluessel: standard|geaendert}}.
-        Geraet -> Typ-Vorgabe (wo definiert) -> Panel -> Global -> fest."""
-        d = self.devices.get(dev) if dev else None
-        d = d if isinstance(d, dict) else {}
-        p = d.get("prefs") if isinstance(d.get("prefs"), dict) and not ignore_dev else {}
-        td = self._type_defaults(dev, d)
-        dp = self.panel_dpms(pid)
-        base = {**PREF_BASE, **FX_BASE}
-        if not dev:                                    # Browser ohne Kennung: Panel-Werte wie bisher
-            night, sens = self.panel_night(pid), self.panel_sensors(pid)
-            base.update({"nightDim": night["dim"], "prox": sens["prox"] != "off", "autoBright": sens["auto"],
-                         "brightMin": sens["min"], "brightMax": sens["max"]})
-        v: dict = {"sound": {}}
-        src: dict = {}
-        for k in PREF_SOUNDS:
-            if k in (p.get("sound") or {}):
-                v["sound"][k], src["sound." + k] = p["sound"][k], "geändert"
-            else:
-                v["sound"][k] = (td.get("sound") or {}).get(k, BASE_SOUND[k])
-                src["sound." + k] = "standard"
-
-        def pick(key):
-            if key in p:
-                src[key] = "geändert"
-                return p[key]
-            src[key] = "standard"
-            return td[key] if key in td else base[key]
-
-        v["nightDim"] = pick("nightDim")
-        v["dpmsOff"] = dp if dp is not None else 0     # nur am Panel
-        src["dpmsOff"] = "standard"
-        v["prox"] = pick("prox")
-        v["autoBright"] = pick("autoBright")
-        v["brightMin"] = pick("brightMin")
-        v["brightMax"] = max(v["brightMin"], pick("brightMax"))
-        v["brightFix"] = pick("brightFix")
-        v["panel"] = p.get("panel", "")
-        src["panel"] = "geändert" if p.get("panel") else "standard"
-        for k in FX_KEYS:                              # Effekte (Animation, Kontrast ...)
-            v[k] = pick(k)
-        return {"v": v, "src": src}
-
-    def _fx_mig_init(self) -> set:
-        """Einmalig beim ersten Start mit Effekten je Geraet (Marke `fxMig` in der Config): die
-        bis dahin bekannten Geraete merken. Nur sie uebernehmen beim naechsten Verbinden die alten
-        Panel-/Global-Effekte (migrate_fx); spaeter neue Geraete starten mit der Typ-Vorgabe."""
-        try:
-            cfg = _load_cfg()
-            if isinstance(cfg.get("fxMig"), list):
-                return {n for n in cfg["fxMig"] if isinstance(n, str)}
-            names = {n for n in self.devices if isinstance(n, str)}
-            names |= {e.get("name") for e in self.devinfo.values() if isinstance(e, dict) and isinstance(e.get("name"), str)}
-            names = {n for n in names if n and not (self.devices.get(n) or {}).get("fxm")}
-            cfg["fxMig"] = sorted(names)
-            _write_cfg(cfg)
-            return names
-        except Exception:
-            log.exception("Effekte-Migration: Start fehlgeschlagen")
-            return set()
-
-    def _fx_mig_done(self, dev: str) -> None:
-        self._fx_pending.discard(dev)
-        try:
-            cfg = _load_cfg()
-            cfg["fxMig"] = sorted(self._fx_pending)
-            _write_cfg(cfg)
-        except Exception as err:
-            log.warning("Effekte-Migration: Merker nicht gespeichert: %s", err)
-
-    def migrate_fx(self, dev: str, pid: str | None) -> None:
-        """Einmalig je Geraet (Marke `fxm`): Effekte, die bisher global oder am Panel standen
-        (ui.motion/contrast/sceneLight/bigValues/iconAnim), auf das Geraet uebertragen, das
-        dieses Panel zeigt. Gleich der Typ-Vorgabe -> nichts speichern. Danach zaehlt nur das Geraet."""
-        if not dev or dev not in getattr(self, "_fx_pending", ()):
-            return
-        cfg = self.devices.get(dev)
-        if isinstance(cfg, dict) and cfg.get("fxm"):
-            self._fx_mig_done(dev)
-            return
-        cfg = cfg if isinstance(cfg, dict) else {}
-        ui = {**self.theme.get("ui", {}), **((self.panels.get(pid or "") or self.panels.get("default") or {}).get("ui") or {})}
-        old: dict = {}
-        if ui.get("motion") in ("off", "mid", "full"):
-            old["motion"] = ui["motion"]
-        if ui.get("contrast") in ("on", "off"):
-            old["contrast"] = ui["contrast"] == "on"
-        if ui.get("sceneLight") in ("on", "off"):
-            old["sceneLight"] = ui["sceneLight"] == "on"
-        if ui.get("bigValues") in (True, "on", "off"):
-            old["bigValues"] = ui["bigValues"] in (True, "on")
-        if ui.get("iconAnim") in ("on", "off"):
-            old["iconAnim"] = ui["iconAnim"] == "on"
-        std = self.effective_prefs(dev, pid, True)["v"]
-        have = cfg.get("prefs") or {}
-        mig = {k: v for k, v in old.items() if k not in have and std.get(k) != v}
-        if not mig and not cfg:
-            self._fx_mig_done(dev)
-            return
-        ent = dict(cfg) if cfg else {"auto": True, "modes": {}}
-        ent["fxm"] = True
-        pr = _clean_prefs({**have, **mig}, set(self.panels))
-        if pr:
-            ent["prefs"] = pr
-        try:
-            devs = dict(self.devices)
-            devs[dev] = ent
-            self._write_devices(devs)
-            self._fx_mig_done(dev)
-            log.info("Geraet %s: Effekte uebernommen: %s", dev, ", ".join(mig) or "-")
-        except Exception as err:
-            log.warning("Effekte von %s nicht uebernommen: %s", dev, err)
-
-    def fx_of(self, dev: str, pid: str | None) -> dict:
-        """Wirksame Effekte eines Geraets fuer das Panel (Browser ohne Kennung: Standard)."""
-        v = self.effective_prefs(dev, pid)["v"]
-        return {k: v[k] for k in FX_KEYS}
-
-    def migrate_panel_prefs(self, dev: str, pid: str | None) -> None:
-        """Einmalig je Geraet (Marke `pm`): Abdunkeln, Praesenz und Helligkeit, die bisher am
-        Panel standen, auf das Geraet uebertragen, das dieses Panel zeigt und dafuer keinen
-        eigenen Wert hat. Typ-Vorgaben (Handy/PC) gehen vor. Danach gelten sie nur noch am Geraet."""
-        if not dev or not pid:
-            return
-        cfg = self.devices.get(dev)
-        if isinstance(cfg, dict) and cfg.get("pm"):
-            return
-        cfg = cfg if isinstance(cfg, dict) else {}
-        ui = {**self.theme.get("ui", {}), **((self.panels.get(pid) or {}).get("ui") or {})}
-        mk = cfg.get("model") or ((self.device_summary(dev) or {}).get("guess")) or ""
-        td = (DEVICE_MODELS.get(mk) or {}).get("defaults") or {} if mk in ("phone", "other") else {}   # Handy/PC: Typ-Vorgabe geht vor
-        have = cfg.get("prefs") or {}
-        mig: dict = {}
-        # nightDim wird bewusst NICHT uebernommen: das alte Panel-Abdunkeln war eine Staerke auf
-        # die Auto-Helligkeit, jetzt ist es die Rest-Helligkeit nachts (andere Bedeutung) -> Typ-Standard
-        if ui.get("prox") == "off":
-            mig["prox"] = False
-        if ui.get("autoBright") is False:
-            mig["autoBright"] = False
-        for k in ("brightMin", "brightMax"):
-            if isinstance(ui.get(k), (int, float)):
-                mig[k] = ui[k]
-        mig = {k: v for k, v in mig.items() if k not in have and k not in td}
-        if not mig and not cfg:
-            return
-        ent = dict(cfg) if cfg else {"auto": True, "modes": {}}
-        ent["pm"] = True
-        pr = _clean_prefs({**have, **mig}, set(self.panels))
-        if pr:
-            ent["prefs"] = pr
-        try:
-            devs = dict(self.devices)
-            devs[dev] = ent
-            self._write_devices(devs)
-            log.info("Geraet %s: Panel-Werte uebernommen: %s", dev, ", ".join(mig) or "-")
-        except Exception as err:
-            log.warning("Panel-Werte von %s nicht uebernommen: %s", dev, err)
-
-    def migrate_ring_targets(self) -> None:
-        """Einmalig (Marke `ringMig` in der Config): Handy/PC, die Klingel ausdruecklich an
-        haben (prefs.sound.ring === true), in ringTargets aller Tuerstationen aufnehmen.
-        Aus "walls" (Eintrag fehlt) wird "Wandgeraete + dieses Geraet". Erst wenn die
-        Bausteine bekannt sind; danach nie wieder (Aenderungen macht der Nutzer in der Config)."""
-        if getattr(self, "_ring_mig", False) or not self.controls:
-            return
-        self._ring_mig = True
-        try:
-            cfg = _load_cfg()
-            if cfg.get("ringMig"):
-                return
-            pers = sorted(n for n, e in self.devices.items() if isinstance(e, dict)
-                          and ((e.get("prefs") or {}).get("sound") or {}).get("ring") is True
-                          and not self.is_wall_device(n))
-            cfg["ringMig"] = True
-            if pers:
-                known = set(self.devices) | {x.get("name") for x in self.devinfo.values() if isinstance(x, dict)}
-                walls = sorted(n for n in known if n and self.is_wall_device(n))
-                ic = dict(cfg.get("intercom") or {})
-                for u, c in self.controls.items():
-                    if c.get("type") != "Intercom":
-                        continue
-                    cur = ic.get(u)
-                    cur = dict(cur) if isinstance(cur, dict) else ({"url": cur} if isinstance(cur, str) else {})
-                    rt = cur.get("ringTargets")
-                    cur["ringTargets"] = sorted(set(rt if isinstance(rt, list) else walls) | set(pers))
-                    ic[u] = cur
-                cfg["intercom"] = ic
-                log.info("Klingel-Migration: %s in ringTargets aufgenommen", ", ".join(pers))
-            _write_cfg(cfg)
-            self.intercom_cfg = _intercom_config()
-        except Exception:
-            log.exception("Klingel-Migration fehlgeschlagen")
-
-    def prefs_msg(self, dev: str, pid: str | None) -> dict:
-        """Teil der theme-/prefs-Nachricht ans Panel: wirksame Werte."""
-        e = self.effective_prefs(dev, pid)
-        v = e["v"]
-        sens = self.panel_sensors(pid)
-        return {"prefs": {"sound": v["sound"], "chg": [k for k, s in e["src"].items() if s == "geändert"],
-                          "caps": self.device_caps(dev) if dev else {}},
-                "night": {**self.panel_night(pid), "dim": min(90, v["nightDim"])},
-                "sensors": {**sens, "prox": "wake" if v["prox"] else "off", "auto": bool(v["autoBright"]),
-                            "min": v["brightMin"], "max": v["brightMax"], "fix": v["brightFix"]},
-                "dpmsOff": v["dpmsOff"], "fx": {k: v[k] for k in FX_KEYS}}
-
-    async def prefs_push(self, dev: str) -> int:
-        """Geaenderte Einstellungen live an die Panels des Geraets (ohne Neuladen)."""
-        n = 0
-        for ws in [w for w in list(self.conn_prof) if self.conn_dev.get(w) == dev]:
-            pid = (self.conn_prof.get(ws) or {}).get("id")
-            m = self.prefs_msg(dev, pid)
-            prof = self.conn_prof.get(ws)
-            if isinstance(prof, dict) and prof.get("bigValues") != m["fx"]["bigValues"]:
-                prof["bigValues"] = m["fx"]["bigValues"]   # Werte gross: Kacheln neu aufbauen
-                self._dirty = True
-            n += await self._send_all([ws], {"t": "prefs", "prefs": m["prefs"], "night": m["night"],
-                                             "sensors": m["sensors"], "dpmsOff": m["dpmsOff"], "fx": m["fx"]})
-        return n
-
-    def _write_devices(self, devices: dict) -> None:
-        # Erst schreiben, dann uebernehmen: scheitert das Schreiben, laeuft der
-        # Server mit dem Stand der Datei weiter
-        self._persist_panels_file(self.panels, devices)
-        self.devices = devices
-
-    @staticmethod
-    def _devices_export(devices: dict) -> dict:
-        """Geraete fuer den Konfigurator (/api/meta, Antwort von POST
-        /api/devices): das Display-Kennwort nur als hasPass, wie Miniserver
-        und Kamera in /api/settings. Leer zurueck heisst es "unveraendert"
-        (api_save_devices)."""
-        out = {}
-        for name, e in devices.items():
-            if isinstance(e, dict) and isinstance(e.get("display"), dict):
-                disp = {k: v for k, v in e["display"].items() if str(k).lower() not in ("pass", "password")}
-                e = {**e, "display": {**disp, "hasPass": bool(e["display"].get("password"))}}
-            out[name] = e
-        return out
 
     def _write_theme(self, ui: dict, categories=None) -> None:
         """Globale Darstellung in theme.json schreiben (Darstellungs-Keys ersetzen,
@@ -6311,7 +5315,7 @@ class App:
         ohnehin gesperrt; die Seite schaltet das Display danach wieder selbst ab."""
         for name in [n for n in self.devices if self._nrestart_on(n)]:
             try:
-                r = await self.kiosk_restart(name, "app")
+                r = await kiosk_restart(self, name, "app")
                 log.info("Nächtlicher Neustart von Fully auf %s: %s", name,
                          "ok" if r.get("ok") else r.get("error", "Fehler"))
             except Exception as e:                # ein Geraet darf die anderen nicht aufhalten
@@ -6344,7 +5348,7 @@ class App:
                      (" (eigener Ton: %s)" % ev["soundUrl"]) if ev.get("soundUrl")
                      else (" (Standardton)" if ev.get("sound") else ""))
             if ev["on"]:
-                self._spawn(self.display_drivers(True))   # Kiosk-Apps ueber HTTP wecken
+                self._spawn(display_drivers(self, True))   # Kiosk-Apps ueber HTTP wecken
             # Ziele zentral (Tuerstation: Wandgeraete/Auswahl); "aus" geht an alle, damit nichts haengen bleibt
             tg = self.event_targets("ring", ev["id"]) if ev["on"] else list(self.conn_route)
             await self._send_all(tg, {"t": "ring", "id": ev["id"],
@@ -6357,7 +5361,7 @@ class App:
             if ev["on"] and not tg:
                 log.info("Wecker %s klingelt nirgends: keine Kachel in einem verbundenen Panel", ev["id"])
             if ev["on"] and tg:
-                self._spawn(self.display_drivers(True))
+                self._spawn(display_drivers(self, True))
             await self._send_all(tg, {"t": "alarm", "id": ev["id"], "on": ev["on"]})
         while self._pending_sec:
             ev = self._pending_sec.pop(0)
@@ -6366,7 +5370,7 @@ class App:
             targets = self.event_targets("alarm", ev["id"]) if ev["on"] else list(self.conn_route)
             log.info("Sicherheits-Alarm %s → %s (%d Panels)", "an" if ev["on"] else "aus", ev["id"], len(targets))
             if ev["on"] and targets:
-                self._spawn(self.display_drivers(True))
+                self._spawn(display_drivers(self, True))
             # Ton je Panel (Profil -> Alarm-Vollbild -> "Ton am Panel"), alle gleichzeitig
             await asyncio.gather(*(self._send_or_drop(ws, {**msg, "sound": bool((self.conn_prof.get(ws) or {}).get("alarmTone"))})
                                    for ws in targets))
@@ -6818,7 +5822,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     uid = (request.query.get("uid", "") or "").strip()
     uid = uid if _UID_RE.match(uid) else ""
     if not dev and uid:
-        dev = app.devinfo_name(uid)      # bekannt: Name ueber die Geraete-ID (IP egal)
+        dev = devinfo_name(app, uid)      # bekannt: Name ueber die Geraete-ID (IP egal)
     pid = request.query.get("panel", "")
     # Frisch verbundenes Geraet direkt auf den aktuell laufenden Betriebsmodus
     # setzen (statt der Start-Ansicht aus ?panel=), falls dafuer eine Zuordnung
@@ -6831,17 +5835,17 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
         elif app.last_mode and cfg.get("auto", True):
             pid = (cfg.get("modes") or {}).get(app.last_mode) or pid
     prof = app.resolve_profile(pid)
-    app.migrate_panel_prefs(dev, prof.get("id"))
-    app.migrate_fx(dev, prof.get("id"))
-    prof["bigValues"] = app.fx_of(dev, prof.get("id"))["bigValues"]   # Werte gross: je Geraet
-    app.migrate_ring_targets()
+    migrate_panel_prefs(app, dev, prof.get("id"))
+    migrate_fx(app, dev, prof.get("id"))
+    prof["bigValues"] = fx_of(app, dev, prof.get("id"))["bigValues"]   # Werte gross: je Geraet
+    migrate_ring_targets(app)
     app.conn_prof[ws] = prof
     app.conn_dev[ws] = dev
     kiosk = request.query.get("kiosk", "")
     # Fully auch am Browser-Kennzeichen erkennen (ohne PLUS fehlt oft ?kiosk=fully)
     if not kiosk and "fully" in (request.headers.get("User-Agent") or "").lower():
         kiosk = "fully"
-    app.note_kiosk(dev, kiosk)
+    note_kiosk(app, dev, kiosk)
     app.conn_info[ws] = {"dev": dev, "kiosk": kiosk if kiosk in ("fully", "tbview") else "",
                          "ip": request.remote or "", "ts": time.time(),
                          "tok": os.urandom(16).hex()}      # Geraete-Token dieser Verbindung (Einstellungen am Geraet)
@@ -6856,14 +5860,14 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     # Ab hier alles im try: bricht die Verbindung schon waehrend der ersten
     # Sendungen ab, raeumt finally die eben angelegten Eintraege trotzdem weg.
     try:
-        _pm = app.prefs_msg(dev, prof["id"])          # wirksame Geraete-Einstellungen (Geraet > Typ > Panel > Global)
+        _pm = prefs_msg(app, dev, prof["id"])          # wirksame Geraete-Einstellungen (Geraet > Typ > Panel > Global)
         await app._send_or_drop(ws, {"t": "theme", "vars": prof["vars"], "tabs": prof["tabs"],
                             "tabMeta": app._tab_meta(prof["tabs"], prof), "title": prof["title"],
                             "lang": prof["lang"], "fill": prof["fill"], "split": prof["split"],
                             "phone": prof.get("phone", False),
                             "devBtn": bool(prof.get("devBtn")),
                             "devTok": app.conn_info[ws]["tok"],
-                            "scale": app.effective_scale(dev),
+                            "scale": effective_scale(app, dev),
                             "wake": bool((DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("wake")),
                             # Schwache Panels (Shelly, 2 GB): Kamera als Einzelbilder, keine Glas-Unschaerfe
                             "lite": bool((DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("shelly")),
@@ -6884,7 +5888,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                             "saver": prof.get("saver"),
                             "ambBg": prof.get("ambBg", ""), "ambClock": prof.get("ambClock", ""),
                             "bgImg": bg_url(prof["id"]) if prof.get("ambBg") == "image" else "",
-                            "agent": app._has_agent(dev),
+                            "agent": _has_agent(app, dev),
                             # ?panel=<unbekannt>: Standard wird gezeigt, Panel meldet das sichtbar
                             "missing": pid if (pid and pid not in app.panels) else ""})
         _first = app.render(app.conn_route[ws], prof)
@@ -7013,7 +6017,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 # Steckbrief -> Geraet erkennen/anlegen. Neu benannt: Name an die
                 # Panel-Seite, die verbindet sich damit neu (Zoom/Wach-Sperre greifen).
                 info = _clean_devinfo(data.get("info"))
-                name, _new = app.device_detect(uid, dev, info, request.remote or "", request.host or "")
+                name, _new = device_detect(app, uid, dev, info, request.remote or "", request.host or "")
                 if name != dev:
                     await app._send_or_drop(ws, {"t": "setdevice", "name": name})
             elif data.get("t") == "clog":
@@ -7023,7 +6027,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             elif data.get("t") == "idle":
                 # Panel-Seite ohne Kiosk-JS meldet Leerlauf -> Display ueber Treiber aus
                 if dev:
-                    app._spawn(app.display_drivers(False, dev))
+                    app._spawn(display_drivers(app, False, dev))
             elif data.get("t") == "cmd":
                 # In die Befehls-Warteschlange dieses Panels: Befehle laufen der Reihe
                 # nach (schnelle +/- Tipps bleiben in Ordnung), aber die Verbindung

@@ -53,7 +53,7 @@ async def api_goto(request: W.web.Request) -> W.web.Response:
                                  status=400)
     panel, device = W._push_filter(request, d)
     n = await W._push(app, {"t": "goto", "route": route}, panel, device)
-    app._spawn(app.display_drivers(True, device, panel))   # Kiosk-Apps wecken
+    app._spawn(W.display_drivers(app, True, device, panel))   # Kiosk-Apps wecken
     return W.web.json_response({"ok": True, "route": route, "sent": n})
 
 
@@ -74,7 +74,7 @@ async def api_notify(request: W.web.Request) -> W.web.Response:
         secs = 5
     secs = max(1, min(60, secs))
     panel, device = W._push_filter(request, d)
-    app._spawn(app.display_drivers(True, device, panel))   # Kiosk-Apps wecken
+    app._spawn(W.display_drivers(app, True, device, panel))   # Kiosk-Apps wecken
     n = await W._push(app, {"t": "notify", "text": text, "level": level, "secs": secs},
                     panel, device)
     return W.web.json_response({"ok": True, "sent": n})
