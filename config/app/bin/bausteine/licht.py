@@ -302,7 +302,7 @@ def _light_circuits(app, c: dict) -> list:
             continue
         st = sc.get("type")
         ua = sc.get("uuidAction") or su
-        row = {"id": su, "icon": "bulb", "label": app._circuit_name(c, su, sc)}
+        row = {"id": su, "icon": "bulb", "label": W._circuit_name(app, c, su, sc)}
         if st in ("Dimmer", "EIBDimmer"):
             def _num(k, d):
                 try:

@@ -155,7 +155,7 @@ def detail_presencedetector(app, uuid, c, t, route, tab, reihe):
     bits = [f"Aktiv seit {app._hm_rel(since)} Uhr"] if since else []
     if itxt and itxt.lower() not in ("an", "aus"):
         bits.append(itxt)
-    return app._big_view(uuid, "info", "Präsenz aktiv" if on else "Keine Präsenz", " · ".join(bits))
+    return W._big_view(app, uuid, "info", "Präsenz aktiv" if on else "Keine Präsenz", " · ".join(bits))
 
 
 @detail("Alarm", rang=26)

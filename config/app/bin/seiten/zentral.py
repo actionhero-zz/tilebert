@@ -163,7 +163,7 @@ def _fenster_reihe(app, c: dict) -> list[int]:
 def _central_cmd(app, uuid: str, cmd: str) -> str:
     """Befehl an einen Zentralbaustein auf selectedcontrols/<alle ids>/<befehl> umstellen.
     Andere Bausteine, schon vollstaendige oder nicht dokumentierte Befehle bleiben."""
-    c = app._resolve_control_by_action(uuid) or {}
+    c = W._resolve_control_by_action(app, uuid) or {}
     rx = app._CENTRAL_CMDS.get(c.get("type"))
     if rx is None or not rx.fullmatch(cmd):
         return cmd
@@ -183,7 +183,7 @@ def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dic
     reihe = route.get("reihe") if isinstance(route, dict) else None
     uuids = W._nach_reihe(uuids, reihe if isinstance(reihe, list) else _zentral_reihe(app, c))
     items, on = [], 0
-    its = [app._control_item(u, prof, show_room=True) for u in uuids]
+    its = [W._control_item(app, u, prof, show_room=True) for u in uuids]
     rooms = [it.get("room") or "" for it in its]
     by_room = all(rooms) and len(set(rooms)) == len(rooms)   # Raum nur, wenn eindeutig
     for u, it in zip(uuids, its):

@@ -191,7 +191,7 @@ async def _broadcast_tick(app) -> None:
             if "reihe" not in _rt:
                 # Seite vor Struktur oder States aufgerufen (Neustart des
                 # Servers): Reihenfolge nachtragen, sobald sie feststeht
-                _nach = app.aufruf_route(_rt)
+                _nach = W.aufruf_route(app, _rt)
                 if "reihe" in _nach:
                     app.conn_route[_ws] = _nach
         # Jedes Panel einzeln und GLEICHZEITIG beliefern (siehe _send_all):

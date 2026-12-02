@@ -249,7 +249,7 @@ def _audio_extras(app, c: dict, blocks: list) -> list:
     grp = []
     for g in ((c.get("details") or {}).get("groupObjects") or []):
         gu = g.get("uuid") if isinstance(g, dict) else g
-        gc = app._resolve_control_by_action(str(gu)) if gu else None
+        gc = W._resolve_control_by_action(app, str(gu)) if gu else None
         if gc and gc is not c:
             grp.append(W._clean((app.rooms.get(gc.get("room")) or {}).get("name")) or W._clean(gc.get("name")))
     if grp:   # unter Titel/Interpret (audiomid), nur Anzeige

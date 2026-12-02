@@ -256,7 +256,7 @@ def chart_blocks(app, uuid: str, rng: str | None = None) -> dict | None:
     if not c or not (c.get("statistic") or c.get("statisticV2")):
         return None
     rng = rng if rng in W.STAT_RANGES else W.STAT_DEFAULT_RANGE
-    v = app._view_control_inner(uuid)
+    v = W._view_control_inner(app, uuid)
     big = next((b.get("text") or "" for b in v.get("blocks") or [] if b.get("k") in ("big", "ist")), "")
     return {"control": uuid, "name": W._clean(c.get("name")), "value": big,
             "range": rng, "blocks": _stat_blocks(app, c, rng)}
