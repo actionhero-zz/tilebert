@@ -265,6 +265,47 @@ def _make_client(host, user, password, port, verify_tls, https=None) -> LoxoneCl
 from adapters import JalousieAdapter, LightControllerV2Adapter  # noqa: E402
 from audioserver import make_backend, AudioBackend  # noqa: E402
 from audioserver_events import AudioEventClient  # noqa: E402
+from konfig import (  # noqa: E402,F401  # Pfade und Konfigurationsdateien
+    _APPDIR,
+    _BINDIR,
+    ADB_HOME,
+    BG_DIR,
+    CFG_EXAMPLE,
+    CFG_FILE,
+    CGI_TOKEN_FILE,
+    CONFIG_HTML,
+    DEFAULT_THEME,
+    DEVINFO_FILE,
+    DIAG_FILE,
+    FULLY_DIR,
+    HTML,
+    I18N_JS,
+    INSTALL_SH,
+    IRR_TIMER_FILE,
+    KIOSKLAST_FILE,
+    LAUNCHER_APK,
+    LAUNCHER_VERSION_FILE,
+    LOXLIB_DIR,
+    MS_STATE_FILE,
+    PANELS_FILE,
+    PUSHLOG_FILE,
+    SCENE_LIGHT_FILE,
+    SETTINGS_HTML,
+    SOUNDS_DIR,
+    _APPICON_DIR,
+    _CFGDIR,
+    _FONT_DIR,
+    _MSICONS_FILE,
+    _WEB,
+    _atomic_write,
+    _load_cfg,
+    _write_cfg,
+    load_devices,
+    load_devinfo,
+    load_kiosk_last,
+    load_panels,
+    load_theme,
+)
 from bausteine import detail_fuer, einrichten as _bausteine_einrichten, kachel_fuer  # noqa: E402  # Kacheln und Detailseiten je Bausteinfamilie
 # HTTP-Handler je Thema (Registrierung in main())
 from routen.seiten import (  # noqa: E402
@@ -360,23 +401,6 @@ log = logging.getLogger("loxpanel.webvisu")
 # zuverlaessiger Weg zu pruefen, ob ein Update den Container tatsaechlich neu
 # gebaut hat (z.B. bei einem haengenden Docker-Build-Cache).
 APP_VERSION = "0.21.7"
-_WEB = Path(__file__).resolve().parent.parent / "webfrontend" / "html"
-HTML = _WEB / "panel.html"
-CONFIG_HTML = _WEB / "config.html"
-SETTINGS_HTML = _WEB / "settings.html"
-I18N_JS = _WEB / "i18n.js"
-INSTALL_SH = Path(__file__).resolve().parent.parent / "deploy" / "install-agent.sh"
-_CFGDIR = Path(__file__).resolve().parent.parent / "config"
-PANELS_FILE = _CFGDIR / "panels.json"
-# Gelerntes Licht je Lichtszene (Helligkeit + Farbe), s. App._scene_light_learn
-SCENE_LIGHT_FILE = _CFGDIR / "scene_light.json"
-IRR_TIMER_FILE = _CFGDIR / "irrigation_timer.json"   # Bewaesserung: Ende der von tilebert gestarteten Zonen
-CFG_FILE = _CFGDIR / "loxpanel.cfg"
-CFG_EXAMPLE = _CFGDIR / "loxpanel.cfg.example"
-# Eigene Klingelton-Dateien (Upload je Intercom) - persistiert im selben
-# Volume wie loxpanel.cfg/panels.json, ueberlebt also Updates/Neustarts.
-SOUNDS_DIR = _CFGDIR / "sounds"
-BG_DIR = _CFGDIR / "bg"                 # eigene Dashboard-Hintergrundbilder je Panel (<id>.<ext>)
 _BG_MAX_BYTES = 12 * 1024 * 1024
 _BG_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
@@ -396,14 +420,7 @@ def bg_url(pid: str) -> str:
     """URL des Hintergrundbilds mit Versions-Anhang (neues Bild = neue URL)."""
     f = bg_file(pid)
     return f"/bg/{pid}?v={int(f.stat().st_mtime)}" if f else ""
-# Android-Panel-Launcher (android/panel-launcher, fertig gebaut) und der
-# adb-Schluessel: der Schluessel liegt im Config-Volume, damit das einmal auf
-# dem Panel bestaetigte "USB-Debugging zulassen" Container-Updates ueberlebt.
-LAUNCHER_APK = Path(__file__).resolve().parent.parent / "android" / "LoxPanel-Launcher.apk"
 LAUNCHER_PKG = "de.loxpanel.launcher"
-LAUNCHER_VERSION_FILE = LAUNCHER_APK.with_suffix(".version")   # 1. Zeile versionCode, 2. versionName (schreibt build.sh)
-ADB_HOME = _CFGDIR / "adb"
-FULLY_DIR = ADB_HOME / "fully"   # geladene / hochgeladene Fully-Kiosk-APKs
 _SOUND_EXT_BY_MIME = {"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/ogg": "ogg",
                       "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
                       "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac"}
@@ -422,9 +439,6 @@ def _sound_file_for(uuid: str) -> Path | None:
         if p.is_file():
             return p
     return None
-
-
-MS_STATE_FILE = _CFGDIR / "ms_state.json"   # Gelerntes je Miniserver (IRCv2-Zeitbasis)
 
 
 def _ms_state() -> dict:
@@ -457,47 +471,6 @@ def _irc_base_store(host: str, base: str) -> None:
         log.warning("IRCv2-Zeitbasis nicht gespeichert: %s", err)
 
 
-def _load_cfg() -> dict:
-    for f in (CFG_FILE, CFG_EXAMPLE):
-        if f.is_file():
-            try:
-                return json.loads(f.read_text(encoding="utf-8"))
-            except ValueError:
-                pass
-    return {}
-
-
-def _atomic_write(path: Path, text: str) -> None:
-    """Schreibt text atomar: erst nach <datei>.tmp, fsync, dann os.replace, zum
-    Schluss fsync auf das Verzeichnis (macht auch das Umbenennen dauerhaft). Ein
-    Crash/Stromausfall mitten im Schreiben laesst so die alte, vollstaendige
-    Datei stehen statt einer halben, kaputten (F5). Die .tmp wird bei einem
-    Fehler wieder entfernt, damit keine Bruchstuecke liegen bleiben."""
-    tmp = path.with_name(path.name + ".tmp")
-    try:
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise
-    try:                       # Verzeichnis-fsync: macht os.replace dauerhaft
-        dfd = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(dfd)
-        finally:
-            os.close(dfd)
-    except OSError:
-        pass                   # nicht auf jeder Plattform/FS moeglich, best effort
-
-
-def _write_cfg(cfg: dict) -> None:
-    _atomic_write(CFG_FILE, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
 LIGHT = LightControllerV2Adapter()
 JAL = JalousieAdapter()
 
@@ -649,17 +622,6 @@ def _clean_prefs(raw, panel_ids=None) -> dict:
     return out
 
 
-# ---- Geraete-Erkennung ----
-# Jede Panel-Seite meldet beim Verbinden eine dauerhafte Kennung (uid) und einen
-# Steckbrief (Bildschirm, Browser, Betriebssystem, Hardware; bei Fully Kiosk
-# auch Hersteller/Modell/Android-ID/MAC). Browser kennen keine MAC-Adresse und
-# die IP wechselt - Standard ist daher eine zufaellige ID, die das Geraet selbst
-# speichert (localStorage + Cookie); Fully liefert eine feste Geraete-ID. Der
-# Server merkt sich uid -> Name in config/devinfo.json, erkennt den Geraetetyp
-# und legt das Geraet beim ersten Mal mit passenden Einstellungen an.
-DEVINFO_FILE = Path(__file__).resolve().parent.parent / "config" / "devinfo.json"
-# Zuletzt gemeldeter Kiosk-Typ je Geraetename (tbview|fully), uebersteht Offline/Neustart
-KIOSKLAST_FILE = Path(__file__).resolve().parent.parent / "config" / "kiosk_last.json"
 _UID_RE = re.compile(r"^[A-Za-z0-9._:-]{6,80}$")
 
 
@@ -812,7 +774,7 @@ def _code_build() -> str:
     """Kennung des ausgelieferten Oberflaechen-Codes (Version + Aenderungszeit
     der Panel-Datei). Aendert sie sich (Update), laden offene Panels neu."""
     try:
-        mt = int((Path(__file__).resolve().parent.parent / "webfrontend" / "html" / "panel.html").stat().st_mtime)
+        mt = int((_APPDIR / "webfrontend" / "html" / "panel.html").stat().st_mtime)
     except OSError:
         mt = 0
     return f"{APP_VERSION}-{mt}"
@@ -829,25 +791,7 @@ def server_clock() -> dict:
             "utcoff": int(off.total_seconds() // 60) if off is not None else 0}
 
 
-def load_devinfo() -> dict:
-    try:
-        d = json.loads(DEVINFO_FILE.read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
 KIOSKLAST_MAX = 200
-
-
-def load_kiosk_last() -> dict:
-    """kiosk_last.json laden (Name -> 'tbview'|'fully'; Reihenfolge = zuletzt gesehen am Ende)."""
-    try:
-        d = json.loads(KIOSKLAST_FILE.read_text(encoding="utf-8"))
-        out = {str(k): v for k, v in d.items() if v in ("tbview", "fully")} if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        out = {}
-    return out
 
 
 def seed_kiosk_last(kl: dict, devinfo: dict) -> bool:
@@ -1174,10 +1118,6 @@ def _clean_lang(v):
     return v if v.split("-")[0] in SUPPORTED_LANGS else ""
 
 
-# Loxone-Icon-Bibliothek: SVGs des LoxBerry-Plugins "loxoneicons", read-only in
-# den Container gemountet (docker-compose). Fehlt der Mount/das Plugin, ist der
-# Ordner leer -> die Icon-Quelle erscheint gar nicht. Ueber Env ueberschreibbar.
-LOXLIB_DIR = os.environ.get("LOXPANEL_LOXLIB_DIR", "/app/loxone-icons/filled")
 _LOXLIB_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.svg$")
 
 
@@ -1463,12 +1403,6 @@ THEME_UI_KEYS = ("iconSize", "nameSize", "subSize", "saverFcSize",
                  "alarmsEnabled", "alarmOff", "motion", "contrast", "sceneLight", "dblTapOff", "iconAnim", "bigValues")
 
 
-# Komplettkatalog der Loxone-Standard-Icons (IconsFilled/*.svg). Der Miniserver
-# liefert JEDES davon ueber /icon aus, auch wenn es in der Struktur nicht benutzt
-# wird - so steht die ganze Auswahl ohne Zusatz-Plugin bereit. Liste: Loxone-
-# Konfigurator-Verzeichnis (via LoxBerry-Plugin LoxoneIcons), gegen einen
-# Miniserver geprueft.
-_MSICONS_FILE = Path(__file__).resolve().parent / "loxone_icons.txt"
 _MSICONS: list | None = None
 
 
@@ -1772,7 +1706,7 @@ def _hex_rgb(value) -> str | None:
 
 def _config() -> dict:
     # Reihenfolge: geschriebene loxpanel.cfg (Settings-Seite) -> Env (Docker) -> Beispiel.
-    base = Path(__file__).resolve().parent.parent / "config"
+    base = _CFGDIR
     f = base / "loxpanel.cfg"
     if f.is_file():
         try:
@@ -1809,7 +1743,7 @@ def _audio_config() -> dict:
     Fehlt `host`, wird er aus einer roomfav-Cover-URL abgeleitet (die zeigen
     auf den Audioserver, z.B. http://10.0.2.2:7092/...), sobald verfügbar.
     """
-    base = Path(__file__).resolve().parent.parent / "config"
+    base = _CFGDIR
     f = base / "loxpanel.cfg"
     if not f.is_file():
         f = base / "loxpanel.cfg.example"
@@ -1828,7 +1762,7 @@ def _audiometa_config() -> dict:
     Protokoll KEINE Track-Metadaten; dieser Block fuellt Cover/Titel/Interpret
     per Namensabgleich aus der Sonn-API nach.
     """
-    base = Path(__file__).resolve().parent.parent / "config"
+    base = _CFGDIR
     f = base / "loxpanel.cfg"
     if not f.is_file():
         f = base / "loxpanel.cfg.example"
@@ -1857,7 +1791,7 @@ def _audiometa_sekunden(am: dict, schluessel: str, standard: float) -> float:
 
 
 def _intercom_config() -> dict:
-    base = Path(__file__).resolve().parent.parent / "config"
+    base = _CFGDIR
     f = base / "loxpanel.cfg"
     if not f.is_file():
         f = base / "loxpanel.cfg.example"
@@ -1908,10 +1842,6 @@ def _clean_crop(v) -> dict | None:
     return out
 
 
-# ---- Taster-Historie: die letzten Ausloesungen je Taster (Detailansicht) ----
-# Nur Anzeige: was ueber ein Panel gesendet wurde (mit Antwort des Miniservers)
-# und was Loxone selbst meldet (App, Wandtaster, Logik: State "active" 0->1).
-PUSHLOG_FILE = _CFGDIR / "pushlog.json"
 PUSHLOG_KEEP = 3
 
 
@@ -1923,12 +1853,6 @@ def _pushlog_load() -> dict:
     return {k: v[:PUSHLOG_KEEP] for k, v in d.items() if isinstance(v, list)} if isinstance(d, dict) else {}
 
 
-# ---- Diagnose-Log (System -> Diagnose) ----
-# Ausfuehrliches Protokoll zum Fehlersuchen: Server-Meldungen ab DEBUG, Panel-
-# Ereignisse (Verbindungsabbrueche, JS-Fehler) und eine Statistik je Minute.
-# Begrenzt auf DIAG_MAX * (DIAG_KEEP + 1) Byte, liegt im Konfig-Ordner (bleibt
-# beim Update erhalten, wird nicht ins Backup aufgenommen).
-DIAG_FILE = _CFGDIR / "diag.log"
 DIAG_MAX = 5 * 1024 * 1024
 DIAG_KEEP = 2
 _diag_handler: logging.Handler | None = None
@@ -1984,7 +1908,7 @@ def _night_config() -> dict:
     """Nachtmodus-Block aus loxpanel.cfg `night`: {"control": "<uuid>"}. Der
     `active`-State dieses Bausteins schaltet den Nachtmodus. Leer = kein
     Ausloeser, dann entscheiden die Sonnenzeiten."""
-    base = Path(__file__).resolve().parent.parent / "config"
+    base = _CFGDIR
     f = base / "loxpanel.cfg"
     if not f.is_file():
         f = base / "loxpanel.cfg.example"
@@ -2052,7 +1976,7 @@ def _calendar_config() -> dict:
      "lat": 47.07, "lon": 15.44, "days": 14, "fore_days": 4}.
     Steuert die Front (Screensaver). Eine aeltere einzelne `ical_url` wird von
     front_info.calendar_sources() als erste Quelle mitgelesen."""
-    base = Path(__file__).resolve().parent.parent / "config"
+    base = _CFGDIR
     f = base / "loxpanel.cfg"
     if not f.is_file():
         f = base / "loxpanel.cfg.example"
@@ -2061,67 +1985,6 @@ def _calendar_config() -> dict:
     except (ValueError, OSError):
         return {}
     return cfg if isinstance(cfg, dict) else {}
-
-
-DEFAULT_THEME = {"states": {"active": "#e0a24d", "good": "#52b881",
-                            "warn": "#d6a24a", "crit": "#e2695f"}}
-
-
-def load_theme() -> dict:
-    theme = {"states": dict(DEFAULT_THEME["states"]), "categories": {},
-             "ui": {"tabs": ["favoriten", "zentral", "raeume", "kategorien"],
-                    "iconSize": 38, "nameSize": 18, "subSize": 15, "font": ""}}
-    base = Path(__file__).resolve().parent.parent / "config"
-    f = base / "theme.json"
-    if not f.is_file():
-        f = base / "theme.example.json"   # Vorlage fuer frische Installationen
-    if f.is_file():
-        try:
-            user = json.loads(f.read_text(encoding="utf-8"))
-            for k in ("states", "categories", "ui"):
-                v = user.get(k)
-                if isinstance(v, dict):
-                    theme[k].update({kk: vv for kk, vv in v.items() if not kk.startswith("_")})
-        except ValueError:
-            pass
-    return theme
-
-
-def load_panels() -> dict:
-    """Panel-Profile aus config/panels.json (Auswahl per URL ?panel=<id>).
-
-    Jedes Profil kann Theme-Overrides (ui/states) + Sichtbarkeits-Whitelists
-    (rooms/cats als UUID ODER Name) + Tab-Auswahl tragen. Leere/fehlende
-    Whitelist = alles sichtbar. Wird später von der LoxBerry-Config-Seite
-    befuellt (Räume/Kategorien anklickbar pro Gerät).
-    """
-    f = Path(__file__).resolve().parent.parent / "config" / "panels.json"
-    if f.is_file():
-        try:
-            data = json.loads(f.read_text(encoding="utf-8"))
-            p = data.get("panels")
-            if isinstance(p, dict):
-                return {k: v for k, v in p.items() if not k.startswith("_")}
-        except ValueError:
-            pass
-    return {}
-
-
-def load_devices() -> dict:
-    """Geraete-Automatik aus config/panels.json (`devices`): pro physischem
-    Panel (Schluessel = Agent-Name) eine Zuordnung Betriebsmodus -> Panel-Profil.
-    Loxone schickt per virtuellem Ausgang nur den Modusnamen an /api/mode; der
-    Server schaltet dann jedes Panel mit passender Zuordnung auf sein Profil um.
-    """
-    f = Path(__file__).resolve().parent.parent / "config" / "panels.json"
-    if f.is_file():
-        try:
-            d = json.loads(f.read_text(encoding="utf-8")).get("devices")
-            if isinstance(d, dict):
-                return d
-        except ValueError:
-            pass
-    return {}
 
 
 def _spot_zeit(dt):
@@ -6055,7 +5918,7 @@ class App:
         """Globale Darstellung in theme.json schreiben (Darstellungs-Keys ersetzen,
         uebrige Theme-Inhalte wie states/tabs bleiben erhalten). categories wird,
         wenn uebergeben, komplett ersetzt (der _comment-Schluessel bleibt)."""
-        base = Path(__file__).resolve().parent.parent / "config"
+        base = _CFGDIR
         f = base / "theme.json"
         src = f if f.is_file() else (base / "theme.example.json")   # Vorlage als Basis
         try:
@@ -9280,10 +9143,6 @@ async def _json_or_empty(request: web.Request) -> dict:
     return {}
 
 
-_FONT_DIR = Path(__file__).resolve().parent.parent / "webfrontend" / "fonts"
-_APPICON_DIR = Path(__file__).resolve().parent.parent / "webfrontend" / "appicons"
-
-
 # ---- Android-Panel einrichten (Shelly Wall Display u.a.) ----
 _adb_lock = asyncio.Lock()   # adb-Server im Container nur einmal gleichzeitig benutzen
 
@@ -9989,7 +9848,6 @@ _ADMIN_API = ("/api/settings", "/api/panels", "/api/theme", "/api/devices", "/ap
               "/api/panel/bg")
 _ADMIN_TTL = 30 * 86400                     # Anmeldung haelt 30 Tage (bis Server-Neustart)
 _ADMIN_SESSIONS: dict[str, float] = {}
-CGI_TOKEN_FILE = _CFGDIR / ".cgi_token"
 
 
 def _admin_hash() -> str:
