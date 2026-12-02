@@ -356,7 +356,7 @@ async def _drive_display(app, name: str, disp: dict, on: bool) -> dict:
                 ok = r.status == 200
         if not ok:
             res["error"] = f"HTTP {r.status}: {von_gegenstelle(txt)}".strip()
-    except (aiohttp.ClientError, W.asyncio.TimeoutError, OSError, ValueError) as err:
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as err:
         # ValueError: Host, den die Namensaufloesung nicht annimmt
         ok = False
         # Ohne die Adresse: InvalidURL und ClientResponseError nennen sie
@@ -372,7 +372,7 @@ async def _drive_display(app, name: str, disp: dict, on: bool) -> dict:
         # Das Kennwort so, wie es verschickt wurde: aus einem Echo der
         # Anfrage oder einer Meldung mit der ganzen Adresse. Ersetzt den
         # ganzen Wert, das Ergebnis haengt also nicht vom Kennwort ab.
-        res["error"] = W.re.sub(r"password=[^&\s]*", "password=***", res["error"])
+        res["error"] = re.sub(r"password=[^&\s]*", "password=***", res["error"])
         log.warning("Display-Treiber %s (%s): %s", name, drv, res["error"])
     return res
 
@@ -446,15 +446,15 @@ async def _fully_apk(app) -> tuple[Path | None, str, str]:
     if sess is None or sess.closed:
         sess = app._drv_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6))
     hdr = {"User-Agent": "Mozilla/5.0 LoxPanel"}
-    if W.re.search(r"\.apk(\?.*)?$", page, W.re.I):   # direkter Link
+    if re.search(r"\.apk(\?.*)?$", page, re.I):   # direkter Link
         url = page
-        m = W.re.search(r"v?(\d+(?:\.\d+){1,3})", page.rsplit("/", 1)[-1])
+        m = re.search(r"v?(\d+(?:\.\d+){1,3})", page.rsplit("/", 1)[-1])
         ver = m.group(1) if m else "unbekannt"
     else:
         try:
             async with sess.get(page, timeout=aiohttp.ClientTimeout(total=20), headers=hdr) as r:
                 html = await r.text()
-        except (aiohttp.ClientError, W.asyncio.TimeoutError, OSError) as err:
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
             return None, f"Download-Seite nicht erreichbar ({err}){hint}", page
         links = {}
         for m in _FULLY_APK_RE.finditer(html):
@@ -470,7 +470,7 @@ async def _fully_apk(app) -> tuple[Path | None, str, str]:
             if r.status != 200:
                 return None, f"Download fehlgeschlagen (HTTP {r.status}){hint}", url
             data = await r.content.read(FULLY_MAX_BYTES + 1)
-    except (aiohttp.ClientError, W.asyncio.TimeoutError, OSError) as err:
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
         return None, f"Download fehlgeschlagen ({err}){hint}", url
     if len(data) > FULLY_MAX_BYTES or not data.startswith(b"PK"):
         return None, "Download ist keine gültige APK" + hint, url
@@ -610,7 +610,7 @@ async def kiosk_restart(app, device: str, action: str = "app", ip: str = "") -> 
                 if r.status == 200:
                     log.info("Shelly %s (%s) per Shelly-RPC neu gestartet", device, ip)
                     return {"ok": True, "via": "shelly"}
-        except (aiohttp.ClientError, W.asyncio.TimeoutError, OSError):
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
             pass
     if not shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
@@ -820,7 +820,7 @@ def device_detect(app, uid: str, dev: str, info: dict, ip: str, srv: str = "") -
     # "zuletzt gesehen" mind. taeglich speichern: sonst bliebe auf der Platte der
     # alte Stand und das Aufraeumen nach einem Neustart hielte aktive Geraete
     # fuer 90 Tage verschwunden und loeschte sie.
-    srv = srv[:120] if W.re.match(r"^[A-Za-z0-9.\-\[\]:]{1,120}$", srv or "") else (e.get("srv") or "")
+    srv = srv[:120] if re.match(r"^[A-Za-z0-9.\-\[\]:]{1,120}$", srv or "") else (e.get("srv") or "")
     changed = (e.get("name") != name or e.get("info") != info or e.get("ip") != ip
                or e.get("srv") != srv or now - (e.get("last") or 0) > 86400)
     # srv = Adresse (Host:Port), unter der das Geraet diesen Server zuletzt erreicht hat;

@@ -360,7 +360,7 @@ def _apply_structure(app, st: dict) -> None:
                 _hp = app.mediaservers.get(_det.get("server"))
                 if _hp:
                     app.audiohost_by_action[_ua] = _hp.split(":")[0].strip()
-    W.log.info("Struktur: %d Controls, %d Räume, %d Kategorien, %d Intercom-Klingeln, %d Wecker, %d AudioZones",
+    log.info("Struktur: %d Controls, %d Räume, %d Kategorien, %d Intercom-Klingeln, %d Wecker, %d AudioZones",
              len(app.controls), len(app.rooms_with), len(app.cats_with),
              len(app.bell_map), len(app.alarm_map), len(app.playerid_by_action))
 
@@ -372,7 +372,7 @@ def _structure_sig(st: dict) -> str:
     try:
         rel = {"controls": st.get("controls", {}), "rooms": st.get("rooms", {}),
                "cats": st.get("cats", {})}
-        raw = W.json.dumps(rel, sort_keys=True, ensure_ascii=False, default=str)
+        raw = json.dumps(rel, sort_keys=True, ensure_ascii=False, default=str)
         return hashlib.md5(raw.encode("utf-8")).hexdigest()
     except (TypeError, ValueError):
         return ""
@@ -404,7 +404,7 @@ async def _refresh_structure(app) -> bool:
             raise
         # Token inzwischen abgelaufen (die Trennung kam evtl. genau deshalb): neues holen,
         # das alte freigeben (falls es doch noch gilt), Struktur einmal erneut laden
-        W.log.info("Miniserver-Token beim Struktur-Abgleich abgelehnt -> neues Token")
+        log.info("Miniserver-Token beim Struktur-Abgleich abgelehnt -> neues Token")
         async with app._auth_lock:
             await _replace_token(app, app.client, kill_old=True)
         st = await app.client.load_structure()
@@ -439,7 +439,7 @@ async def _proto_check(app) -> bool:
     old, app.https = _ms_https(app.port, app.https), found
     _ms_proto_store(app.host, app.port, found)
     if old != found:
-        W.log.info("Miniserver-Protokoll erkannt: %s auf Port %s", "HTTPS" if found else "HTTP", app.port)
+        log.info("Miniserver-Protokoll erkannt: %s auf Port %s", "HTTPS" if found else "HTTP", app.port)
         return True
     return False
 
@@ -526,8 +526,8 @@ async def _connect_ws(app) -> None:
         await _free_stale(app)
         return
     except TokenRejected as err:
-        W.log.info("Miniserver-Token fuer WS abgelehnt (Code %s) -> neues Token", err.code)
-        with W.contextlib.suppress(Exception):
+        log.info("Miniserver-Token fuer WS abgelehnt (Code %s) -> neues Token", err.code)
+        with contextlib.suppress(Exception):
             await app.ws.close()
     if not app.client:
         raise ConnectionError("keine Verbindung zum Miniserver")
@@ -556,7 +556,7 @@ async def _free_stale(app) -> None:
 
 async def _open_ws(app) -> None:
     if app.ws is not None:
-        with W.contextlib.suppress(Exception):
+        with contextlib.suppress(Exception):
             await app.ws.close()
     app.ws = LoxoneWS(host=app.host, port=app.port, user=app.user, jwt=app.jwt,
                        hash_alg=app.alg, verify_tls=app.verify_tls,
@@ -590,9 +590,9 @@ async def _replace_token(app, client, kill_old: bool) -> None:
 async def _kill_token(app, client, jwt: str, user: str | None, alg: str) -> None:
     """Token am Miniserver freigeben (best effort, hoechstens 5 s)."""
     try:
-        await W.asyncio.wait_for(_ms_token_frei(client, jwt, user or app.user, alg), 5)
+        await asyncio.wait_for(_ms_token_frei(client, jwt, user or app.user, alg), 5)
     except Exception as err:
-        W.log.debug("Token nicht freigegeben: %s", type(err).__name__)
+        log.debug("Token nicht freigegeben: %s", type(err).__name__)
 
 
 async def _renew_token(app, seen_gen: int) -> bool:
@@ -610,9 +610,9 @@ async def _renew_token(app, seen_gen: int) -> bool:
             # 401 kann auch fehlende Rechte heissen: dann ist das alte Token noch gueltig -> freigeben
             await _replace_token(app, app.client, kill_old=True)
         except Exception as err:            # z. B. Passwort geaendert, Miniserver startet neu
-            W.log.warning("Neuanmeldung am Miniserver fehlgeschlagen: %s", err or type(err).__name__)
+            log.warning("Neuanmeldung am Miniserver fehlgeschlagen: %s", err or type(err).__name__)
             return False
-        W.log.info("Miniserver-Token abgelaufen -> neu angemeldet")
+        log.info("Miniserver-Token abgelaufen -> neu angemeldet")
         return True
 
 
@@ -642,7 +642,7 @@ async def _ms_jdev(app, path: str, timeout: float = MS_CMD_TIMEOUT,
     LL-Code der Antwort, ohne lesbares JSON der HTTP-Status."""
     status, body, _ = await _ms_http(app, "jdev/" + path.lstrip("/"), timeout, renew)
     try:
-        payload = W.json.loads(body.decode("utf-8", "replace").lstrip("\ufeff").strip("\x00"))
+        payload = json.loads(body.decode("utf-8", "replace").lstrip("\ufeff").strip("\x00"))
     except ValueError:
         payload = None
     code = ll_code(payload)        # "Code": "200" oder "code": 200
@@ -722,7 +722,7 @@ async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
     # PIN-Raten bremsen: nach 5 Fehlversuchen je Baustein wachsende Sperre (1-16 min)
     fails, until = app._pin_fail.get(uuid, (0, 0.0))
     if time.monotonic() < until:
-        W.log.warning("PIN fuer %s gesperrt (zu viele Fehlversuche)", uuid)
+        log.warning("PIN fuer %s gesperrt (zu viele Fehlversuche)", uuid)
         return "423"
     # Ein abgelaufenes Token faellt hier auf (und wird erneuert), nicht erst
     # beim ios-Aufruf: dort hiesse ein Fehler "Visu-Passwort falsch".
@@ -732,7 +732,7 @@ async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
     key, salt = val.get("key", ""), val.get("salt", "")
     if not key or not salt:
         # Ohne Schluessel waere jeder Hash falsch und wuerde als falsche PIN zaehlen
-        W.log.warning("getvisusalt ohne Schluessel/Salt - gesicherter Befehl %s nicht gesendet", uuid)
+        log.warning("getvisusalt ohne Schluessel/Salt - gesicherter Befehl %s nicht gesendet", uuid)
         return None
     alg = (val.get("hashAlg") or "SHA1").upper()
     digest = hashlib.sha256 if alg == "SHA256" else hashlib.sha1
@@ -741,7 +741,7 @@ async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
     # Der Hash gilt nur einmal, und ein Fehler hier heisst meist falsches
     # Visu-Passwort -> nicht neu anmelden (das Token war eben noch gueltig).
     code, _ = await _ms_jdev(app, f"sps/ios/{h}/{uuid}/{cmd}", renew=False)
-    W.log.info("secured cmd %s/%s -> Code %s", uuid, cmd, code)
+    log.info("secured cmd %s/%s -> Code %s", uuid, cmd, code)
     if str(code) == "200":
         app._pin_fail.pop(uuid, None)
     elif str(code) == "423" and not_permitted(app, uuid, cmd):
@@ -789,10 +789,10 @@ def _irc_cal_check(app, su: str, value: object) -> None:
         return
     base = "local" if abs(start - loc) <= abs(start - utc) else "utc"
     if min(abs(start - loc), abs(start - utc)) > 600:
-        W.log.info("IRCv2-Zeitbasis: overrideEntries.start=%s passt zu keiner Basis - unveraendert", start)
+        log.info("IRCv2-Zeitbasis: overrideEntries.start=%s passt zu keiner Basis - unveraendert", start)
         return
     if base != mszeit._IRC_BASE:
-        W.log.info("IRCv2-Zeitbasis: Miniserver rechnet in %s (bisher %s)", base, mszeit._IRC_BASE)
+        log.info("IRCv2-Zeitbasis: Miniserver rechnet in %s (bisher %s)", base, mszeit._IRC_BASE)
         mszeit._irc_base_set(base)
         _irc_base_store(app.host, base)
         if not secured:
@@ -800,7 +800,7 @@ def _irc_cal_check(app, su: str, value: object) -> None:
             if rest >= 60:
                 app._spawn(app.command(uuid, f"__ircov/{mid}/{rest}"))
         else:
-            W.log.warning("IRCv2-Zeitbasis korrigiert: Endzeit des eben gesetzten Overrides (PIN-Baustein) "
+            log.warning("IRCv2-Zeitbasis korrigiert: Endzeit des eben gesetzten Overrides (PIN-Baustein) "
                         "um %d min verschoben, folgende stimmen", abs(utc - loc) // 60)
 
 
@@ -819,7 +819,7 @@ async def stream_task(app) -> None:
             if not app.host:
                 # Noch kein Miniserver konfiguriert -> auf /settings warten
                 # (kein Verbindungsversuch, kein Log-Spam).
-                await W.asyncio.sleep(5)
+                await asyncio.sleep(5)
                 continue
             if app.client is not None and await _proto_check(app):
                 await _close_conn(app)    # Protokoll neu erkannt und anders: Client neu bauen
@@ -833,11 +833,11 @@ async def stream_task(app) -> None:
                 try:
                     if await _refresh_structure(app):
                         app._pending_reload = True   # Panels neu laden lassen
-                        W.log.info("Loxone-Struktur geaendert -> uebernommen, Panels werden neu geladen")
+                        log.info("Loxone-Struktur geaendert -> uebernommen, Panels werden neu geladen")
                 except LoxoneAuthError:
                     raise                     # Neuanmeldung abgelehnt: nicht gleich noch einmal per WS
                 except Exception:
-                    W.log.exception("Struktur-Refresh beim Reconnect uebersprungen")
+                    log.exception("Struktur-Refresh beim Reconnect uebersprungen")
                 await _connect_ws(app)    # WS neu (Settings-Reconnect / nach Abriss)
             connected_at = time.monotonic()
             auth_retry = 0                  # Anmeldung hat funktioniert
@@ -853,7 +853,7 @@ async def stream_task(app) -> None:
                 "WS-Stream beendet"
                 + (f" (Close-Code {code}" + (f": {why}" if why else "") + ")" if code and code != 1000 else "")
                 + (" - Miniserver meldete Neustart/Update" if getattr(ws, "out_of_service", False) else ""))
-        except W.asyncio.CancelledError:
+        except asyncio.CancelledError:
             raise
         except Exception as err:
             if app.ms_up:
@@ -884,12 +884,12 @@ async def stream_task(app) -> None:
                 # Restsperre aus dem Close-Grund (lxcommunicator): genau so lange warten
                 wait = min(max(lock + 5, 30), 24 * 3600)
                 auth_retry += 1
-                W.log.warning("Miniserver-Anmeldung gesperrt (zu viele Fehlversuche) — noch %d s, "
+                log.warning("Miniserver-Anmeldung gesperrt (zu viele Fehlversuche) — noch %d s, "
                             "naechster Versuch in %d s", lock, wait)
             elif rejected:
                 wait = W.MS_RETRY_AUTH[min(auth_retry, len(W.MS_RETRY_AUTH) - 1)]
                 auth_retry += 1
-                W.log.warning("Miniserver lehnt die Anmeldung ab (%s) — naechster Versuch in %d min "
+                log.warning("Miniserver lehnt die Anmeldung ab (%s) — naechster Versuch in %d min "
                             "(Schutz vor Konto-Sperre; Zugangsdaten unter Einstellungen pruefen, "
                             "neue Eingaben wirken sofort)", err, wait // 60)
             elif oos or close_code == 4007:
@@ -897,11 +897,11 @@ async def stream_task(app) -> None:
                 # anklopfen (lxcommunicator schliesst und wartet ebenfalls)
                 wait = max(W.MS_RETRY_OOS, W.MS_RETRY[min(retry, len(W.MS_RETRY) - 1)])
                 retry += 1
-                W.log.warning("Miniserver startet neu/wird aktualisiert — neuer Versuch in %ss", wait)
+                log.warning("Miniserver startet neu/wird aktualisiert — neuer Versuch in %ss", wait)
             else:
                 wait = W.MS_RETRY[min(retry, len(W.MS_RETRY) - 1)]
                 retry += 1
-                W.log.warning("Miniserver nicht verbunden (%s) — neuer Versuch in %ss", err, wait)
+                log.warning("Miniserver nicht verbunden (%s) — neuer Versuch in %ss", err, wait)
             if app.https_auto and app._proto_redetect and not rejected and close_code != 4003:
                 # Automatische Protokollwahl: Fehler kann am Schema liegen (Port umgestellt) ->
                 # beim naechsten Versuch (nach der Pause) EINMAL neu erkennen, bis wieder verbunden
@@ -910,8 +910,8 @@ async def stream_task(app) -> None:
             app.ms_next_retry = time.time() + wait
             # Pause, aber durch reconnect() (neue Zugangsdaten) jederzeit abbrechbar.
             try:
-                await W.asyncio.wait_for(app._retry_now.wait(), timeout=wait)
-            except W.asyncio.TimeoutError:
+                await asyncio.wait_for(app._retry_now.wait(), timeout=wait)
+            except asyncio.TimeoutError:
                 pass
             # Signal verbrauchen: sonst bliebe es gesetzt und der naechste Fehlversuch
             # ginge ohne jede Pause im Kreis.
@@ -937,7 +937,7 @@ async def ms_sysinfo(app) -> dict:
         return (str(val).strip() if code == "200" and val not in (None, "") else None), ms
 
     keys = (("cpu", "sys/cpu"), ("tasks", "sys/numtasks"), ("fw", "cfg/version"))
-    res = await W.asyncio.gather(*(one(p) for _, p in keys))
+    res = await asyncio.gather(*(one(p) for _, p in keys))
     info = {k: v for (k, _), (v, _) in zip(keys, res) if v}
     if res[0][1] is not None and res[0][0]:
         info["rtt"] = res[0][1]

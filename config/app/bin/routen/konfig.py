@@ -1,14 +1,42 @@
 """HTTP: Konfiguration (Profile, Design, Bausteintypen, Raster, Hintergrund). Aus webvisu.py verschoben; W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import json
+import re
+
+import aiohttp
+from aiohttp import web
+
+import theme_colors
 from bausteine import W
+from gemeinsam import (
+    _BG_MAX_BYTES,
+    _BG_TYPES,
+    DEVICE_MODELS,
+    STAT_RANGES,
+    THEME_UI_KEYS,
+    _clean,
+    _is_layout_tab,
+    _is_tab,
+    _json_or_empty,
+    _loxlib_names,
+    bg_url,
+    log,
+)
+from konfig import BG_DIR
+from pruefen import (
+    _panels_verworfen,
+    _sanitize_categories,
+    _sanitize_panels,
+    _sanitize_theme_ui,
+)
 
 
-async def api_meta(request: W.web.Request) -> W.web.Response:
+async def api_meta(request: web.Request) -> web.Response:
     """Alle Räume/Kategorien der Anlage + aktuelle Profile (für den Editor)."""
     app: W.App = request.app["app"]
-    rooms = [{"uuid": ru, "name": W._clean(app.rooms[ru].get("name", ""))} for ru in app.rooms_with]
-    cats = [{"uuid": cu, "name": W._clean(app.cats[cu].get("name", "")),
+    rooms = [{"uuid": ru, "name": _clean(app.rooms[ru].get("name", ""))} for ru in app.rooms_with]
+    cats = [{"uuid": cu, "name": _clean(app.cats[cu].get("name", "")),
              "color": app.cats[cu].get("color")}         # Loxone-Voreinstellungsfarbe der Kategorie
             for cu in app.cats_with]
     panels = {pid: app._panel_export(raw) for pid, raw in app.panels.items()}
@@ -21,9 +49,9 @@ async def api_meta(request: W.web.Request) -> W.web.Response:
             continue
         room = c.get("room")
         controls.append({
-            "uuid": u, "name": W._clean(c.get("name")), "type": c.get("type"),
+            "uuid": u, "name": _clean(c.get("name")), "type": c.get("type"),
             "room": room,
-            "roomName": W._clean((app.rooms.get(room) or {}).get("name", "")) if room else "",
+            "roomName": _clean((app.rooms.get(room) or {}).get("name", "")) if room else "",
             "cat": c.get("cat"),
             # Zentralbausteine: Mitglieder (fuer "Bausteine ausblenden" im Editor)
             **({"members": [m.get("uuid") for m in ((c.get("details") or {}).get("controls") or [])
@@ -40,86 +68,86 @@ async def api_meta(request: W.web.Request) -> W.web.Response:
             # Tagesspanne gibt es nur fuer Linien.
             "statKind": (W._stat_primary(app, c) or (None, None))[1],
         })
-    return W.web.json_response({
+    return web.json_response({
         "rooms": rooms, "cats": cats, "controls": controls,
         # Zeitraeume der Verlaufs-Diagramme (Schluessel, Anzeige) fuer die Auswahl
         # "Verlauf in der Kachel" — eine Quelle mit der Panel-Seite (STAT_RANGES).
-        "statRanges": [[k, v[0]] for k, v in W.STAT_RANGES.items()],
+        "statRanges": [[k, v[0]] for k, v in STAT_RANGES.items()],
         # Design-Vorlagen (Farbwaehler im Konfigurator): eine Quelle mit dem Server.
-        "designPresets": W.theme_colors.DESIGN_PRESETS,
-        "deviceModels": [{"key": k, **v} for k, v in W.DEVICE_MODELS.items()],
-        "designKeys": list(W.theme_colors.DESIGN_KEYS),
-        "icons": {"loxone": app._loxone_icons(), "loxlib": len(W._loxlib_names()),
+        "designPresets": theme_colors.DESIGN_PRESETS,
+        "deviceModels": [{"key": k, **v} for k, v in DEVICE_MODELS.items()],
+        "designKeys": list(theme_colors.DESIGN_KEYS),
+        "icons": {"loxone": app._loxone_icons(), "loxlib": len(_loxlib_names()),
                   "ms": len(W._msicons_names())},
         "tabs": [{"tab": "favoriten", "label": "Favoriten"},
                  {"tab": "zentral", "label": "Zentral"},
                  {"tab": "raeume", "label": "Räume"},
                  {"tab": "kategorien", "label": "Kategorien"}]
-        + [{"tab": "cat:" + cu, "label": W._clean(app.cats[cu].get("name", "")),
+        + [{"tab": "cat:" + cu, "label": _clean(app.cats[cu].get("name", "")),
             "iconUrl": app._icon_url(app.cats[cu].get("image")), "cat": True}
            for cu in app.cats_with]
-        + [{"tab": "room:" + ru, "label": W._clean(app.rooms[ru].get("name", "")),
+        + [{"tab": "room:" + ru, "label": _clean(app.rooms[ru].get("name", "")),
             "iconUrl": app._icon_url(app.rooms[ru].get("image")), "room": True}
            for ru in app.rooms_with],
         "panels": panels,
         "devices": W._devices_export(app.devices),
         "wsDevices": sorted({d for d in app.conn_dev.values() if d}),
         "theme": {"ui": {k: v for k, v in (app.theme.get("ui") or {}).items()
-                         if k in W.THEME_UI_KEYS},
+                         if k in THEME_UI_KEYS},
                   "categories": {k: v for k, v in (app.theme.get("categories") or {}).items()
                                  if not str(k).startswith("_")}},
     })
 
 
-async def api_save_panels(request: W.web.Request) -> W.web.Response:
+async def api_save_panels(request: web.Request) -> web.Response:
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
     panels = data.get("panels")
     if not isinstance(panels, dict):
-        return W.web.json_response({"ok": False, "error": "Feld 'panels' fehlt"}, status=400)
-    clean = W._sanitize_panels(panels)
+        return web.json_response({"ok": False, "error": "Feld 'panels' fehlt"}, status=400)
+    clean = _sanitize_panels(panels)
     # Was der Server nicht uebernimmt, meldet er (Konfigurator zeigt es an),
     # statt es still zu verlieren.
-    weg = W._panels_verworfen(panels, clean,
-                                {u: W._clean(c.get("name")) or u for u, c in app.controls.items()})
+    weg = _panels_verworfen(panels, clean,
+                                {u: _clean(c.get("name")) or u for u, c in app.controls.items()})
     try:
         app._write_panels(clean)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
     n = await W._push(app, {"t": "reload"})   # offene Panels sofort neu laden
-    W.log.info("panels.json gespeichert: %d Profile (%d Panels neu geladen)", len(clean), n)
+    log.info("panels.json gespeichert: %d Profile (%d Panels neu geladen)", len(clean), n)
     if weg:
-        W.log.warning("panels.json: nicht übernommen: %s", "; ".join(weg))
-    return W.web.json_response({"ok": True, "count": len(clean), "reloaded": n, "verworfen": weg})
+        log.warning("panels.json: nicht übernommen: %s", "; ".join(weg))
+    return web.json_response({"ok": True, "count": len(clean), "reloaded": n, "verworfen": weg})
 
 
-async def api_save_theme(request: W.web.Request) -> W.web.Response:
+async def api_save_theme(request: web.Request) -> web.Response:
     """Globale Darstellung (theme.json ui) speichern — gilt fuer alle Panels."""
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
     ui = data.get("ui")
     if not isinstance(ui, dict):
-        return W.web.json_response({"ok": False, "error": "Feld 'ui' fehlt"}, status=400)
-    clean = W._sanitize_theme_ui(ui)
+        return web.json_response({"ok": False, "error": "Feld 'ui' fehlt"}, status=400)
+    clean = _sanitize_theme_ui(ui)
     cats = data.get("categories")
-    clean_cats = W._sanitize_categories(cats) if isinstance(cats, dict) else None
+    clean_cats = _sanitize_categories(cats) if isinstance(cats, dict) else None
     try:
         app._write_theme(clean, clean_cats)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
     n = await W._push(app, {"t": "reload"})   # offene Panels sofort neu laden
-    W.log.info("theme.json (globale Darstellung%s) gespeichert (%d Panels neu geladen)",
+    log.info("theme.json (globale Darstellung%s) gespeichert (%d Panels neu geladen)",
              " + Kategorie-Farben" if clean_cats is not None else "", n)
-    return W.web.json_response({"ok": True, "reloaded": n})
+    return web.json_response({"ok": True, "reloaded": n})
 
 
-async def api_types(request: W.web.Request) -> W.web.Response:
+async def api_types(request: web.Request) -> web.Response:
     """Diagnose: Bausteintypen der Anlage mit Unterstuetzungsstatus. JSON,
     mit ?format=text als lesbare Tabelle fuer den Browser."""
     app: W.App = request.app["app"]
@@ -146,23 +174,23 @@ async def api_types(request: W.web.Request) -> W.web.Response:
         lines += ["", "States/Details je Typ:"]
         for e in data["types"]:
             lines.append(f"  {e['type']}: states={', '.join(e['states']) or '-'} | details={', '.join(e['details']) or '-'}")
-        return W.web.Response(text="\n".join(lines) + "\n", content_type="text/plain", charset="utf-8")
-    return W.web.json_response(data, dumps=lambda d: W.json.dumps(d, ensure_ascii=False, indent=2))
+        return web.Response(text="\n".join(lines) + "\n", content_type="text/plain", charset="utf-8")
+    return web.json_response(data, dumps=lambda d: json.dumps(d, ensure_ascii=False, indent=2))
 
 
-async def api_panel_bg(request: W.web.Request) -> W.web.Response:
+async def api_panel_bg(request: web.Request) -> web.Response:
     """Dashboard-Hintergrundbild eines Panels: GET -> {url}; POST multipart (file)
     speichert (JPG/PNG/WebP, max. 12 MB); POST ?delete=1 entfernt es."""
     pid = str(request.query.get("panel") or "")
-    if not W.re.match(r"^[a-z0-9_-]{1,40}$", pid):
-        return W.web.json_response({"ok": False, "error": "panel fehlt"}, status=400)
+    if not re.match(r"^[a-z0-9_-]{1,40}$", pid):
+        return web.json_response({"ok": False, "error": "panel fehlt"}, status=400)
     if request.method == "GET":
-        return W.web.json_response({"ok": True, "url": W.bg_url(pid)})
+        return web.json_response({"ok": True, "url": bg_url(pid)})
     if request.query.get("delete"):
-        for ext in W._BG_TYPES:
-            (W.BG_DIR / f"{pid}.{ext}").unlink(missing_ok=True)
+        for ext in _BG_TYPES:
+            (BG_DIR / f"{pid}.{ext}").unlink(missing_ok=True)
         await W._push(request.app["app"], {"t": "reload"}, pid)
-        return W.web.json_response({"ok": True, "url": ""})
+        return web.json_response({"ok": True, "url": ""})
     try:
         reader = await request.multipart()
         part = None
@@ -171,36 +199,36 @@ async def api_panel_bg(request: W.web.Request) -> W.web.Response:
                 part = p
                 break
         if part is None:
-            return W.web.json_response({"ok": False, "error": "keine Datei"}, status=400)
+            return web.json_response({"ok": False, "error": "keine Datei"}, status=400)
         data = await part.read(decode=False)
     except Exception:
-        return W.web.json_response({"ok": False, "error": "Upload fehlgeschlagen"}, status=400)
-    if len(data) > W._BG_MAX_BYTES:
-        return W.web.json_response({"ok": False, "error": "Bild zu groß. Höchstens 12 MB."}, status=400)
+        return web.json_response({"ok": False, "error": "Upload fehlgeschlagen"}, status=400)
+    if len(data) > _BG_MAX_BYTES:
+        return web.json_response({"ok": False, "error": "Bild zu groß. Höchstens 12 MB."}, status=400)
     ext = ("jpg" if data[:3] == b"\xff\xd8\xff" else "png" if data[:8] == b"\x89PNG\r\n\x1a\n"
            else "webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else "")
     if not ext:
-        return W.web.json_response({"ok": False, "error": "Nur JPG, PNG oder WebP erlaubt."}, status=400)
-    W.BG_DIR.mkdir(parents=True, exist_ok=True)
-    for e in W._BG_TYPES:
-        (W.BG_DIR / f"{pid}.{e}").unlink(missing_ok=True)
-    _atomic_bytes = W.BG_DIR / f".{pid}.tmp"
+        return web.json_response({"ok": False, "error": "Nur JPG, PNG oder WebP erlaubt."}, status=400)
+    BG_DIR.mkdir(parents=True, exist_ok=True)
+    for e in _BG_TYPES:
+        (BG_DIR / f"{pid}.{e}").unlink(missing_ok=True)
+    _atomic_bytes = BG_DIR / f".{pid}.tmp"
     _atomic_bytes.write_bytes(data)
-    _atomic_bytes.replace(W.BG_DIR / f"{pid}.{ext}")
+    _atomic_bytes.replace(BG_DIR / f"{pid}.{ext}")
     await W._push(request.app["app"], {"t": "reload"}, pid)   # Panels mit diesem Profil zeigen es sofort
-    return W.web.json_response({"ok": True, "url": W.bg_url(pid)})
+    return web.json_response({"ok": True, "url": bg_url(pid)})
 
 
-async def api_tab_layout(request: W.web.Request) -> W.web.Response:
+async def api_tab_layout(request: web.Request) -> web.Response:
     """Tab-Editor: wirksame Belegung eines Tabs (gespeicherte Eintraege +
     Vorbefuellung aus Loxone, auto=True) fuer das mitgeschickte, evtl. noch
     ungespeicherte Profil. POST {panel, tab, profile}."""
     app: W.App = request.app["app"]
-    d = await W._json_or_empty(request)
+    d = await _json_or_empty(request)
     tab = str(d.get("tab") or "")
-    if not (W._is_tab(tab) and W._is_layout_tab(tab)):
-        return W.web.json_response({"ok": False, "error": "kein Raster-Tab"}, status=400)
+    if not (_is_tab(tab) and _is_layout_tab(tab)):
+        return web.json_response({"ok": False, "error": "kein Raster-Tab"}, status=400)
     raw = d.get("profile")
-    raw = (W._sanitize_panels({"x": raw}).get("x") or {}) if isinstance(raw, dict) else None
+    raw = (_sanitize_panels({"x": raw}).get("x") or {}) if isinstance(raw, dict) else None
     prof = app.resolve_profile(str(d.get("panel") or ""), raw)
-    return W.web.json_response({"ok": True, "items": W._tab_layout(app, tab, prof)})
+    return web.json_response({"ok": True, "items": W._tab_layout(app, tab, prof)})
