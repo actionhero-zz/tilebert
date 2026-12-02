@@ -80,10 +80,10 @@ async def api_save_panels(request: W.web.Request) -> W.web.Response:
     panels = data.get("panels")
     if not isinstance(panels, dict):
         return W.web.json_response({"ok": False, "error": "Feld 'panels' fehlt"}, status=400)
-    clean = W.App._sanitize_panels(panels)
+    clean = W._sanitize_panels(panels)
     # Was der Server nicht uebernimmt, meldet er (Konfigurator zeigt es an),
     # statt es still zu verlieren.
-    weg = W.App._panels_verworfen(panels, clean,
+    weg = W._panels_verworfen(panels, clean,
                                 {u: W._clean(c.get("name")) or u for u, c in app.controls.items()})
     try:
         app._write_panels(clean)
@@ -106,9 +106,9 @@ async def api_save_theme(request: W.web.Request) -> W.web.Response:
     ui = data.get("ui")
     if not isinstance(ui, dict):
         return W.web.json_response({"ok": False, "error": "Feld 'ui' fehlt"}, status=400)
-    clean = W.App._sanitize_theme_ui(ui)
+    clean = W._sanitize_theme_ui(ui)
     cats = data.get("categories")
-    clean_cats = W.App._sanitize_categories(cats) if isinstance(cats, dict) else None
+    clean_cats = W._sanitize_categories(cats) if isinstance(cats, dict) else None
     try:
         app._write_theme(clean, clean_cats)
     except OSError as err:
@@ -201,6 +201,6 @@ async def api_tab_layout(request: W.web.Request) -> W.web.Response:
     if not (W._is_tab(tab) and W._is_layout_tab(tab)):
         return W.web.json_response({"ok": False, "error": "kein Raster-Tab"}, status=400)
     raw = d.get("profile")
-    raw = (W.App._sanitize_panels({"x": raw}).get("x") or {}) if isinstance(raw, dict) else None
+    raw = (W._sanitize_panels({"x": raw}).get("x") or {}) if isinstance(raw, dict) else None
     prof = app.resolve_profile(str(d.get("panel") or ""), raw)
     return W.web.json_response({"ok": True, "items": app._tab_layout(tab, prof)})

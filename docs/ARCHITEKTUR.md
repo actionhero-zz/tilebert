@@ -14,7 +14,8 @@ verbindliche Kurzfassung; die Zeilennummern weiter unten gelten für den Stand v
 webvisu.py     Start: Logging, App bauen, Routen eintragen
 app.py         App: Zustand, hält die Dienste
 gemeinsam.py   Konstanten und reine Helfer (ersetzt den Namensraum W)
-konfig.py      Pfade an EINER Stelle; Laden/Prüfen/Speichern (_sanitize_*), unbekannte Schlüssel bleiben erhalten
+konfig.py      Pfade an EINER Stelle; Laden und Speichern der Dateien
+pruefen.py     Prüfen vor dem Speichern (_sanitize_*), über gemeinsam und konfig; unbekannte Schlüssel bleiben erhalten
 miniserver.py  Verbindung, Struktur, Befehle
 zugang.py      Passwortschutz, Admin-Sitzungen, CGI-Token, Herkunftspruefung
 verteilung.py  Tick, Senden, Drosseln

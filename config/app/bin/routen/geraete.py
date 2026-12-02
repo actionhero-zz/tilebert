@@ -118,7 +118,7 @@ async def api_save_devices(request: W.web.Request) -> W.web.Response:
             e["pm"] = True
         if isinstance(e, dict) and (app.devices.get(n) or {}).get("fxm"):
             e["fxm"] = True
-    devices = W.App._sanitize_devices(raw, set(app.panels))
+    devices = W._sanitize_devices(raw, set(app.panels))
     # Leeres Display-Kennwort = unveraendert (/api/meta gibt es nicht heraus),
     # aber nur beim selben Ziel (Treiber und Host), sonst ginge das gespeicherte
     # an einen anderen Host. "verworfen": eines war da, das Ziel ist ein anderes.
