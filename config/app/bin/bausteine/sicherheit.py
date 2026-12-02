@@ -17,7 +17,7 @@ def kachel_smokealarm(app, uuid, c, it, t):
 
 @kachel("AalEmergency", rang=26)
 def kachel_aalemergency(app, uuid, c, it, t):
-    stt = app._aal_status(c)
+    stt = _aal_status(app, c)
     if stt == 1:
         it["anim"] = "ring"
     it.update(icon="alarm", on=stt == 1, tone=("crit" if stt == 1 else ("warn" if stt == 3 else None)),   # Bereit = Ruhe, neutral; pausiert = Hinweis
@@ -26,8 +26,8 @@ def kachel_aalemergency(app, uuid, c, it, t):
 
 @kachel("NfcCodeTouch", rang=27)
 def kachel_nfccodetouch(app, uuid, c, it, t):
-    who = app._nfc_last(c)
-    off = app._nfc_offline(c)
+    who = _nfc_last(app, c)
+    off = _nfc_offline(app, c)
     it.update(icon="lock", nav={"view": "control", "id": uuid},
               sublabel=("Offline" if off else (who or "Bereit")))
     if off:
@@ -130,17 +130,17 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
 
 @detail("SmokeAlarm", rang=21)
 def detail_smokealarm(app, uuid, c, t, route, tab, reihe):
-    return app._smoke_view(uuid, c, route)
+    return _smoke_view(app, uuid, c, route)
 
 
 @detail("AalEmergency", rang=22)
 def detail_aalemergency(app, uuid, c, t, route, tab, reihe):
-    return app._aal_view(uuid, c, route)
+    return _aal_view(app, uuid, c, route)
 
 
 @detail("NfcCodeTouch", rang=23)
 def detail_nfccodetouch(app, uuid, c, t, route, tab, reihe):
-    return app._nfc_view(uuid, c, route)
+    return _nfc_view(app, uuid, c, route)
 
 
 @detail("PresenceDetector", rang=25)
@@ -198,4 +198,237 @@ def detail_alarm(app, uuid, c, t, route, tab, reihe):
 
 @detail("MailBox", rang=47)
 def detail_mailbox(app, uuid, c, t, route, tab, reihe):
-    return app._mail_view(uuid, c, route)
+    return _mail_view(app, uuid, c, route)
+
+
+# ---- Hilfen (frueher App-Methoden) ----
+
+# Postkasten / Paketsafe
+def _mail_view(app, uuid: str, c: dict, route: dict) -> dict:
+    ua = c.get("uuidAction")
+    mail, pk = bool(app._state(c, "mailReceived")), bool(app._state(c, "packetReceived"))
+    # Wortlaute der App: "Post zugestellt", Aktion "Briefkasten entleert" (confirmMail)
+    big = ("Post und Paket" if (mail and pk) else ("Post zugestellt" if mail else ("Paket zugestellt" if pk else "Keine Post")))
+    blocks = [{"k": "state", "icon": "mailbox", "tone": "good" if (mail or pk) else "idle", "text": big, "sub": ""}]
+    cells = []
+    if mail:
+        cells.append({"label": "Briefkasten entleert", "cmd": {"uuid": ua, "cmd": "confirmMail"}})
+    if pk:
+        cells.append({"label": "Paket entnommen", "cmd": {"uuid": ua, "cmd": "confirmPacket"}})
+    # Benachrichtigungen deaktivieren (disableNotifications/<s>, 0 = beenden; Doku v16)
+    end = app._num(app._state(c, "disableEndTime"), 0) or 0
+    until = W._ms_dt(end + W._EPOCH_2009) if end > 0 else None     # Doku: UTC, Sekunden seit 2009
+    if until and until > W._ms_now_dt():
+        blocks[0]["sub"] = f"Benachrichtigungen aus bis {app._hm_rel(until)}"
+        cells.append({"label": "Hinweise an", "cmd": {"uuid": ua, "cmd": "disableNotifications/0"}})
+    elif "disableEndTime" in (c.get("states") or {}):
+        cells.append({"label": "Hinweise aus …", "menu": [{"label": f"Benachrichtigungen aus für {lb}",
+                                                     "cmd": {"uuid": ua, "cmd": f"disableNotifications/{sec}"}}
+                                                    for lb, sec in (("1 Stunde", 3600), ("4 Stunden", 14400), ("1 Tag", 86400))]})
+    if cells:
+        blocks.append({"k": "row", "act": True, "cells": cells})
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+
+
+# Brandmelder: "Alles ok" wie die App; Alarmunterdrueckung (servicemode/<s>, 0 = aus,
+# Doku v16) mit Dauer-Menue, Restzeit aus timeServiceMode (99999 = unbegrenzt)
+def _smoke_view(app, uuid: str, c: dict, route: dict) -> dict:
+    ua = c.get("uuidAction")
+    lvl = app._state(c, "level") or 0
+    if lvl:
+        cause = app._smoke_cause(c)
+        return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+            {"k": "state", "icon": "alarm", "tone": "crit", "text": "Alarm", "sub": cause or "Melder ausgelöst"},
+            {"k": "row", "act": True, "cells": [
+                {"label": "Stumm", "cmd": {"uuid": ua, "cmd": "mute"}},
+                {"label": "Quittieren", "cmd": {"uuid": ua, "cmd": "confirm"}}]},
+        ]}
+    sm = int(app._num(app._state(c, "timeServiceMode"), 0) or 0)
+    blocks = [{"k": "state", "icon": "alarm", "tone": "idle", "text": "Alles ok",
+               "sub": ("Alarmunterdrückung aktiv" + ("" if sm >= 99999 else f" · noch {app._dur(sm)}")) if sm else ""}]
+    if "timeServiceMode" in (c.get("states") or {}):
+        cell = ({"label": "Unterdrückung beenden", "cmd": {"uuid": ua, "cmd": "servicemode/0"}} if sm else
+                {"label": "Alarmunterdrückung …", "menu": [{"label": f"Alarmunterdrückung für {lb}", "cmd": {"uuid": ua, "cmd": f"servicemode/{sec}"}}
+                                                           for lb, sec in (("15 Minuten", 900), ("30 Minuten", 1800), ("1 Stunde", 3600))]})
+        blocks.append({"k": "row", "act": True, "cells": [cell]})
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+
+
+# ---- Panikalarm, NFC Code Touch, Impuls zu Zeitpunkt ----
+# tilebert schaltet und informiert, konfiguriert aber nicht: keine Codes,
+# Tags, Zeiten oder Dauern setzen, nur die Bedienbefehle aus der Doku.
+def _when_text(ts) -> str:
+    """Unix-Zeit -> 'HH:MM' (heute) bzw. 'TT.MM. HH:MM'; leer bei 0/ungueltig."""
+    try:
+        ts = float(ts)
+        if ts <= 0:
+            return ""
+        dt = W._ms_dt(ts)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return ""
+    return dt.strftime("%H:%M") if dt.date() == W._ms_now_dt().date() else dt.strftime("%d.%m. %H:%M")
+
+
+def _aal_status(app, c: dict) -> int:
+    try:
+        return int(float(app._state(c, "status") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _aal_view(app, uuid: str, c: dict, route: dict) -> dict:
+    """Panikalarm: Zustand gross; Ausloesen (mit Rueckfrage im Menue), Quittieren,
+    nach einer Pause wieder aktivieren (disable/0). Pausieren selbst bietet
+    tilebert nicht an (Notruf soll nicht versehentlich ausfallen)."""
+    ua = c.get("uuidAction") or uuid
+    stt = _aal_status(app, c)
+    if stt == 1:
+        blocks = [{"k": "big", "text": "Notruf ausgelöst", "tone": "crit"},
+                  {"k": "status", "text": "Panikalarm aktiv"},
+                  {"k": "row", "act": True, "cells": [
+                      {"label": "Quittieren", "cmd": {"uuid": ua, "cmd": "quit"}}]}]
+    elif stt == 2:
+        why = app._text(c, "resetActive")
+        blocks = [{"k": "big", "text": "Gesperrt"},
+                  {"k": "status", "text": "Reset-Eingang aktiv" + (f" · {why}" if why else "")}]
+    elif stt == 3:
+        bis = _when_text(app._state(c, "disableEndTime"))
+        blocks = [{"k": "big", "text": "Pausiert"},
+                  {"k": "status", "text": ("Pausiert bis " + bis) if bis else "Vorübergehend pausiert"},
+                  {"k": "row", "act": True, "cells": [
+                      {"label": "Wieder aktivieren", "cmd": {"uuid": ua, "cmd": "disable/0"}}]}]
+    else:
+        blocks = [{"k": "big", "text": "Bereit"},   # Ruhezustand neutral (App), Farbe nur bei Notruf
+                  {"k": "status", "text": "Kein Notruf"},
+                  {"k": "row", "act": True, "cells": [
+                      {"label": "Notruf auslösen", "menu": [
+                          {"label": "Jetzt Notruf auslösen", "icon": "alarm",
+                           "cmd": {"uuid": ua, "cmd": "trigger"}}]}]}]
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+            "blocks": blocks}
+
+
+def _nfc_last(app, c: dict) -> str:
+    """Wer zuletzt Zutritt hatte (Benutzer, sonst Tag-Name)."""
+    for k in ("lastuser", "lasttag"):
+        v = W._clean(app._text(c, k))
+        if v and v != "0":
+            return v
+    return ""
+
+
+def _nfc_offline(app, c: dict) -> bool:
+    try:
+        return bool(int(float(app._state(c, "deviceState") or 0)) & 1)
+    except (TypeError, ValueError):
+        return False
+
+
+def _nfc_outputs(c: dict) -> list[tuple[int, str]]:
+    """details.accessOutputs {q1..q6: Name} -> [(Nr, Name)]; ungenutzte fehlen."""
+    outs = (c.get("details") or {}).get("accessOutputs") or {}
+    res = []
+    if isinstance(outs, dict):
+        for k, v in outs.items():
+            m = W.re.fullmatch(r"[qQ]?([1-6])", str(k).strip())
+            if not m:
+                continue
+            if isinstance(v, dict):
+                v = v.get("name")
+            n = int(m.group(1))
+            res.append((n, W._clean(str(v)) if v not in (None, "") else f"Ausgang {n}"))
+    return sorted(res)
+
+
+def _nfc_rows(app, c: dict, raw) -> list[dict]:
+    """Antwort von `history` (JSON-Array) -> Log-Zeilen, neueste zuerst."""
+    if isinstance(raw, str):
+        try:
+            raw = W.json.loads(W.unquote(raw))
+        except ValueError:
+            return []
+    if not isinstance(raw, list):
+        return []
+    outs = dict(_nfc_outputs(c))
+    ents = [e for e in raw if isinstance(e, dict)]
+    def _ts(e):
+        try:
+            return float(e.get("ts") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    rows = []
+    for e in sorted(ents, key=_ts, reverse=True)[:W.NFC_HIST_MAX]:
+        try:
+            typ = int(e.get("type"))
+        except (TypeError, ValueError):
+            typ = -1
+        try:
+            out = int(e.get("output"))
+        except (TypeError, ValueError):
+            out = None
+        medium = W._clean(str(e.get("extMedium") or "")) or W.NFC_MEDIUM.get(typ, "")
+        who = W._clean(str(e.get("user") or "")) or W._clean(str(e.get("description") or ""))
+        if typ in W.NFC_DENIED or out == -1:
+            res = "abgelehnt"
+        elif out == 0:
+            res = "1. Faktor"
+        elif out is not None:
+            res = outs.get(out) or f"Ausgang {out}"
+        else:
+            res = ""
+        bits = [who or medium, medium if who and medium else "", res]
+        rows.append({"t": _when_text(_ts(e)), "text": " · ".join(x for x in bits if x)})
+    return rows
+
+
+async def _nfc_fetch(app, uuid: str, hd) -> None:
+    """Zutrittsverlauf (`history`, nur lesend) im Hintergrund holen."""
+    c = app.controls.get(uuid) or {}
+    ua = c.get("uuidAction") or uuid
+    rows: list = []
+    try:
+        code, val = await app._ms_jdev(f"sps/io/{ua}/history")
+        if code == "200":
+            rows = _nfc_rows(app, c, val)
+        else:
+            W.log.info("NFC-Verlauf %s -> Code %s", uuid, code)
+    except Exception as err:
+        W.log.info("NFC-Verlauf %s: %s", uuid, err or type(err).__name__)
+    app._nfc_hist[uuid] = (hd, rows)
+    app._nfc_pending.discard(uuid)
+    app._dirty = True
+
+
+def _nfc_history(app, uuid: str, c: dict) -> list | None:
+    """Verlauf aus dem Zwischenspeicher; aendert sich historyDate, wird er im
+    Hintergrund neu geholt (Ergebnis -> _dirty). None = noch nicht geladen."""
+    hd = app._state(c, "historyDate")
+    hit = app._nfc_hist.get(uuid)
+    if (hit is None or hit[0] != hd) and uuid not in app._nfc_pending and app.ms_up:
+        app._nfc_pending.add(uuid)
+        app._spawn(_nfc_fetch(app, uuid, hd))
+    return hit[1] if hit else None
+
+
+def _nfc_view(app, uuid: str, c: dict, route: dict) -> dict:
+    """NFC Code Touch: letzter Zutritt, Ausgaenge oeffnen (output/n), Verlauf.
+    Codes/Tags anlegen oder aendern bleibt der Loxone-App vorbehalten."""
+    ua = c.get("uuidAction") or uuid
+    who = _nfc_last(app, c)
+    off = _nfc_offline(app, c)
+    place = W._clean((c.get("details") or {}).get("place") or "")
+    sub = " · ".join(x for x in ("Letzter Zutritt" if who else "Noch kein Zutritt",
+                                  place, "Gerät offline" if off else "") if x)
+    blocks: list = [{"k": "big", "text": who or "–"}, {"k": "status", "text": sub}]
+    outs = _nfc_outputs(c)
+    if outs:
+        blocks.append({"k": "row", "act": True, "wrap": len(outs) > 3, "cells": [
+            {"label": nm, "cmd": {"uuid": ua, "cmd": f"output/{n}"}} for n, nm in outs]})
+    rows = _nfc_history(app, uuid, c)
+    if rows:
+        blocks.append({"k": "log", "rows": rows})
+    else:
+        blocks.append({"k": "status", "text": "Verlauf wird geladen …" if rows is None and app.ms_up
+                       else "Kein Verlauf"})
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+            "blocks": blocks}

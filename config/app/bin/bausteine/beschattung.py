@@ -95,7 +95,7 @@ def detail_jalousie(app, uuid, c, t, route, tab, reihe):
     if moving:
         line = ("▲ öffnet" if up_move else "▼ schließt") + (f" auf {tgt} %" if tgt is not None and tgt != pct else "")
     else:
-        line = app._jal_reason(c)
+        line = _jal_reason(app, c)
     # Wie Original-Visu: kein Stop-Button. Tipp auf die Richtung waehrend der
     # Fahrt sendet Stop (haelt an); im Stand startet er die Fahrt.
     auf = {"label": "Auf", "on": up_move, "cmd": {"uuid": ua, "cmd": "stop" if moving else "up"}}
@@ -170,3 +170,20 @@ def detail_window(app, uuid, c, t, route, tab, reihe):
             {"label": "Zu", "cmd": {"uuid": ua, "cmd": "fullclose"}},
             {"label": "Auf", "cmd": {"uuid": ua, "cmd": "fullopen"}}]},
     ]}
+
+
+# ---- Hilfen (frueher App-Methoden) ----
+
+def _jal_reason(app, c: dict) -> str:
+    """Zeile unter der Jalousie-Stellung ohne Prozent: Text der Automatik bzw.
+    Grund einer Sperre/Sicherheitsfahrt. Leer, wenn es nichts zu sagen gibt (der
+    Automatik-Zustand steht dann im Chip)."""
+    for k in ("autoInfoText", "infoText"):
+        v = app._state(c, k)
+        if v not in (None, "", 0):
+            return W.unquote(str(v))
+    if app._state(c, "locked"):
+        return "Gesperrt"
+    if app._state(c, "safetyActive"):
+        return "Sicherheitsfahrt aktiv"
+    return ""

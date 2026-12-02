@@ -50,7 +50,7 @@ def kachel_daytimer(app, uuid, c, it, t):
     ov = bool(app._state(c, "override"))
     it.update(icon="info", on=bool(app._state(c, "value")),
               nav={"view": "control", "id": uuid},
-              sublabel=app._daytimer_value(c) + (" · Timer läuft" if ov else ""))
+              sublabel=_daytimer_value(app, c) + (" · Timer läuft" if ov else ""))
 
 
 @kachel("ValueSelector", "UpDownAnalog", "LeftRightAnalog", rang=9)
@@ -106,7 +106,7 @@ def kachel_slider(app, uuid, c, it, t):
 @kachel("PulseAt", rang=28)
 def kachel_pulseat(app, uuid, c, it, t):
     on = bool(app._state(c, "isActive"))
-    nxt = app._pulse_when(c)
+    nxt = _pulse_when(app, c)
     it.update(icon="info", on=on, nav={"view": "control", "id": uuid},
               sublabel=("Impuls aktiv" if on else (nxt or "Kein Zeitpunkt")))
 
@@ -154,12 +154,12 @@ def detail_pushbutton(app, uuid, c, t, route, tab, reihe):
         # Grosser Wert = letzte Ausloesung, darunter Tag + Ergebnis
         # ("small": Hinweis an den Client fuer kleinere Schrift, wo unterstuetzt)
         blocks += [{"k": "big", "text": "Zuletzt ausgelöst", "small": True},
-                   {"k": "status", "text": app._push_day(h0["ts"]) + " " + app._push_time(h0["ts"])
+                   {"k": "status", "text": _push_day(h0["ts"]) + " " + _push_time(h0["ts"])
                     + ("" if h0.get("ok", True) else " · nicht erfolgreich")}]
         # Die letzten Ausloesungen als reine Anzeige-Zeilen (kein Befehl)
         blocks.append({"k": "scenes", "items": [{
             "id": f"{uuid}:h{i}", "icon": "check" if h.get("ok", True) else "fail",
-            "label": app._push_day(h["ts"]) + " " + app._push_time(h["ts"]),
+            "label": _push_day(h["ts"]) + " " + _push_time(h["ts"]),
             "sub": ("erfolgreich" if h.get("ok", True) else "nicht erfolgreich") + " · " + (h.get("src") or "Loxone"),
             "on": not h.get("ok", True)} for i, h in enumerate(hist)]})
     else:
@@ -244,12 +244,12 @@ def detail_slider(app, uuid, c, t, route, tab, reihe):
 
 @detail("PulseAt", rang=24)
 def detail_pulseat(app, uuid, c, t, route, tab, reihe):
-    return app._pulse_view(uuid, c, route)
+    return _pulse_view(app, uuid, c, route)
 
 
 @detail("Daytimer", rang=28)
 def detail_daytimer(app, uuid, c, t, route, tab, reihe):
-    return app._daytimer_view(c, route)
+    return _daytimer_view(app, c, route)
 
 
 @detail("ValueSelector", rang=30)
@@ -272,12 +272,12 @@ def detail_valueselector(app, uuid, c, t, route, tab, reihe):
 
 @detail("UpDownAnalog", "LeftRightAnalog", rang=33)
 def detail_updownanalog(app, uuid, c, t, route, tab, reihe):
-    return app._updown_analog_view(c, route)
+    return _updown_analog_view(app, c, route)
 
 
 @detail("TextInput", rang=34)
 def detail_textinput(app, uuid, c, t, route, tab, reihe):
-    return app._text_view(c, route)
+    return _text_view(app, c, route)
 
 
 @detail("Webpage", rang=36)
@@ -292,4 +292,177 @@ def detail_webpage(app, uuid, c, t, route, tab, reihe):
 
 @detail("UpDownDigital", "LeftRightDigital", rang=37)
 def detail_updowndigital(app, uuid, c, t, route, tab, reihe):
-    return app._updown_digital_view(c, route)
+    return _updown_digital_view(app, c, route)
+
+
+# ---- Hilfen (frueher App-Methoden) ----
+
+def _daytimer_value(app, c: dict) -> str:
+    """Aktueller Wert eines Daytimers als Text: 0/leer -> „Aus"; analog ->
+    formatiert (details.format); digital -> „Ein"."""
+    val = app._state(c, "value")
+    if not val:
+        return "Aus"
+    det = c.get("details") or {}
+    if det.get("analog"):
+        return app._fmt_num(val, det.get("format") or "%.1f")
+    return "Ein"
+
+
+# Schaltuhr: Zustand "Aktiv seit 18:00 bis 23:00" + Tageszeitleiste wie die App; Timer per
+# startOverride/<wert>/<s>, stopOverride. Analog: EIN Wert (Timer-Wert mit -/+), der aktuelle
+# Wert steht in der Zustandszeile (vorher doppelt).
+def _daytimer_view(app, c: dict, route: dict) -> dict:
+    ua = c.get("uuidAction")
+    det = c.get("details") or {}
+    analog = bool(det.get("analog"))
+    fmt = det.get("format") or "%.1f"
+    ovs = app._num(app._state(c, "override"), 0) or 0
+    ov = ovs > 0 or bool(app._state(c, "override"))
+    mode = app._daytimer_mode(c)
+
+    def kindf(v, dflt):
+        # digital: jeder Eintrag ist eine Ein-Zeit (Wert ohne Bedeutung); analog: Wert != Vorgabe
+        on = (v != dflt) if analog else True
+        return ("comfort" if on else "eco"), (app._fmt_num(v, fmt) if analog else "Ein")
+    plan = app._irc_schedule(c, {}, kindf)
+    if plan and not analog:
+        plan.update(dk="eco", dname="Aus")         # digital: ausserhalb der Eintraege aus
+    now = W._ms_now_dt()
+    m = now.hour * 60 + now.minute
+    segs = [x for x in ((plan or {}).get("segs") or []) if x["k"] == "comfort"]
+    cur = next((x for x in segs if x["a"] <= m < x["b"]), None)
+    nxt = next((x for x in sorted(segs, key=lambda x: x["a"]) if x["a"] > m), None)
+    hm = lambda mi: f"{mi // 60:02d}:{mi % 60:02d}"
+    val = _daytimer_value(app, c)
+    if ov:
+        st = f"Timer bis {app._hm_rel(now + W.timedelta(seconds=int(ovs)))}" if ovs > 0 else "Timer läuft"
+    elif analog:
+        st = f"Jetzt {val}" + (f" bis {hm(cur['b'])}" if cur else (f" · ab {hm(nxt['a'])} {nxt['name']}" if nxt else ""))
+    elif app._state(c, "value"):     # Zustand aus dem Ausgang (value), der Plan liefert nur die Zeiten
+        st = f"Aktiv seit {hm(cur['a'])} bis {hm(cur['b'])}" if cur else "Ein"
+    else:
+        st = "Aus" + (f" · nächster Start {hm(nxt['a'])}" if nxt else "")
+    on = bool(app._state(c, "value"))
+    blocks = []
+    if not (analog and not ov):
+        blocks.append({"k": "big", "text": val})
+    card = {"k": "setp", "card": True, "items": [], "st": {"text": st, "dot": "comfort" if (on or ov) else "other"}}
+    if plan and plan.get("segs"):
+        card["tl"] = plan
+    if mode:
+        card["sub"] = mode
+    val_t = 1
+    if analog and not ov:
+        mm = W.re.search(r"%\.(\d+)f", fmt)
+        stp = 0.5 if (mm and int(mm.group(1)) > 0) else 1
+        curv = app._num(app._state(c, "value"), 0)
+        vv = app._dt_val.get(ua)
+        vv = curv if vv is None else vv
+        vv = round(round(vv / stp) * stp, 2)
+        g = lambda x: f"{x:g}"
+        card["items"] = [{"text": app._fmt_num(vv, fmt), "label": "Wert im Timer",
+                          "minus": {"uuid": ua, "cmd": f"__dtval/{g(round(vv - stp, 2))}"},
+                          "plus": {"uuid": ua, "cmd": f"__dtval/{g(round(vv + stp, 2))}"}}]
+        val_t = g(vv)
+    blocks.append(card)
+    if ov:
+        blocks.append({"k": "row", "cells": [{"label": "Timer beenden", "cmd": {"uuid": ua, "cmd": "stopOverride"}}]})
+    else:
+        blocks.append({"k": "row", "wrap": True, "cells": [
+            {"label": f"{m_} min", "cmd": {"uuid": ua, "cmd": f"startOverride/{val_t}/{m_ * 60}"}} for m_ in (15, 30, 60, 90)]})
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+
+
+# Texteingabe: aktueller Text, Freitext senden (nur grosse Geraete, das Panel entscheidet)
+def _text_view(app, c: dict, route: dict) -> dict:
+    txt = W.unquote(str(app._state(c, "text") or ""))
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+        {"k": "minput", "capt": "Aktuell", "cur": txt or "–", "ph": "Text eingeben", "max": 120,
+         "cmd": {"uuid": c.get("uuidAction")}}]}
+
+
+# Auf/Ab, Links/Rechts: je Baustein ein Pfeil-Paar. Digital: gedrueckt halten (…On/…Off);
+# Links/Rechts: Up = rechts, Down = links (Doku). Analog: Wert ± step in min..max.
+def _updown_digital_view(app, c: dict, route: dict) -> dict:
+    ua = c.get("uuidAction")
+    lr = c.get("type") == "LeftRightDigital"
+    a = {"icon": "left" if lr else "up", "label": "Links" if lr else "Auf", "hold": True,
+         "cmd": {"uuid": ua, "cmd": "DownOn" if lr else "UpOn"}, "release": {"uuid": ua, "cmd": "DownOff" if lr else "UpOff"}}
+    b = {"icon": "right" if lr else "down", "label": "Rechts" if lr else "Ab", "hold": True,
+         "cmd": {"uuid": ua, "cmd": "UpOn" if lr else "DownOn"}, "release": {"uuid": ua, "cmd": "UpOff" if lr else "DownOff"}}
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+        {"k": "hero", "icon": "switch" if lr else "blind"},
+        {"k": "status", "text": "Gedrückt halten"},
+        {"k": "row", "cells": [a, b], "pad": True}]}
+
+
+def _updown_analog_view(app, c: dict, route: dict) -> dict:
+    ua = c.get("uuidAction")
+    det = c.get("details") or {}
+    v = app._num(app._state(c, "value"), 0)
+    mn, mx = app._num(det.get("min"), 0), app._num(det.get("max"), 100)
+    st = app._num(det.get("step"), 1) or 1
+    fmt = det.get("format") or "%.1f"
+    nd = lambda x: ("%g" % round(x, 6))
+    lr = c.get("type") == "LeftRightAnalog"
+    ist = {"k": "ist", "text": app._fmt_num(v, fmt) or "–"}
+    if v - st >= mn - 1e-9:
+        ist["minus"] = {"uuid": ua, "cmd": nd(max(mn, v - st))}
+    if v + st <= mx + 1e-9:
+        ist["plus"] = {"uuid": ua, "cmd": nd(min(mx, v + st))}
+    if lr:   # Links/Rechts: Pfeile statt -/+ (Symbole kommen ueber die Schluessel)
+        ist["lr"] = True
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+        ist, {"k": "mline", "text": f"{app._fmt_num(mn, fmt)} … {app._fmt_num(mx, fmt)} · Schritt {app._fmt_num(st, fmt)}"}]}
+
+
+def _pulse_when(app, c: dict) -> str:
+    """PulseAt: Zeitpunkt des Impulses ('HH:MM' taeglich, sonst 'TT.MM.JJJJ HH:MM')."""
+    try:
+        sec = int(float(app._state(c, "startTime"))) % 86400
+    except (TypeError, ValueError):
+        return ""
+    hm = "%02d:%02d" % (sec // 3600, (sec % 3600) // 60)
+    try:
+        otp = int(float(app._state(c, "oneTimePulseDate") or 0))
+    except (TypeError, ValueError):
+        otp = 0
+    if otp > 0:   # Sekunden seit 2009 (Ortszeit des Miniservers)
+        d = W.datetime(2009, 1, 1) + W.timedelta(seconds=otp)
+        return f"{d:%d.%m.%Y} {hm}"
+    return hm
+
+
+def _pulse_view(app, uuid: str, c: dict, route: dict) -> dict:
+    """Impuls zu Zeitpunkt: Zeitpunkt, Art (taeglich/einmalig), Impulsdauer,
+    Ausgang; Bedienung nur `pulse` (Zeit/Dauer/Typ stellt Loxone Config)."""
+    ua = c.get("uuidAction") or uuid
+    on = bool(app._state(c, "isActive"))
+    when = _pulse_when(app, c)
+    try:
+        dur = float(app._state(c, "pulseDuration"))
+    except (TypeError, ValueError):
+        dur = None
+    once = len(when) > 5
+    bits = ["Einmaliger Impuls" if once else "Täglicher Impuls"]
+    if dur is not None and dur > 0:
+        bits.append("Dauer " + (app._fmt_num(dur, "%.0f s") if dur < 120 else app._fmt_num(dur / 60, "%.0f min")))
+    bits.append("Ausgang an" if on else "Ausgang aus")
+    big = {"k": "big", "text": (when[-5:] if once else when) or "–"}
+    if on:
+        big["tone"] = "good"
+    blocks = [big, {"k": "status", "text": " · ".join(([when[:10]] if once else []) + bits)},
+              {"k": "row", "act": True, "cells": [
+                  {"label": "Impuls jetzt", "cmd": {"uuid": ua, "cmd": "pulse"}}]}]
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+            "blocks": blocks}
+
+
+def _push_time(ts: float) -> str:
+    return W.datetime.fromtimestamp(ts).strftime("%H:%M")
+
+
+def _push_day(ts: float) -> str:
+    d = W.datetime.fromtimestamp(ts).date(), W.date.today()
+    return "heute" if d[0] == d[1] else ("gestern" if (d[1] - d[0]).days == 1 else d[0].strftime("%d.%m."))

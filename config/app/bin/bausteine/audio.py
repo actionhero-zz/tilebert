@@ -69,7 +69,7 @@ def detail_audiozone(app, uuid, c, t, route, tab, reihe):
     # Quellen (Radio/Playlist/Spotify) immer auf Unterseite erreichbar
     # (Favoriten werden dort per prime_favs frisch angefordert).
     blocks.append({"k": "more", "route": {"view": "sources", "id": uuid}})
-    blocks = app._audio_extras(c, blocks)
+    blocks = _audio_extras(app, c, blocks)
     # Bedienleiste (Transport + Lautstaerke) unten andocken; Cover/Titel
     # oben zentriert. Ohne laufende Musik rutscht so nichts nach oben.
     return {"t": "view", "title": W._clean(c.get("name")), "route": route,
@@ -104,7 +104,7 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     # Wortbeitraegen (kein Treffer) bleibt das Sender-Logo.
     art = (app._text(c, "artist") or (sm.get("artist") if sm else "") or "").strip()
     if playing and title and art:
-        dyn = app._song_cover(art, title)
+        dyn = _song_cover(app, art, title)
         if dyn:
             blocks_cover_dyn = dyn
             cover = None  # dyn ist bereits eine fertige /cover-URL
@@ -134,6 +134,126 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     ]
     # 3-Punkte -> Quellen/Favoriten (Sonn via API, sonst Loxone-roomfav)
     blocks.append({"k": "more", "route": {"view": "sources", "id": uuid}})
-    blocks = app._audio_extras(c, blocks)
+    blocks = _audio_extras(app, c, blocks)
     return {"t": "view", "title": W._clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": blocks}
+
+
+# ---- Hilfen (frueher App-Methoden) ----
+
+def _song_cover(app, artist: str, title: str) -> str | None:
+    """Album-Cover (ueber /cover-Proxy) zu Interpret+Titel, gecacht.
+
+    Cache-Treffer -> URL bzw. None (kein Album, z.B. Wortbeitrag). Bei einem
+    Miss wird der Lookup einmalig im Hintergrund angestossen; das Ergebnis
+    erscheint beim naechsten Render (der Lookup setzt _dirty)."""
+    artist = (artist or "").strip()
+    title = (title or "").strip()
+    if not artist or not title:
+        return None
+    key = f"{artist}\n{title}".lower()
+    hit = app._cover_cache.get(key)
+    if hit and hit[1] > W.time.time():
+        return ("/cover?u=" + W.quote(hit[0], safe="")) if hit[0] else None
+    if key not in app._cover_pending:
+        app._cover_pending.add(key)
+        app._spawn(_lookup_cover(app, artist, title, key))
+    return None
+
+
+async def _lookup_cover(app, artist: str, title: str, key: str) -> None:
+    """iTunes-Suche nach Interpret+Titel -> Album-Cover-URL (600px)."""
+    url = None
+    try:
+        sess = app.icon_session
+        if sess is not None:
+            api = "https://itunes.apple.com/search?" + W.urlencode(
+                {"term": f"{artist} {title}", "media": "music",
+                 "entity": "song", "limit": 1})
+            async with sess.get(api, timeout=W.aiohttp.ClientTimeout(total=6)) as r:
+                if r.status == 200:
+                    data = await r.json(content_type=None)
+                    res = data.get("results") or []
+                    if res:
+                        art = res[0].get("artworkUrl100") or ""
+                        url = art.replace("100x100bb", "600x600bb") or None
+    except Exception as err:
+        W.log.debug("Cover-Lookup (%s): %s", key, err)
+    # Treffer lange cachen (gleicher Song -> gleiches Cover), Fehlschlag kurz
+    # (aus Wortbeitrag wird spaeter wieder ein Titel).
+    now = W.time.time()
+    if len(app._cover_cache) > 300:          # ueber Tage nicht unbegrenzt wachsen: Abgelaufenes raus
+        app._cover_cache = {k: v for k, v in app._cover_cache.items() if v[1] > now}
+    app._cover_cache[key] = (url, now + (24 * 3600 if url else 900))
+    app._cover_pending.discard(key)
+    if url:
+        app._dirty = True
+
+
+def _audio_modes(app, c: dict) -> dict:
+    """Zufall/Wiederholen/Ein einer Zone + Befehle. Gen. 1 (AudioZone): States und
+    Befehle des Miniservers (shuffle = umschalten, repeat/<0|1|3>, on/off). Gen. 2:
+    nur wenn der Audioserver die Werte meldet UND Befehle annimmt (shuffle/<0|1>,
+    repeat/<n>, on/off ueber audio/<zone>/...). Leeres dict = nichts anbieten."""
+    ua = c.get("uuidAction")
+    if c.get("type") == "AudioZone":
+        st = c.get("states") or {}
+        out = {}
+        if st.get("shuffle"):
+            sh = bool(app._state(c, "shuffle"))
+            out["shuffle"] = {"on": sh, "cmd": {"uuid": ua, "cmd": "shuffle"}}
+        if st.get("repeat"):
+            rp = int(app._state(c, "repeat") or 0)
+            out["repeat"] = {"on": rp != 0, "mode": rp, "cmd": {"uuid": ua, "cmd": f"repeat/{ {0: 1, 1: 3}.get(rp, 0) }"}}
+        if st.get("power"):
+            pw = bool(app._state(c, "power"))
+            out["power"] = {"on": pw, "cmd": {"uuid": ua, "cmd": "off" if pw else "on"}}
+        return out
+    if c.get("isSecured"):   # gesicherte Zone: der Audioserver-Kanal kennt keine PIN
+        return {}
+    cl, pid = app._audio_client_for(c)
+    sm = cl.now.get(pid) if cl else None
+    if not sm or not cl.can_send():
+        return {}
+    out = {}
+    if sm.get("shuffle") is not None:
+        sh = bool(sm.get("shuffle"))
+        out["shuffle"] = {"on": sh, "cmd": {"uuid": ua, "cmd": f"shuffle/{0 if sh else 1}"}}
+    if sm.get("repeat") is not None:
+        try:
+            rp = int(sm.get("repeat") or 0)
+        except (TypeError, ValueError):
+            rp = 0
+        out["repeat"] = {"on": rp != 0, "mode": rp, "cmd": {"uuid": ua, "cmd": f"repeat/{ {0: 1, 1: 3}.get(rp, 0) }"}}
+    if sm.get("power") is not None:
+        pw = sm.get("power") in (True, 1, "on", "1")
+        out["power"] = {"on": pw, "cmd": {"uuid": ua, "cmd": "off" if pw else "on"}}
+    return out
+
+
+def _audio_extras(app, c: dict, blocks: list) -> list:
+    """Transportreihe um Zufall/Wiederholen (kleine runde Knoepfe) und Ein/Aus ergaenzen,
+    Zeile "Gruppe mit ..." (details.groupObjects) unter den Titel. Nur Anzeige der Gruppe."""
+    m = _audio_modes(app, c)
+    for b in blocks:
+        if b.get("k") == "row" and any(x.get("icon") in ("prev", "next") for x in b.get("cells") or []):
+            cells = b["cells"]
+            if "shuffle" in m:
+                cells.insert(0, {"icon": "shuffle", "mini": True, "label": "Zufall", "on": m["shuffle"]["on"], "cmd": m["shuffle"]["cmd"]})
+            if "repeat" in m:
+                cells.append({"icon": "repeat1" if m["repeat"]["mode"] == 3 else "repeat", "mini": True, "label": "Wiederholen",
+                              "on": m["repeat"]["on"], "cmd": m["repeat"]["cmd"]})
+            if "power" in m:
+                cells.append({"icon": "power", "mini": True, "label": "Ein/Aus", "on": m["power"]["on"], "cmd": m["power"]["cmd"]})
+            break
+    grp = []
+    for g in ((c.get("details") or {}).get("groupObjects") or []):
+        gu = g.get("uuid") if isinstance(g, dict) else g
+        gc = app._resolve_control_by_action(str(gu)) if gu else None
+        if gc and gc is not c:
+            grp.append(W._clean((app.rooms.get(gc.get("room")) or {}).get("name")) or W._clean(gc.get("name")))
+    if grp:   # unter Titel/Interpret (audiomid), nur Anzeige
+        for b in blocks:
+            if b.get("k") == "title":
+                b["grp"] = "Gruppe mit " + ", ".join(x for x in grp if x)
+    return blocks

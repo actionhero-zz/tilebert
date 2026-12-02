@@ -10,7 +10,7 @@ from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 @kachel("AlarmClock", rang=34)
 def kachel_alarmclock(app, uuid, c, it, t):
     ringing = bool(app._state(c, "isAlarmActive"))
-    nxt = app._alarm_next_text(c)
+    nxt = _alarm_next_text(app, c)
     has = bool(app._alarm_entries(c))
     rn = W._clean((app.rooms.get(c.get("room")) or {}).get("name"))
     if rn:
@@ -29,7 +29,7 @@ def kachel_alarmclock(app, uuid, c, it, t):
 def detail_alarmclock(app, uuid, c, t, route, tab, reihe):
     ua = c.get("uuidAction")
     ringing = bool(app._state(c, "isAlarmActive"))
-    nxt = app._alarm_next_text(c)
+    nxt = _alarm_next_text(app, c)
     entries = app._alarm_entries(c)
     if ringing:
         return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
@@ -46,7 +46,7 @@ def detail_alarmclock(app, uuid, c, t, route, tab, reihe):
     # Antippen der Zeile oeffnet "Weckzeit stellen". Anlegen/Loeschen gibt es nicht.
     items = [{"id": f"{uuid}:{e['id']}", "label": e["hm"], "sub": _sub(e),
               "on": e["active"], "icon": "alarm",
-              "tog": {"on": e["active"], "cmd": {"uuid": ua, "cmd": app._alarm_put(e, not e["active"])}},
+              "tog": {"on": e["active"], "cmd": {"uuid": ua, "cmd": _alarm_put(e, not e["active"])}},
               "nav": {"view": "control", "id": uuid, "entry": e["id"]}} for e in entries]
     for it in items:   # Name nicht uebertragbar: nur Anzeige (statt still abgelehnter Befehle)
         if it["tog"]["cmd"]["cmd"] is None:
@@ -58,3 +58,47 @@ def detail_alarmclock(app, uuid, c, t, route, tab, reihe):
     if items:
         blocks.append({"k": "mlist", "rows": items})
     return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+
+
+# ---- Hilfen (frueher App-Methoden) ----
+
+def _alarm_next_text(app, c: dict) -> str:
+    """Naechste Weckzeit eines Weckers (AlarmClock) als Text. Loxone liefert
+    `nextEntryTime` in Sekunden seit dem 1.1.2009 in UTC (wie beim Briefkasten,
+    dort Z. mit _EPOCH_2009); als Wanduhr gelesen stand die Kachel um den
+    UTC-Abstand zu frueh. Umrechnung ueber Unix-Zeit in die Ortszeit des
+    Miniservers (_ms_dt). 0/leer = kein aktiver Eintrag. Ausgabe z.B.
+    'Heute 06:30', 'Morgen 06:30', 'Mo 06:30' oder '24.12. 06:30'."""
+    v = app._state(c, "nextEntryTime")
+    try:
+        ts = int(float(v))
+    except (TypeError, ValueError, OverflowError):
+        return ""
+    if ts <= 0:
+        return ""
+    try:
+        dt = W._ms_dt(W._EPOCH_2009 + ts)
+    except (OverflowError, OSError, ValueError):   # ausserhalb dessen, was die Uhr kennt
+        return ""
+    today = W._ms_now_dt().date()
+    d = (dt.date() - today).days
+    hm = dt.strftime("%H:%M")
+    if d == 0:
+        return "Heute " + hm
+    if d == 1:
+        return "Morgen " + hm
+    if 2 <= d <= 6:
+        return ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][dt.weekday()] + " " + hm
+    return dt.strftime("%d.%m.") + " " + hm
+
+
+def _alarm_put(e: dict, active: bool | None = None, secs: int | None = None) -> str | None:
+    """entryList/put/{id}/{name}/{alarmTime s}/{isActive}/{modes|daily} (Doku AlarmClock).
+    Eintraege mit Nachtlicht tragen statt der Betriebsarten "daily" (0/1). None, wenn der
+    Name Zeichen enthaelt, die kein Befehl transportieren darf (Schraegstrich, ?, #, Backslash, "..", Steuerzeichen)."""
+    if not e.get("raw", e["name"]) or W.re.search(r"[/?#\\\x00-\x1f\x7f]|\.\.", e.get("raw", e["name"])):
+        return None
+    act = e["active"] if active is None else active
+    last = ("1" if e.get("daily") else "0") if e.get("nightLight") else ",".join(e.get("modes") or [])
+    return "entryList/put/%s/%s/%d/%d/%s" % (W.quote(str(e["id"]), safe=""), W.quote(e.get("raw", e["name"]), safe="-_.()").replace("~", "%7E"),
+                                             e["secs"] if secs is None else secs, 1 if act else 0, last)
