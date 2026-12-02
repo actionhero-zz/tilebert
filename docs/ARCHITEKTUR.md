@@ -16,6 +16,7 @@ app.py         App: Zustand, hält die Dienste
 gemeinsam.py   Konstanten und reine Helfer (ersetzt den Namensraum W)
 konfig.py      Pfade an EINER Stelle; Laden/Prüfen/Speichern (_sanitize_*), unbekannte Schlüssel bleiben erhalten
 miniserver.py  Verbindung, Struktur, Befehle
+zugang.py      Passwortschutz, Admin-Sitzungen, CGI-Token, Herkunftspruefung
 verteilung.py  Tick, Senden, Drosseln
 bausteine/     je Familie: Kachel (@kachel), Detail (@detail), Typ-Helfer als Funktionen fn(app, ...)
 seiten/        Tabs, Gruppen, Raster, Widget-Daten, Dashboard

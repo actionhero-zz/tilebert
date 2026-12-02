@@ -67,6 +67,12 @@ routen/        HTTP-Handler je Thema, duenn
 - 1.4 `konfig.py` (Voraussetzung Android: keine LoxBerry-/Docker-Pfade im Kern).
 - 1.5 Dienste aus `App` loesen; Dienst bekommt `app` im Konstruktor.
 - 1.6 `W` durch `gemeinsam.py` ersetzen.
+- Reihenfolge geaendert (2026-12-02): 1.6a vor 1.4b. 1.6a verschiebt die reinen Konstanten/Helfer
+  (ohne `global`-Zustand, ohne App) nach `gemeinsam.py`, `miniserver.py`, `zugang.py` und
+  `dienste/geraete.py`; erst danach haengen die `_sanitize_*` (1.4b) nicht mehr an webvisu.
+  Konstanten fuer die Pruefung liegen in `gemeinsam`, das `konfig` importiert; die Pruefung
+  selbst darf deshalb nicht in `konfig.py` (Zirkel), sondern kommt in ein eigenes Modul darueber.
+  Bleibt fuer 1.5: Miniserver-Zeit (`_MS_OFF`, `_IRC_BASE` mit `global`), `CamHub`, Handler.
 Fertig, wenn: keine Datei ueber 2.000 Zeilen, Golden + Vertragstest + Quickcheck gruen, Docker-Image baut aus dem Plugin-ZIP.
 
 ## 6. Phase 2: Panel (2 bis 3 Sitzungen)
