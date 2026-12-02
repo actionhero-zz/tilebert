@@ -11,7 +11,7 @@ from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 def kachel_audiozone(app, uuid, c, it, t):
     playing = app._state(c, "playState") == 2
     ua = c.get("uuidAction")
-    it.update(on=playing, sublabel=(app._song(c) or ("Spielt" if playing else ("Pause" if app._state(c, "playState") == 1 else "Aus"))),
+    it.update(on=playing, sublabel=(W._song(app, c) or ("Spielt" if playing else ("Pause" if app._state(c, "playState") == 1 else "Aus"))),
               icon="music", nav={"view": "control", "id": uuid},
               controls=[
                   {"icon": "prev", "cmd": {"uuid": ua, "cmd": "queueminus"}},
@@ -26,8 +26,8 @@ def kachel_audiozonev2(app, uuid, c, it, t):
     # Audioserver Gen 2: wird ueber den Miniserver gesteuert (play/pause/
     # prev/next/volume) — nicht ueber das Gen-1-Audio-Backend (kein playerid).
     playing = app._state(c, "playState") == 2
-    song = app._song(c)
-    sm = app._sonn_for(c)          # Sonn liefert Titel/Status, wo Loxone leer ist
+    song = W._song(app, c)
+    sm = W._sonn_for(app, c)          # Sonn liefert Titel/Status, wo Loxone leer ist
     if sm:
         playing = playing or bool(sm.get("playing"))
         song = song or sm.get("title") or ""
@@ -48,7 +48,7 @@ def kachel_audiozonev2(app, uuid, c, it, t):
 def detail_audiozone(app, uuid, c, t, route, tab, reihe):
     ua = c.get("uuidAction")
     playing = app._state(c, "playState") == 2
-    title = app._song(c) or "Radio"
+    title = W._song(app, c) or "Radio"
     sub = app._text(c, "artist") or app._text(c, "album")
     vol = int(app._state(c, "volume") or 0)
     cover = app._state(c, "cover")
@@ -80,14 +80,14 @@ def detail_audiozone(app, uuid, c, t, route, tab, reihe):
 def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     ua = c.get("uuidAction")
     playing = app._state(c, "playState") == 2
-    title = app._song(c)
+    title = W._song(app, c)
     sub = app._text(c, "artist") or app._text(c, "album")
     vol = int(app._state(c, "volume") or 0)
     cover = app._state(c, "cover")
     # Sonn/Audioserver4Home reicht Track-Metadaten NICHT ueber das
     # Loxone-Protokoll durch -> per Namensabgleich aus der Sonn-API
     # ergaenzen (nur wo Loxone leer ist).
-    sm = app._sonn_for(c)
+    sm = W._sonn_for(app, c)
     if sm:
         playing = playing or bool(sm.get("playing"))
         title = title or sm.get("title") or ""
@@ -211,7 +211,7 @@ def _audio_modes(app, c: dict) -> dict:
         return out
     if c.get("isSecured"):   # gesicherte Zone: der Audioserver-Kanal kennt keine PIN
         return {}
-    cl, pid = app._audio_client_for(c)
+    cl, pid = W._audio_client_for(app, c)
     sm = cl.now.get(pid) if cl else None
     if not sm or not cl.can_send():
         return {}

@@ -601,6 +601,20 @@ from dienste.geraete import (  # noqa: E402,F401  # Geraete-Dienst (frueher App-
     prefs_push,
     set_device_ip,
 )
+from dienste.audio import (  # noqa: E402,F401  # Audio-Dienst
+    _audio_backend_for,
+    _audio_client_for,
+    _audio_favs,
+    _audio_playing,
+    _audio_server_info,
+    _audiometa_migrate,
+    _detect_audio_host,
+    _run_audio_client,
+    _song,
+    _sonn_for,
+    audio_events_task,
+    prime_favs,
+)
 
 def _irc_base_load(host: str) -> None:
     """Gemerkte IRCv2-Zeitbasis fuer diesen Miniserver uebernehmen (sonst Startwert)."""
@@ -1002,7 +1016,7 @@ class App:
                              for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
         self.mediaserver_names = {u: str((v or {}).get("name") or "")[:60]
                                   for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
-        self._audiometa_migrate()
+        _audiometa_migrate(self)
         # Standort des Miniservers (Loxone setzt latitude/longitude immer, fuer
         # Astro/Sonnenstand) -> Wetter ohne Konfiguration (Fallback fuer loxpanel.cfg).
         info = st.get("msInfo") or {}
@@ -1504,11 +1518,6 @@ class App:
                 out.append((str(key if isinstance(key, str) else i + 1), {"value": e}))
         return out
 
-    def _song(self, control: dict) -> str:
-        """songName, aber rohe Stream-URLs (Radio) ausblenden."""
-        s = self._text(control, "songName")
-        return "" if s.startswith(("http://", "https://")) else s
-
     def _lc_scenes(self, c: dict) -> dict:
         """LightController-V1 sceneList (Loxone-Format id=\"name\") -> {id:name}."""
         raw = str(self._state(c, "sceneList") or "")
@@ -1608,73 +1617,6 @@ class App:
         if mname:
             out["mode"] = mname
         return out
-
-    def _audio_favs(self, c: dict) -> list:
-        """Raum-Favoriten (Radio/Playlist/Spotify) aus dem sourceList-State.
-
-        Loxone legt das Ergebnis von `roomfav/get` in den sourceList-Textstate.
-        Die Struktur variiert je nach Firmware:
-          {"getroomfavs_result":[{...,"items":[...]}]}  (Gruppe(n) mit items)
-          {"getroomfavs_result":[{...item...}]}          (flache Item-Liste)
-          {"items":[...]}                                 (direktes Listing)
-        Der State ist ausserdem ein transienter Browse-Puffer: er ist nur
-        verlaesslich befuellt, nachdem wir `roomfav/get` angefordert haben
-        (siehe prime_favs). Wir sammeln alle Items mit gueltigem 'slot' ein.
-        """
-        raw = self._state(c, "sourceList")
-        if not raw:
-            return []
-        try:
-            data = json.loads(raw)
-        except (ValueError, TypeError):
-            return []
-        buckets = []
-        res = data.get("getroomfavs_result")
-        if isinstance(res, list):
-            for grp in res:
-                if isinstance(grp, dict) and isinstance(grp.get("items"), list):
-                    buckets.append(grp["items"])
-                elif isinstance(grp, dict) and "slot" in grp:
-                    buckets.append([grp])
-        if isinstance(data.get("items"), list):
-            buckets.append(data["items"])
-        out, seen = [], set()
-        for items in buckets:
-            for it in items:
-                if not isinstance(it, dict):
-                    continue
-                slot = it.get("slot")
-                if slot is None or slot in seen:
-                    continue
-                seen.add(slot)
-                out.append({"slot": slot, "cover": it.get("coverurl") or "",
-                            "type": (it.get("type") or "").lower(),
-                            "name": unquote(str(it.get("name") or it.get("title") or f"Favorit {slot}"))})
-        out.sort(key=lambda f: f["slot"])
-        return out
-
-    async def prime_favs(self, uuid: str) -> None:
-        """Fordert die Zonen-Favoriten aktiv an (`roomfav/get`), damit der
-        sourceList-State frisch befuellt wird. Das Ergebnis kommt asynchron
-        per WS -> _on_value setzt _dirty -> broadcaster re-rendert die offene
-        Ansicht (Musikauswahl) mit den nun vorhandenen Favoriten."""
-        c = self.controls.get(uuid, {})
-        t = c.get("type")
-        if t not in ("AudioZone", "AudioZoneV2"):
-            return
-        # Zone mit laufendem Audioserver-Event-Client (Gen1 Musikserver ODER
-        # Gen2 Audioserver): Raumfavoriten direkt ueber den 7091-Kanal anfordern
-        # (Ergebnis kommt async -> _dirty). Der Loxone-sourceList-State ist bei
-        # vielen Setups leer, deshalb ist das der zuverlaessige Weg.
-        cl, pid = self._audio_client_for(c)
-        if cl is not None and pid is not None and (cl.paired is False or cl.authed):
-            await cl.request_favs(pid)
-            return
-        # Fallback ohne Event-Client (z.B. MS4H ohne 7091), bei gekoppeltem
-        # Audioserver ohne Anmeldung oder unklarer Kopplung (paired None): Favoriten ueber den Miniserver holen.
-        ua = c.get("uuidAction")
-        if ua:
-            await self.command(ua, "roomfav/get/0/20")
 
     def _fmt_num(self, value, fmt: str) -> str:
         """Loxone-Formatstring anwenden, Einheiten skalieren (kWh→MWh), Komma-Dezimal."""
@@ -2339,7 +2281,7 @@ class App:
             ps = self._state(c, "playState")
             playing = ps == 2
             if t == "AudioZoneV2":
-                sm = self._sonn_for(c)
+                sm = _sonn_for(self, c)
                 playing = playing or bool(sm and sm.get("playing"))
             row["on"] = playing
             row["state"] = "Spielt" if playing else ("Pause" if ps == 1 else "Aus")
@@ -3601,7 +3543,7 @@ class App:
         # Nur wenn der Kanal die Favoriten auch liefern darf: ein gekoppelter
         # Audioserver ohne geglueckte Anmeldung (oder unklare Kopplung) schickt keine (dieselbe Bedingung
         # wie beim Anfordern in prime_favs) -> dann die des Miniservers.
-        _cl, _pid = self._audio_client_for(c) if c.get("type") in ("AudioZone", "AudioZoneV2") else (None, None)
+        _cl, _pid = _audio_client_for(self, c) if c.get("type") in ("AudioZone", "AudioZoneV2") else (None, None)
         if _cl is not None and _pid is not None and (_cl.paired is False or _cl.authed):
             favs = _cl.favs.get(_pid, [])
             items = [{"label": f["name"],
@@ -3615,7 +3557,7 @@ class App:
                     "blocks": [{"k": "title", "text": _clean(c.get("name")), "sub": "Musikauswahl"},
                                {"k": "head", "text": "Favoriten"}, body]}
 
-        favs = self._audio_favs(c)
+        favs = _audio_favs(self, c)
 
         def strip(items):
             return {"k": "favs", "wrap": True, "items": [
@@ -3789,13 +3731,6 @@ class App:
         if c:
             return c
         return next((x for x in self.controls.values() if x.get("uuidAction") == ua), None)
-
-    def _audio_playing(self, c: dict) -> bool:
-        """Spielt die Zone? playState 2 bzw. (Gen. 2) der Audioserver meldet Wiedergabe."""
-        if self._state(c, "playState") == 2:
-            return True
-        sm = self._sonn_for(c) if c.get("type") == "AudioZoneV2" else None
-        return bool(sm and sm.get("playing"))
 
     # ---- Runde 3: Lueftung, Klima US, Bewaesserung, Sauna, Touch & Grill, Postkasten,
     # Intercom-Klingelhistorie, Energiemanager-Lasten, Texteingabe, Auf/Ab, Betriebsstunden.
@@ -4147,7 +4082,7 @@ class App:
         if t == "CentralLightController":
             return bool(LIGHT.render(self._with_uuid(mu), self.states)["on"])
         if t == "CentralAudioZone":
-            return self._audio_playing(mc)
+            return _audio_playing(self, mc)
         if t in ("CentralGate", "CentralWindow"):
             try:
                 return round(float(self._state(mc, "position") or 0) * 100) > 0
@@ -4366,9 +4301,9 @@ class App:
             row = {"id": x["id"], "icon": x["icon"], "label": x["label"], "nav": x["nav"]}
             if t == "CentralAudioZone":
                 ps = self._state(mc, "playState")
-                sm = self._sonn_for(mc) if mc.get("type") == "AudioZoneV2" else None
-                play = self._audio_playing(mc)
-                row["sub"] = self._song(mc) or ((sm or {}).get("title") or "")
+                sm = _sonn_for(self, mc) if mc.get("type") == "AudioZoneV2" else None
+                play = _audio_playing(self, mc)
+                row["sub"] = _song(self, mc) or ((sm or {}).get("title") or "")
                 row["val"] = "spielt" if play else ("Pause" if ps == 1 else "Aus")
                 row["vc"] = "b" if play else ""
                 row["on"] = play
@@ -4612,144 +4547,8 @@ class App:
                 "route": {"view": "links", "id": uuid},
                 "items": [self._control_item(u, prof, show_room=True) for u in links]}
 
-    async def audio_events_task(self) -> None:
-        """Verwaltet je Audioserver (aus /mediaServer der Struktur) einen
-        Gen-2-Event-Client (WS 7091). Startet neue Server, stoppt verschwundene;
-        reagiert so auf Struktur-/Config-Aenderungen. Abgeschaltet wird je
-        Audioserver ueber audiometa.off (Hostliste). Adressen kommen automatisch aus der Struktur —
-        keine IP-Eingabe noetig."""
-        while True:
-            off = set((self.audiometa_cfg or {}).get("off") or [])   # je Audioserver abgeschaltet
-            want = set()
-            for hp in self.mediaservers.values():
-                host = (hp or "").split(":")[0].strip()
-                if host and host not in off:
-                    want.add(host)
-            for host in want:
-                if host not in self.audio_clients:
-                    am = self.audiometa_cfg or {}
-                    cl = AudioEventClient(host, 7091, user=self.user,
-                                          token_provider=lambda: self.jwt,
-                                          neu_versuch_s=_audiometa_sekunden(
-                                              am, "retry_interval", AudioEventClient.NEU_VERSUCH_S),
-                                          pruef_zeitlimit_s=_audiometa_sekunden(
-                                              am, "response_timeout", AudioEventClient.PRUEF_ZEITLIMIT_S))
-                    self.audio_clients[host] = cl
-                    self._spawn(self._run_audio_client(host, cl))
-                    log.info("Audioserver-Event-Client gestartet: %s", host)
-            for host in list(self.audio_clients):
-                if host not in want:
-                    cl = self.audio_clients.pop(host, None)
-                    if cl:
-                        await cl.close()
-                        log.info("Audioserver-Event-Client gestoppt: %s", host)
-            await asyncio.sleep(10)
-
-    async def _run_audio_client(self, host: str, cl: AudioEventClient) -> None:
-        try:
-            await cl.run(self._mark_dirty)
-        except Exception as err:
-            log.debug("audio client %s: %s", host, err)
-        finally:
-            if self.audio_clients.get(host) is cl:
-                self.audio_clients.pop(host, None)
-
-    def _audiometa_migrate(self) -> None:
-        """Einmalig: ein frueherer globaler Schalter `audiometa.enabled=false` wird
-        zur off-Liste aller bekannten Audioserver (Verhalten bleibt gleich); das
-        Flag entfaellt danach. Ohne bekannte Hosts wartet die Migration."""
-        am = self.audiometa_cfg or {}
-        if "enabled" not in am:
-            return
-        hosts = {(hp or "").split(":")[0].strip() for hp in self.mediaservers.values()}
-        hosts.discard("")
-        if am.get("enabled") is False and not hosts:
-            return
-        try:
-            cfg = _load_cfg()
-            cur = dict(cfg.get("audiometa", {}) if isinstance(cfg.get("audiometa"), dict) else {})
-            if cur.pop("enabled", True) is False:
-                cur["off"] = sorted(set(cur.get("off") or []) | hosts)
-            cfg["audiometa"] = cur
-            _write_cfg(cfg)
-            self.audiometa_cfg = _audiometa_config()
-            log.info("Audioserver-Schalter migriert: aus bei %s", ", ".join(sorted(cur.get("off") or [])) or "keinem")
-        except Exception:
-            log.exception("Audioserver-Migration fehlgeschlagen")
-
-    def _audio_server_info(self, hp: str) -> dict:
-        """Ein erkannter Audioserver fuer die Config: Adresse, abgeschaltet?, Zustand."""
-        host = (hp or "").split(":")[0].strip()
-        off = host in set((self.audiometa_cfg or {}).get("off") or [])
-        cl = self.audio_clients.get(host)
-        if off:
-            state = "aus"
-        elif cl is None:
-            state = "startet"
-        elif getattr(cl, "_ws", None) is not None:
-            state = "verbunden"
-        else:
-            state = "nicht erreichbar" + (f" ({cl.last_err})" if getattr(cl, "last_err", None) else "")
-        name = next((self.mediaserver_names.get(u) for u, v in self.mediaservers.items() if v == hp), "") or ""
-        return {"host": host, "addr": hp, "name": name, "off": off, "state": state[:160]}
-
     def _mark_dirty(self) -> None:
         self._dirty = True
-
-    def _audio_client_for(self, c: dict):
-        """(Event-Client, playerid) zur AudioZoneV2-Zone `c` — via
-        details.server -> mediaServer-Host und details.playerid. (None, None),
-        wenn kein passender Client laeuft."""
-        det = c.get("details") or {}
-        pid = det.get("playerid")
-        hp = self.mediaservers.get(det.get("server"))
-        if pid is None or not hp:
-            return None, None
-        host = hp.split(":")[0].strip()
-        return self.audio_clients.get(host), pid
-
-    def _sonn_for(self, c: dict) -> dict | None:
-        """Now-Playing zur Zone `c` aus dem passenden Audioserver-Event-Client."""
-        cl, pid = self._audio_client_for(c)
-        return cl.now.get(pid) if cl else None
-
-    def _detect_audio_host(self) -> str | None:
-        """Audioserver-Host aus einer AudioZone-Cover/sourceList-URL ableiten.
-
-        Loxone-Musik-Cover werden ueber den Audioserver-Proxy ausgeliefert
-        (z.B. http://10.0.2.2:7092/...), die Host-IP ist also dort ablesbar.
-        """
-        for c in self.controls.values():
-            if c.get("type") != "AudioZone":
-                continue
-            s = c.get("states") or {}
-            for key in ("cover", "sourceList"):
-                v = self.states.get(s.get(key))
-                if isinstance(v, str):
-                    m = re.search(r"https?://(\d{1,3}(?:\.\d{1,3}){3}):\d+/", v)
-                    if m:
-                        return m.group(1)
-        return None
-
-    def _audio_backend_for(self, uuid: str) -> AudioBackend | None:
-        """Liefert das Steuer-Backend fuer eine AudioZone (uuidAction).
-
-        Host-Reihenfolge: manuell konfiguriert (audio_cfg) -> mediaServer-Host
-        aus der Struktur (steht IMMER fest, auch wenn nichts spielt) -> als
-        letzter Ausweg aus einer Cover-URL abgeleitet. Pro Host ein Backend.
-        """
-        if self.audio is not None:               # explizit konfiguriert
-            return self.audio
-        host = self.audiohost_by_action.get(uuid) or self._detect_audio_host()
-        if not host:
-            return None
-        be = self.audio_backends.get(host)
-        if be is None:
-            be = make_backend({"host": host, "port": self.audio_cfg.get("port", 7091)})
-            if be is not None:
-                self.audio_backends[host] = be
-                log.info("Audioserver-Backend fuer %s", host)
-        return be
 
     def sec_uuids(self) -> list[str]:
         """UUIDs (Baustein + uuidAction + Unterbausteine), die der Miniserver als gesichert
@@ -4905,7 +4704,7 @@ class App:
                     ok = await acl.play_roomfav(pid, cmd.rsplit("/", 1)[-1])
                     return "200" if ok else None
             if pid is not None and not cmd.startswith("roomfav/get") and direct_ok:
-                backend = self._audio_backend_for(uuid)
+                backend = _audio_backend_for(self, uuid)
                 if backend:
                     ok = await backend.command(pid, cmd)
                     return "200" if ok else None
@@ -6008,7 +5807,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 # aktiv anfordern; das frische Ergebnis wird per broadcaster
                 # nachgereicht (roomfav/get befuellt den sourceList-State).
                 if route.get("view") in ("control", "sources") and route.get("id"):
-                    app._spawn(app.prime_favs(route["id"]))
+                    app._spawn(prime_favs(app, route["id"]))
             elif data.get("t") == "ping":
                 # Lebenszeichen des Panels: es erkennt so eine tote Verbindung.
                 # Dazu die Serverzeit, damit falsch gestellte Geraete richtig anzeigen.
@@ -6053,7 +5852,7 @@ async def on_startup(a: web.Application) -> None:
     _diag_apply(app.diag)
     a["tasks"] = [asyncio.create_task(app.stream_task()),
                   asyncio.create_task(app.broadcaster()),
-                  asyncio.create_task(app.audio_events_task()),
+                  asyncio.create_task(audio_events_task(app)),
                   asyncio.create_task(front_task(app))]
 
 

@@ -16,7 +16,7 @@ def kachel_zentral(app, uuid, c, it, t):
         n = sum(1 for mu in muuids if W.LIGHT.render(app._with_uuid(mu), app.states)["on"])
         it["sublabel"] = app._central_sum(t, n, n2)
     elif t == "CentralAudioZone":
-        n = sum(1 for mu in muuids if app._audio_playing(app.controls[mu]))
+        n = sum(1 for mu in muuids if W._audio_playing(app, app.controls[mu]))
         it["sublabel"] = app._central_sum(t, n, n2)
     elif t in ("CentralGate", "CentralWindow"):
         n = sum(1 for mu in muuids if (app._state(app.controls[mu], "position") or 0) > 0)

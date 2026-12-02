@@ -168,7 +168,7 @@ async def api_settings(request: W.web.Request) -> W.web.Response:
         },
         "intercoms": intercoms,
         "cameras": cameras,
-        "audiometa": {"servers": [app._audio_server_info(hp) for hp in sorted(set(app.mediaservers.values()))]},
+        "audiometa": {"servers": [W._audio_server_info(app, hp) for hp in sorted(set(app.mediaservers.values()))]},
         "calendar": {
             # Quellen normalisiert (inkl. Migration einer alten einzelnen
             # ical_url), damit die Einstellungsseite genau das sieht, womit der
