@@ -1,8 +1,43 @@
 # tilebert – Architektur-Übersicht (Nachschlagewerk)
 
-Stand: Version 0.20.28 (Dateigrößen 2026-10-16; einzelne Zeilennummern stammen aus 0.19.114 und driften). Zeilennummern = Anhaltspunkt;
+Stand: Version 0.20.28, Abschnitt 0 und Split-Pane-Ausbau 0.21.8 (Dateigrößen 2026-10-16; einzelne Zeilennummern stammen aus 0.19.114 und driften). Zeilennummern = Anhaltspunkt;
 bei Zweifel `grep -n`. Pfade relativ zu `/home/dietpi/projekte/loxohnepanel`. Kürzel: `W` = `config/app/bin/webvisu.py`,
 `P` = `config/app/webfrontend/html/panel.html`, `C` = `.../config.html`.
+
+## 0. Umbau auf Module: Zielbild und Regeln (ab 0.21.8)
+
+Plan mit Begründungen: `docs/plans/2026-12-01-umbau-module-sip-android.md`. Dieser Abschnitt ist die
+verbindliche Kurzfassung; die Zeilennummern weiter unten gelten für den Stand vor dem Umbau.
+
+**Ziel Server (`config/app/bin/`):**
+```
+webvisu.py     Start: Logging, App bauen, Routen eintragen
+app.py         App: Zustand, hält die Dienste
+gemeinsam.py   Konstanten und reine Helfer (ersetzt den Namensraum W)
+konfig.py      Pfade an EINER Stelle; Laden/Prüfen/Speichern (_sanitize_*), unbekannte Schlüssel bleiben erhalten
+miniserver.py  Verbindung, Struktur, Befehle
+verteilung.py  Tick, Senden, Drosseln
+bausteine/     je Familie: Kachel (@kachel), Detail (@detail), Typ-Helfer als Funktionen fn(app, ...)
+seiten/        Tabs, Gruppen, Raster, Widget-Daten, Dashboard
+dienste/       audio, intercom (später SIP), front, statistik, geraete (adb/Agent/Kiosk; darf fehlen)
+routen/        HTTP-Handler je Thema, dünn (URLs und Antworten bleiben gleich)
+```
+
+**Importregeln:** Familien und Dienste importieren nie `webvisu` (läuft als `__main__`). Bis Schritt 1.6
+kommen Konstanten und Helfer über `bausteine.W` (von `einrichten(globals())` gefüllt), danach aus
+`gemeinsam.py`. Zustand nur über `app`, keine Modul-Globals. Keine Mixins: Typ-Helfer sind Funktionen
+mit `app` als erstem Parameter. Pfade zu LoxBerry/Docker/adb nur in `konfig.py` bzw. `dienste/geraete`
+(Voraussetzung für den Server in der Android-App).
+
+**Frontend:** klassische Skripte mit gemeinsamem globalem Scope, keine ES-Module (Shelly-WebView), kein
+Build-Schritt. Quelle in `webfrontend/html/<seite>/*.css|*.js`, ausgeliefert als höchstens 5 Teile je
+Seite mit `?v=<Version>-<Hash>`. Prüfungen lesen Seiten nur über `pageFiles()`/`pageText()` in
+`qa/quickcheck/lib.mjs`, Server-Quellen über `pyFiles()`.
+
+**Je Schritt:** ein Commit, mechanisch verschieben (Skript), nicht gleichzeitig umschreiben.
+Vorher `qa/golden/run.sh save`, danach `qa/golden/run.sh check` (0 Abweichungen außer Simulator-Drift
+„Wartung in X h“) und `qa/quickcheck/qc.sh pre`. Der Golden-Master deckt 4 Profile, alle Ansichten,
+Detailseiten mit Parametern, die Startnachrichten und den Aufbau der GET-Schnittstellen ab.
 
 ## 1. Gesamtbild
 
@@ -54,6 +89,7 @@ Android-Panel: TbView/Kiosk.java (WebView) lädt P; Server installiert APK per a
 | `audioserver.py` (125) | `LoxoneAudioServerBackend` (Befehle, WS 7091), `make_backend` (:115) |
 | `audioserver_auth.py` (93) | Gen-2-Anmeldung (RSA/AES-JWT) |
 | `audioserver_events.py` (435) | `AudioEventClient` (:41): Now-Playing/Favoriten per Push |
+| `bausteine/` (13 Familien) | Kachel-Funktionen je Bausteinfamilie, Registry `kachel_fuer(t)` (`@kachel`, `@kachel_wenn`, Rang = alte Reihenfolge); Regeln im Docstring von `bausteine/__init__.py` |
 | `theme_colors.py` (442) | `derive(grundfarbe)` (:276) WCAG-Theme aus einer Farbe, `DESIGN_PRESETS/KEYS`, `clean_design` (:389), `design_vars` (:411) |
 
 ### Konstanten/Hilfen (Auswahl)
@@ -119,10 +155,10 @@ Verbindung: `/ws?panel=<profilId>&device=<Name>&uid=<DEVICE_UID>&kiosk=tbview|fu
 Server → Panel:
 | `t` | Felder | Handler im Panel |
 |---|---|---|
-| `theme` | `vars{--css}`, `tabs[]`, `tabMeta`, `title`, `lang`, `fill`, `split`, `phone`, `scale`, `wake`, `lite`, `panes`, `dpmsOff`, `reloadHours`, `reloadAt`, `night{dim,wake,on}`, `sensors{prox,auto,min,max,nightCam,darkNight}`, `screensaverCam`, `camCrop`, `motion`, `contrast`, `sceneLight`, `iconAnim`, `saver{items,exit,…}`, `ambBg`, `ambClock`, `bgImg`, `agent`, `missing` | P:4343 |
+| `theme` | `vars{--css}`, `tabs[]`, `tabMeta`, `title`, `lang`, `fill`, `split`, `phone`, `scale`, `wake`, `lite`, `dpmsOff`, `reloadHours`, `reloadAt`, `night{dim,wake,on}`, `sensors{prox,auto,min,max,nightCam,darkNight}`, `screensaverCam`, `camCrop`, `motion`, `contrast`, `sceneLight`, `iconAnim`, `saver{items,exit,…}`, `ambBg`, `ambClock`, `bgImg`, `agent`, `missing` | P:4343 |
 | `view` | `route`, `title`, `layout:'cells'\|'scheme'`/`items[]`/`blocks[]`, … | P:4420ff |
 | `front` | `weather`, `events`, `calName`, ggf. `part:'weather'` (nur Wetter) | P:4390 |
-| `saver` / `player` / `energy` / `chart` / `camera` | Live-Daten je Widget/Pane | P:4390-4400 |
+| `saver` | Live-Daten der Dashboard-Belegung | `renderSaverGrid` |
 | `night` | `on` | `setNight` P:5884 |
 | `ring` | `id,on,sound,soundUrl` | Klingel: wake + nav auf Türstation |
 | `alarm` | `id,on` | Wecker |
@@ -136,7 +172,7 @@ Server → Panel:
 | `setdevice{name}` / `forget` | Gerät benannt / in Config gelöscht |
 | `testtone` | Ton testen |
 
-Panel → Server (`ws_handler`, Schleife W:10744ff): `nav{route}`, `cmd{uuid,cmd[,pin][,id]}` (serielle Queue je Panel), `ping{at}`, `devinfo{info}`, `clog{msg}`, `idle`, `setplayer{zone}`, `setenergy{uuid}`, `setchart{uuid,range}`, `setcamera{uuid}`.
+Panel → Server (`ws_handler`, Schleife W:10744ff): `nav{route}`, `cmd{uuid,cmd[,pin][,id]}` (serielle Queue je Panel), `ping{at}`, `devinfo{info}`, `clog{msg}`, `idle`.
 Routen (`route`): `{view:'tab',tab}`, `{view:'group',…}`, `{view:'control',id[,range,chart,entry]}`, `{view:'sources',id}`, `{view:'links',id}`.
 
 ### Konfigurationsdateien (`config/`-Volume)
@@ -148,7 +184,7 @@ Routen (`route`): `{view:'tab',tab}`, `{view:'group',…}`, `{view:'control',id[
 
 ### Profil-UI-Schlüssel `ui.*` (Sanitizing: `_sanitize_panels` W:4119, ui-Teil ab ~4194; global `_sanitize_theme_ui` W:4617)
 Nur im Profil (nicht global): `cols`(2|3), `rows`(2|3), `fill`, `split`(false), `phone`, `grid`(2), `nudgeX`(±40), `dpmsOff`(0-3600 s), `reloadHours`(0-168), `nightDim`(0-90 %), `nightWake`(0-300 s),
-`prox`(open|off; Standard wake wird nicht gespeichert), `autoBright`(false), `brightMin/Max`(1-100), `nightCam`(false), `darkNight`(true), `player`, `panes{tab:…}` (Altbestand, s. Fallstricke), `ambBg`(light|temp|image), `ambClock`(light|temp).
+`prox`(open|off; Standard wake wird nicht gespeichert), `autoBright`(false), `brightMin/Max`(1-100), `nightCam`(false), `darkNight`(true), `player`, `ambBg`(light|temp|image), `ambClock`(light|temp).
 Profil-Override ODER global: `iconSize/nameSize/subSize/saverFcSize` (8-80, saverFc ≤32), `tileShadow`, `font`, `fontNum`, `textColor`, `baseColor`, `design`, `bold`, `lang`, `motion`(off|mid|full), `contrast`, `sceneLight`, `iconAnim`, `bigValues`.
 Konvention: nur Abweichung vom Standard speichern (Standard-Werte werden verworfen).
 Auflösung: `ui = {**theme.ui, **profil.ui}` in `resolve_profile` (W:2671), `panel_night/dpms/sensors/reload`. `lang` kommt NUR aus theme.
@@ -189,13 +225,13 @@ Config: `loxpanel.cfg intercom`. `mjpeg_handler` (W:10539) → `CamHub` (W:10393
 `_adb` (W:10158) mit `HOME=config/adb`. `api_panel_launcher` (W:10203): connect → get-state → dumpsys-Version → `install -r` APK → appops (`GET_USAGE_STATS`, `WRITE_SETTINGS`) → Fully ermitteln/Home setzen → URL eintragen. Weitere: `kiosk_restart`, `device_brightness`, `device_touch_sound`, `device_adblog`, `fully_install`, `_nightly_restarts` (3:05, Android+Fully, `nrestart`). Display-Treiber ohne adb: `DISPLAY_DRIVERS` {fully:2323, wallpanel:2971} (W:191).
 
 ### Update-Mechanismus
-LoxBerry-Auto-Update liest `release.cfg` (GitHub `main`); bei neuerer VERSION lädt es das Release-ZIP (`ARCHIVEURL`; Prerelease-Kanal: `prerelease.cfg`), preroot/postroot sichern/restaurieren Config, `loxpanel-ctl.sh start` baut das Image neu. `/api/update` (W:8711) vergleicht `APP_VERSION` mit `release.cfg` (5 min Cache) nur für den Hinweis in C. `/api/version` zeigt Version + Commit (`bin/version.json`). Panels laden bei geändertem `clock.build` (W:428, `_code_build` W:415) selbst neu.
+LoxBerry-Auto-Update liest `release.cfg` (GitHub `main`); bei neuerer VERSION lädt es das Release-ZIP (`ARCHIVEURL`; Prerelease-Kanal: `prerelease.cfg`), preroot/postroot sichern/restaurieren Config, `loxpanel-ctl.sh start` baut das Image neu. Rückfall (ab 0.21.8): vor dem Bau wird das laufende Image als `loxpanelfav:previous` markiert; antwortet die neue Version 120 s lang nicht auf `/api/version`, startet wieder die vorige, Zeitpunkt in `loxpanelfav_rueckfall.cfg`. `/api/update` (W:8711) vergleicht `APP_VERSION` mit `release.cfg` (5 min Cache) nur für den Hinweis in C. `/api/version` zeigt Version + Commit (`bin/version.json`). Panels laden bei geändertem `clock.build` (W:428, `_code_build` W:415) selbst neu.
 
 ## 3. Panel `panel.html` (6 031 Z., eine Datei, kein Build)
 
 Aufbau: Zeile 1-21 Kopf/Manifest-Link · `<style>` 22-1976 · `<body>` 1978-2013 · `<script>` 2014-5983.
 CSS-Abschnitte (Auswahl): Variablen/Bewegung 35-84, Screensaver-Raster 718, Wetter&Kalender-Ansicht 1045, Layout-Redesign/Tabs 1164, Status-Widget 1427, Alarm-Vollbild 1522, animierte Symbole 1586, Handy 1627, Detail-Listenzeilen 1708, Raumregler 1745, Handy quer `html.pls` 1878, Werte gross 1945.
-Body: `#conn`, `#playerpane`, `#frontpane` (Split-Pane), `#grid` (Hauptinhalt), `#scrollInd`, `#tabs`, `#saver` (Dashboard/Schoner: `#svGrid`,`#svBar`,`#svWx`,`#svTime`…), `#frontPage`.
+Body: `#conn`, `#grid` (Hauptinhalt), `#scrollInd`, `#tabs`, `#saver` (Dashboard/Schoner: `#svGrid`,`#svBar`,`#svWx`,`#svTime`…), `#frontPage`.
 
 ### Zustände
 - `ws`, `stack=[{view,tab…}]` (Navigationspfad, P:2072), `view` (zuletzt empfangene Server-Ansicht), `tabsCfg/tabMeta`, `booted`, `frontData`, `saverData/saverCfg`, `NIGHT`, `SENS`, `DISP`, `lpHost`, `DEVICE_ID/DEVICE_UID/PANEL_ID`.
@@ -205,12 +241,11 @@ Body: `#conn`, `#playerpane`, `#frontpane` (Split-Pane), `#grid` (Hauptinhalt), 
 | Bereich | Funktionen |
 |---|---|
 | Kommunikation | `send` 2274, `sendWatched`/`cmdAck` 2284/2293 (Befehls-Monitoring), `sendCmd` 2529, `connect` 4306, `wsCheck/wsRestart/linkBanner` 4272/4266/4297 |
-| Tabs/Räume/Kategorien | `renderTabs` 3380, `applyPane` 3464, `paneForTab` 3462, `scrollToCat` 3454; Kategorie-Filter/Reihenfolge serverseitig (`_view_tab`) |
+| Tabs/Räume/Kategorien | `renderTabs` 3380, `applyPane` (Füllen + Skalierung), `scrollToCat` 3454; Kategorie-Filter/Reihenfolge serverseitig (`_view_tab`) |
 | Kacheln | `tileHtml` 3675, `bindTile` 3735, `tileTone` 3521, `blindIcon/windowIcon` 3531/3564, `bigValHtml/fitBigVals` 3660/3665 |
 | Detailansichten (Blöcke `b.k`) | `renderPanel` 3155 (Arten: head, hero, value, big, state, slider, dim, shade, scenes, row, status, chips/ist/setp/tline, cover/audiomid/favs, alarmlist/alarmedit, chart, eflow, kpis, log, video, web, more, dhead, title), Helfer `bindLive` 2573, `patchLive` 2678, `bindDhead` 2820, `bindRegler` 2853, `bindAlarmEdit` 2647, `paintChart` 2944, `sparkSvg` 3060 |
 | Dashboard/Schoner | `showSaver/hideSaver` 5749/5767, `renderSaverGrid` 4825, `renderLayout` 4883, `svWidgetHTML` 4669 (Widgets clock, weather, calendar, intercom, tile, wxdetail, energy, chart, player, camera, status), `svLive/svPaintLive` 4745/4753, `tickClock` 4457, `ambientApply` 4515 (Farbverlauf) |
 | Front (Wetter/Kalender) | `renderFront` 4607, `wxSheet` 5074, `renderFrontRich` 5505 |
-| Split-Pane | `applyPane` 3464 (Pane rechts: weather/calendar/wide/player/energy/camera/chart), `renderPlayer` 5787, `renderEnergyPane` 5643, `renderCameraPane` 5654, `renderChartPane` 3036 |
 | Popups/Sheets | `sheetFit/sheetSwipe/lpToast/closeSheets` 2303-2334, `openMenu` 2880, `askPin/doSecure` 2497/2526, `stSheet` 5151, `showNotify` 5779, `secAlarm` 2438 |
 | Nachtmodus | `NIGHT` 5864, `applyNight` 5875, `setNight/nightEval` 5884/5885, `nightWake` 5895 |
 | Display/dpms | `DISP` 5908, `kiosk()` 5910, `applySensors` 5913, `screenOff/On` 5927/5928, `armDpms` 5941, `applyDisplayCfg` 5950, `neuladenFaellig` 5965, `wake` 5977 |
@@ -274,7 +309,7 @@ C: Karte „Display & Nacht → Sensoren“ (C:2476-2488, `data-ui`/`data-uisel`
 - **P: const/let-Reihenfolge (TDZ):** `NIGHT` (5864), `SENS` (5912), `DISP` (5908), `lpHost` (4141) stehen weit unten/mittig; Top-Level-Code, der sie nutzt, muss danach laufen. Deshalb stehen `setInterval`, `showSaver()`, `resetIdle()`, `connect()` ganz am Ende (P:5966-5970). `lpHost` ist `const` → für die App `window.lpHost=lpHost` (P:4149).
 - **Widget-Größenlisten in drei Stellen:** `SAVER_SIZES`/`GRID_SIZES`/`SAVER_WIDE_SIZES` (W:660-695) ↔ `SV_W` (C:2586), `SIZES2` (C:2610), `DASH_WIDE` (C:2615). Neue Widgettypen/Größen immer in beiden Dateien ergänzen (Server verwirft unbekannte Größen in `_widget_entry` W:724). `BIG_TYPES` ebenfalls doppelt (W:607 ↔ C:3580).
 - **Neuer Widgettyp** zusätzlich: `SAVER_UUID_TYPES` (W:674), `_widgets_data/saver_data` (W:2959/2753), `svWidgetHTML` (P:4669), ggf. `renderLayout`.
-- **Server rendert Blöcke:** Neuer Bausteintyp = `_view_control_body` (W:6609ff) + ggf. Block-Art in `renderPanel` (P:3155); neue Block-Art braucht auch `updatePanel`/`patchLive`-Pfad (sonst kein Live-Update).
+- **Server rendert Blöcke:** Neuer Bausteintyp = Kachel in `bausteine/<familie>.py` + Detail in `_view_control_body` (W:6609ff; wandert in Phase 1.1 nach `bausteine/`) + ggf. Block-Art in `renderPanel` (P:3155); neue Block-Art braucht auch `updatePanel`/`patchLive`-Pfad (sonst kein Live-Update).
 - **Sanitizing:** Alles, was nicht im Sanitizer steht, wird still verworfen (`_panels_verworfen` W:4314 meldet nur einen Teil). Standardwerte werden nicht gespeichert.
 - **Reload-Kaskade:** Speichern in C → `reload` an ALLE Panels. `clock.build` (Code-Stempel) lässt Panels nach Server-Update ebenfalls neu laden.
 - **Versionsstellen beim Release (CLAUDE.md):** `plugin.cfg` VERSION, `release.cfg`/`prerelease.cfg` VERSION, `APP_VERSION` (W:79), Changelog-Eintrag oben in `README.md`; `python3 -m py_compile config/app/bin/webvisu.py`; Launcher-Änderung: `AndroidManifest.xml` versionCode/Name + neu bauen (`.version`-Datei). Nicht ändern: `NAME/FOLDER` in `plugin.cfg`.

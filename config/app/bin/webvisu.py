@@ -2276,10 +2276,6 @@ class App:
         self.conn_info: dict[web.WebSocketResponse, dict] = {}  # ws -> {dev, kiosk, ip, ts} (Geraeteverwaltung)
         self._drv_session: aiohttp.ClientSession | None = None   # HTTP-Session fuer Display-Treiber (Kiosk-Apps)
         self._sec_memo: tuple = (None, [])                          # (Schluessel, gesicherte UUIDs) fuer sec_uuids()
-        self.conn_player: dict[web.WebSocketResponse, str] = {}   # ws -> AudioZone-UUID der aktiven Player-Pane (via setplayer)
-        self.conn_energy: dict[web.WebSocketResponse, str] = {}   # ws -> EFM/EnergyManager2-UUID der aktiven Energiefluss-Pane (via setenergy)
-        self.conn_camera: dict[web.WebSocketResponse, str] = {}   # ws -> Intercom-UUID der aktiven Kamera-Pane (via setcamera)
-        self.conn_chart: dict[web.WebSocketResponse, tuple[str, str]] = {}   # ws -> (Baustein-UUID, Zeitraum) der Verlaufs-Pane (via setchart)
         self.panels = load_panels()
         self.devices = load_devices()   # Agent-Name -> {auto, modes:{modus:profil}}
         self.kiosk_last = load_kiosk_last()   # Geraetename -> zuletzt gemeldeter Kiosk-Typ
@@ -2464,7 +2460,6 @@ class App:
         if dev:                                   # Zeitpunkt der Trennung -> Config zeigt kurz "verbindet …"
             self._dev_gone[dev] = time.time()
         for d in (self.conn_route, self.conn_prof, self.conn_dev, self.conn_info,
-                  self.conn_player, self.conn_energy, self.conn_chart, self.conn_camera,
                   self._last_sent, self._ws_locks):
             d.pop(ws, None)
 
@@ -4027,11 +4022,6 @@ class App:
             "phone": ui.get("phone") is True,
             "devBtn": ui.get("devBtn") is True,   # Zahnrad im Panelkopf (Einstellungen am Geraet)
             "bigValues": False,   # Werte gross: je Geraet (FX_KEYS), ws_handler setzt den wirksamen Wert
-            # Split-Pane pro Tab: Tab-Kennung -> "weather"|"calendar"|"player:<uuid>".
-            # Nur wirksam, wenn split an ist. Das Panel rendert die passende Pane.
-            # Zusatzflaeche je Tab (Pane 2) entfaellt: Widgets liegen jetzt frei im
-            # Raster, breite Displays zeigen zwei Seiten nebeneinander.
-            "panes": {},
             # Effekte (Animation, Kontrast, Lichtszenen, Animierte Symbole) stehen je Geraet
             # (devices[name].prefs, FX_KEYS) und kommen ueber prefs_msg ans Panel.
             # Eigene Screensaver-Belegung (None = bisheriger Screensaver).
@@ -5718,17 +5708,9 @@ class App:
                        "dpmsOff", "reloadHours", "nightDim", "nightWake",
                        "prox", "autoBright", "brightMin", "brightMax", "nightCam",
                        "cols", "rows", "fill", "baseColor", "design",
-                       "textColor", "bold", "lang", "player", "panes", "split", "phone", "bigValues",
+                       "textColor", "bold", "lang", "player", "split", "phone", "bigValues",
                        "saverFcSize", "devBtn",
                        "motion", "contrast", "sceneLight", "iconAnim", "grid", "ambBg", "ambClock")}
-        # Split-Pane je Tab: nur gueltige Tab-Kennung -> "weather"|"calendar".
-        if isinstance(ui.get("panes"), dict):
-            ui["panes"] = {str(k): v for k, v in ui["panes"].items()
-                           if isinstance(k, str) and _is_tab(k) and (v in ("weather", "calendar") or (isinstance(v, str) and (v.startswith("player:") or v.startswith("energy:") or v.startswith("camera:") or v.startswith("chart:")) and len(v) > 7))}
-            if not ui["panes"]:
-                ui.pop("panes", None)
-        else:
-            ui.pop("panes", None)
         return {
             "title": raw.get("title") or "",
             "tabs": tabs or list(VALID_TABS),
@@ -5902,11 +5884,6 @@ class App:
                 cui["devBtn"] = True            # Zahnrad im Panelkopf (Einstellungen am Geraet), Standard aus
             if isinstance(ui.get("player"), str) and ui.get("player"):
                 cui["player"] = ui["player"]    # Split-Layout: AudioZone-UUID fuer den festen Player
-            if isinstance(ui.get("panes"), dict):
-                pn = {str(k): v for k, v in ui["panes"].items()
-                      if isinstance(k, str) and _is_tab(k) and (v in ("weather", "calendar") or (isinstance(v, str) and (v.startswith("player:") or v.startswith("energy:") or v.startswith("camera:") or v.startswith("chart:")) and len(v) > 7))}
-                if pn:
-                    cui["panes"] = pn           # Split-Pane je Tab: Wetter/Kalender/Vollbreit
             if _color_ok(ui.get("textColor")):
                 cui["textColor"] = ui["textColor"].strip()   # globale Schriftfarbe (Name)
             if _color_ok(ui.get("baseColor")):
@@ -7548,7 +7525,7 @@ class App:
         return blocks
 
     def chart_blocks(self, uuid: str, rng: str | None = None) -> dict | None:
-        """Inhalt der Verlaufs-Pane im Split-Layout (panes "chart:<uuid>"): Name,
+        """Verlauf fuer Widget und Verlaufs-Seite: Name,
         aktueller Wert wie auf der Detailseite und die Diagramme aus
         _stat_blocks (dieselben Abrufe, Caches und Zustaende). None, wenn der
         Baustein fehlt oder nichts aufzeichnet."""
@@ -11586,46 +11563,6 @@ class App:
             # Schleife killen. Fehler loggen, diese Verbindung ueberspringen.
             _log_exc_limited(("render", str(route)), "render() fehlgeschlagen (route=%s) — uebersprungen", route)
             return
-        # Split-Layout: Player-Pane des aktiven Tabs mitrendern (Zone kommt
-        # vom Client via setplayer -> conn_player). Fehler isolieren.
-        player_msg = None
-        _zone = self.conn_player.get(ws)
-        if _zone:
-            try:
-                pb = self.player_blocks(_zone)
-                player_msg = {"t": "player", "blocks": pb} if pb is not None else None
-            except Exception:
-                _log_exc_limited(("player", str(_zone)), "player_blocks fehlgeschlagen (%s)", _zone)
-        # Split-Layout: Energiefluss-Pane des aktiven Tabs mitrendern (Kachel
-        # kommt vom Client via setenergy -> conn_energy). Fehler isolieren.
-        energy_msg = None
-        _euid = self.conn_energy.get(ws)
-        if _euid:
-            try:
-                eb = self.energy_blocks(_euid)
-                energy_msg = {"t": "energy", **eb} if eb is not None else None
-            except Exception:
-                _log_exc_limited(("energy", str(_euid)), "energy_blocks fehlgeschlagen (%s)", _euid)
-        # Split-Layout: Verlaufs-Pane (chart:<uuid>) des aktiven Tabs
-        # mitrendern (kommt vom Client via setchart -> conn_chart).
-        chart_msg = None
-        _chart = self.conn_chart.get(ws)
-        if _chart:
-            try:
-                cb = self.chart_blocks(*_chart)
-                chart_msg = {"t": "chart", **cb} if cb is not None else None
-            except Exception:
-                _log_exc_limited(("chart", str(_chart)), "chart_blocks fehlgeschlagen (%s)", _chart)
-        # Split-Layout: Kamera-Pane (Intercom-Vollansicht) des aktiven Tabs
-        # mitrendern (kommt vom Client via setcamera -> conn_camera).
-        camera_msg = None
-        _cuid = self.conn_camera.get(ws)
-        if _cuid:
-            try:
-                ib = self.intercom_blocks(_cuid)
-                camera_msg = {"t": "camera", "blocks": ib} if ib is not None else None
-            except Exception:
-                _log_exc_limited(("camera", str(_cuid)), "intercom_blocks fehlgeschlagen (%s)", _cuid)
         saver_msg = None
         try:
             sk = ("saver", (prof or {}).get("id"), bool((prof or {}).get("bigValues")))
@@ -11646,14 +11583,6 @@ class App:
             if not await self._send_or_drop(ws, msg, self._memo_json(memo, rk, msg)):
                 return
             last["view"] = msg
-        if player_msg is not None and player_msg != last.get("player"):
-            if not await self._send_or_drop(ws, player_msg):
-                return
-            last["player"] = player_msg
-        if energy_msg is not None and energy_msg != last.get("energy"):
-            if not await self._send_or_drop(ws, energy_msg):
-                return
-            last["energy"] = energy_msg
         sec_msg = {"t": "sec", "u": self.sec_uuids()}
         if sec_msg != last.get("sec"):
             if not await self._send_or_drop(ws, sec_msg):
@@ -11663,15 +11592,6 @@ class App:
             if not await self._send_or_drop(ws, saver_msg, self._memo_json(memo, sk, saver_msg)):
                 return
             last["saver"] = saver_msg
-        if chart_msg is not None and chart_msg != last.get("chart"):
-            if await self._send_or_drop(ws, chart_msg):
-                last["chart"] = chart_msg
-            else:
-                self._last_sent.pop(ws, None)
-                return
-        if camera_msg is not None and camera_msg != last.get("camera"):
-            if await self._send_or_drop(ws, camera_msg):
-                last["camera"] = camera_msg
 
     def _diag_stats(self, now: float) -> None:
         """Diagnose: eine Zeile je Minute - Miniserver-Zustand, Werte/Minute,
@@ -14377,7 +14297,6 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                             "wake": bool((DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("wake")),
                             # Schwache Panels (Shelly, 2 GB): Kamera als Einzelbilder, keine Glas-Unschaerfe
                             "lite": bool((DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("shelly")),
-                            "panes": prof.get("panes") or {},
                             "dpmsOff": _pm["dpmsOff"],
                             "prefs": _pm["prefs"],
                             "reloadHours": app.panel_reload(prof["id"]),
@@ -14542,70 +14461,6 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 if cmd_task is None or cmd_task.done():
                     cmd_task = asyncio.create_task(_cmd_worker())
                 cmd_q.put_nowait(data)
-            elif data.get("t") == "setplayer":
-                # Client meldet die AudioZone der aktiven Player-Pane (oder "" = keine).
-                zone = str(data.get("zone") or "").strip()
-                if zone:
-                    app.conn_player[ws] = zone
-                    try:
-                        pb = app.player_blocks(zone)
-                        if pb is not None:
-                            _pm = {"t": "player", "blocks": pb}
-                            await app._send_or_drop(ws, _pm)
-                            app._last_sent.setdefault(ws, {})["player"] = _pm
-                    except Exception:
-                        log.exception("player_blocks (setplayer) fehlgeschlagen (%s)", zone)
-                else:
-                    app.conn_player.pop(ws, None)
-            elif data.get("t") == "setenergy":
-                # Client meldet die EFM/EnergyManager2-Kachel der aktiven
-                # Energiefluss-Pane (oder "" = keine).
-                euid = str(data.get("uuid") or "").strip()
-                if euid:
-                    app.conn_energy[ws] = euid
-                    try:
-                        eb = app.energy_blocks(euid)
-                        if eb is not None:
-                            _em = {"t": "energy", **eb}
-                            await app._send_or_drop(ws, _em)
-                            app._last_sent.setdefault(ws, {})["energy"] = _em
-                    except Exception:
-                        log.exception("energy_blocks (setenergy) fehlgeschlagen (%s)", euid)
-                else:
-                    app.conn_energy.pop(ws, None)
-            elif data.get("t") == "setchart":
-                # Client meldet den Baustein der aktiven Verlaufs-Pane und den
-                # dort gewaehlten Zeitraum (oder uuid "" = keine Pane).
-                cuid = str(data.get("uuid") or "").strip()
-                rng = data.get("range") if data.get("range") in STAT_RANGES else STAT_DEFAULT_RANGE
-                if cuid:
-                    app.conn_chart[ws] = (cuid, rng)
-                    try:
-                        cb = app.chart_blocks(cuid, rng)
-                        if cb is not None:
-                            _cm = {"t": "chart", **cb}
-                            await app._send_or_drop(ws, _cm)
-                            app._last_sent.setdefault(ws, {})["chart"] = _cm
-                    except Exception:
-                        log.exception("chart_blocks (setchart) fehlgeschlagen (%s)", cuid)
-                else:
-                    app.conn_chart.pop(ws, None)
-            elif data.get("t") == "setcamera":
-                # Client meldet die Intercom-Kachel der aktiven Kamera-Pane
-                # (oder "" = keine).
-                cuid = str(data.get("uuid") or "").strip()
-                if cuid:
-                    app.conn_camera[ws] = cuid
-                    try:
-                        ib = app.intercom_blocks(cuid)
-                        if ib is not None:
-                            _cm = {"t": "camera", "blocks": ib}
-                            await app._send_or_drop(ws, _cm)
-                            app._last_sent.setdefault(ws, {})["camera"] = _cm   # wie player/energy: Tick nicht doppelt senden
-                    except Exception:
-                        log.exception("intercom_blocks (setcamera) fehlgeschlagen (%s)", cuid)
-                else:
-                    app.conn_camera.pop(ws, None)
     finally:
         # Schon angetippte Befehle noch ausfuehren, dann endet die Warteschlange
         if locals().get("cmd_task") is not None:

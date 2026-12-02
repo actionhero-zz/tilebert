@@ -9,7 +9,6 @@ import { createRequire } from 'node:module';
 export const QA = path.dirname(new URL(import.meta.url).pathname);
 export const R = path.resolve(QA, '../..');
 export const H = `${R}/config/app/webfrontend/html`;
-export const WEBVISU = `${R}/config/app/bin/webvisu.py`;
 export const APK = `${R}/config/app/android/LoxPanel-Launcher.apk`;
 export const KIOSK = `${R}/android/panel-launcher/src/de/loxpanel/launcher/Kiosk.java`;
 export const BROWSER_DIR = process.env.QC_BROWSER_DIR || '/home/dietpi/projekte/tools/browser';
@@ -31,6 +30,28 @@ export function sh(cmd, o = {}) {
   return { code: r.status === null ? 124 : r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
 }
 export const read = f => fs.readFileSync(f, 'utf8');
+
+// Quelltext einer Seite (panel, config, settings): die HTML-Datei und die
+// ausgelagerten Teile in webfrontend/html/<seite>/ (*.css, *.js, sortiert).
+// Pruefungen lesen Seiten nur hierueber, damit ein Aufteilen sie nicht bricht.
+export function pageFiles(name) {
+  const out = [{ file: `${name}.html`, text: read(`${H}/${name}.html`) }];
+  const dir = `${H}/${name}`;
+  if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir).filter(f => /\.(js|css)$/.test(f)).sort())
+    out.push({ file: `${name}/${f}`, text: read(`${dir}/${f}`) });
+  return out;
+}
+export const pageText = name => pageFiles(name).map(x => x.text).join('\n');
+// Python-Quellen des Servers (bin/ samt Unterordnern)
+export function pyFiles() {
+  const out = [], walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    if (e.name === '__pycache__') continue;
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p); else if (p.endsWith('.py')) out.push({ file: path.relative(`${R}/config/app/bin`, p), text: read(p) });
+  } };
+  walk(`${R}/config/app/bin`);
+  return out.sort((a, b) => (a.file === 'webvisu.py' ? -1 : b.file === 'webvisu.py' ? 1 : a.file.localeCompare(b.file)));
+}
 export const exists = f => fs.existsSync(f);
 export const ms = () => Date.now();
 

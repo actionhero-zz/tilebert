@@ -26,6 +26,8 @@ STOPPED="REPLACELBPCONFIGDIR/loxpanelfav_stopped.cfg"
 CFG="REPLACELBPCONFIGDIR/loxpanelfav.cfg"
 # Variablen fuer docker compose: sudo verwirft die Umgebung, daher per --env-file
 ENVF="REPLACELBPCONFIGDIR/.compose.env"
+# Zeitpunkt des letzten Rueckfalls auf das vorige Image (Plugin-Seite/Diagnose)
+ROLLBACK="REPLACELBPCONFIGDIR/loxpanelfav_rueckfall.cfg"
 # Grund, warum der Start unterblieb (Port belegt) - fuer die Plugin-Seite
 PORTBUSY="REPLACELBPCONFIGDIR/loxpanelfav_portbelegt.cfg"
 # Konfig-Daten liegen im gemounteten Volume (panels.json, theme.json,
@@ -92,6 +94,18 @@ _port_owner() {
 	elif (exec 3<> "/dev/tcp/127.0.0.1/$p") 2> /dev/null; then
 		echo "unbekannt"
 	fi
+}
+
+# Antwortet tilebert auf Port $1? Bis 120 s nach dem Start (Pi 3 braucht
+# ~40 s). Ohne curl gilt es als ja (keine Pruefung, kein Rueckfall).
+_antwortet() {
+	command -v curl > /dev/null 2>&1 || return 0
+	local i
+	for i in $(seq 40); do
+		curl -fsS -m 3 -o /dev/null "http://127.0.0.1:$1/api/version" 2>/dev/null && return 0
+		sleep 3
+	done
+	return 1
 }
 
 running() {
@@ -274,8 +288,26 @@ start() {
 	# (Lieferketten-Metadaten) beim Export - bei einem rein lokal gebauten und
 	# gestarteten Image (nie in eine Registry gepusht, nie von dort geprueft)
 	# ungenutzt, kostet aber bei jedem Build ein, zwei Sekunden.
+	# Rueckfall: das bisherige Image als :previous merken. Antwortet die neu
+	# gebaute Version nach dem Start nicht, laeuft wieder die vorige (Daten im
+	# Volume bleiben). Kostet ein zweites Image (~200 MB), immer nur eins.
+	local img old new
+	img=$(_img)
+	old=$(sudo docker image inspect -f '{{.Id}}' "$img" 2>/dev/null)
+	[ -n "$old" ] && sudo docker tag "$img" loxpanelfav:previous > /dev/null 2>&1
 	_compose build --provenance=false --sbom=false 2>&1
 	_compose up -d 2>&1
+	new=$(sudo docker image inspect -f '{{.Id}}' "$img" 2>/dev/null)
+	if [ -n "$old" ] && [ "$old" != "$new" ]; then
+		if _antwortet "$p"; then
+			rm -f "$ROLLBACK"
+		else
+			echo "Neue Version antwortet nicht - starte die vorige Version wieder."
+			sudo docker tag loxpanelfav:previous "$img" > /dev/null 2>&1
+			_compose up -d --no-build --force-recreate 2>&1
+			date '+%F %T' > "$ROLLBACK"
+		fi
+	fi
 	# Vorgaengerversion des Images (nach dem Neubau namenlos, ~200 MB) entfernen -
 	# nur verwaiste Images mit unserem Label, sonst sammeln sie sich je Update an.
 	sudo docker image prune -f --filter "label=de.loxpanelfav.image=1" > /dev/null 2>&1 || true

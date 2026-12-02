@@ -1,7 +1,7 @@
 // Stufe pre, statische Pruefungen (Shell/Dateien, kein Server noetig).
 import fs from 'node:fs';
 import path from 'node:path';
-import { def, sh, R, H, WEBVISU, APK, KIOSK, scratch, read, exists, PASS, FAIL, WARN, SKIP, repoVersion, cmpVer, news, base, baseCount } from './lib.mjs';
+import { def, sh, R, H, APK, KIOSK, scratch, read, exists, pageFiles, pageText, pyFiles, PASS, FAIL, WARN, SKIP, repoVersion, cmpVer, news, base, baseCount } from './lib.mjs';
 
 const K = 'Kritiker', P = 'Programmierer', U = 'UX', M = 'PM';
 
@@ -24,6 +24,15 @@ export function inlineScripts(file) {
     const ty = /type\s*=\s*["']?([^"'\s>]+)/i.exec(a);
     if (ty && !/^(text|application)\/(javascript|ecmascript)$/i.test(ty[1]) && ty[1] !== 'text/babel') continue;
     out.push({ code: m[2], line: t.slice(0, m.index).split('\n').length });
+  }
+  return out;
+}
+// Skripte einer Seite: Inline-Bloecke der HTML-Datei und ausgelagerte .js-Teile
+export function pageScripts(name) {
+  const out = [];
+  for (const f of pageFiles(name)) {
+    if (f.file.endsWith('.html')) for (const s of inlineScripts(`${H}/${f.file}`)) out.push({ ...s, file: f.file });
+    else if (f.file.endsWith('.js')) out.push({ code: f.text, line: 1, file: f.file });
   }
   return out;
 }
@@ -75,9 +84,9 @@ def({ id: 'QC-S01', stage: 'pre', role: P, must: true, mode: 'auto', title: 'Pyt
 def({ id: 'QC-S02', stage: 'pre', role: P, must: true, mode: 'auto', title: 'JS-Syntax: Inline-Skripte panel/config/settings + i18n.js (node --check)' }, () => {
   const bad = []; let n = 0;
   for (const f of ['panel', 'config', 'settings']) {
-    inlineScripts(`${H}/${f}.html`).forEach((s, i) => {
+    pageScripts(f).forEach((s, i) => {
       const p = `${scratch}/${f}-${i}.js`; fs.writeFileSync(p, s.code); n++;
-      const r = sh(`node --check '${p}'`); if (r.code) bad.push(`${f}.html Block ${i + 1} (ab Zeile ${s.line}): ${r.err.split('\n').find(l => /Error/.test(l)) || r.err.slice(0, 120)}`);
+      const r = sh(`node --check '${p}'`); if (r.code) bad.push(`${s.file} Block ${i + 1} (ab Zeile ${s.line}): ${r.err.split('\n').find(l => /Error/.test(l)) || r.err.slice(0, 120)}`);
     });
   }
   const r = sh(`node --check '${H}/i18n.js'`); n++; if (r.code) bad.push('i18n.js: ' + r.err.slice(0, 120));
@@ -115,7 +124,7 @@ export function versionInfo() {
   v.plugin = repoVersion();
   v.release = (/^VERSION=(\S+)/m.exec(read(`${R}/release.cfg`)) || [])[1] || '';
   v.pre = (/^VERSION=(\S+)/m.exec(read(`${R}/prerelease.cfg`)) || [])[1] || '';
-  v.app = (/^APP_VERSION\s*=\s*"([^"]+)"/m.exec(read(WEBVISU)) || [])[1] || '';
+  v.app = pyFiles().map(f => (/^APP_VERSION\s*=\s*"([^"]+)"/m.exec(f.text) || [])[1]).find(Boolean) || '';
   const rd = read(`${R}/README.md`); const i = rd.indexOf('## Eigene Funktionen dieses Forks');
   const top = rd.slice(i).split('\n').find(l => l.startsWith('- **')) || '';
   v.readme = (/\((\d+\.\d+\.\d+)\)\*\*/.exec(top) || [])[1] || '';
@@ -222,8 +231,8 @@ export function i18nData() {
   const used = new Map();   // text -> "datei:zeile"
   // exakt: keine Trim-/Leerraum-Normalisierung (T()-Schluessel muessen Leerzeichen am Rand treffen); nur Element-Text wird wie apply() getrimmt
   const add = (t, f, line, raw) => { if (!raw) t = t.replace(/\s+/g, ' ').trim(); if (t && /[A-Za-zÄÖÜäöüß]/.test(t) && !used.has(t)) used.set(t, `${f}:${line}`); };
-  for (const f of ['config.html', 'settings.html']) {
-    const t = read(`${H}/${f}`); const lineOf = i => t.slice(0, i).split('\n').length;
+  for (const { file: f, text: t } of [...pageFiles('config'), ...pageFiles('settings')]) {
+    const lineOf = i => t.slice(0, i).split('\n').length;
     for (const m of t.matchAll(/\bT\(\s*('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")/g)) { try { add(new Function('return ' + m[1])(), f, lineOf(m.index), true); } catch (e) {} }
     for (const m of t.matchAll(/\bdata-i18n(?:-ph|-title)?="([^"]*)"/g)) add(m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"'), f, lineOf(m.index), true);
     for (const m of t.matchAll(/<([a-z][a-z0-9]*)\b[^>]*\bdata-i18n-html(?![-\w])(?!=)[^>]*>([\s\S]*?)<\/\1>/gi)) add(m[2].trim(), f, lineOf(m.index), true);
@@ -248,7 +257,7 @@ def({ id: 'QC-S09', stage: 'pre', role: K, must: true, mode: 'auto', title: 'i18
 // ---- S10 const/TDZ ----
 def({ id: 'QC-S10', stage: 'pre', role: K, must: true, mode: 'auto', title: 'const/let-Reihenfolge im Panel: keine Nutzung auf oberster Ebene vor der Deklaration (direkt oder ueber Funktionsaufruf)' }, () => {
   const bad = []; let ndecl = 0; const watch = new Set(['lpHost', 'TB_TOK', 'TB_API', 'SENS', 'NIGHT']);
-  for (const s of inlineScripts(`${H}/panel.html`)) {
+  for (const s of pageScripts('panel')) {
     const raw = s.code, b = blank(raw); const lines = b.split('\n');
     // Tiefe je Zeichen
     const depth = new Int32Array(b.length); let d = 0; for (let i = 0; i < b.length; i++) { if (b[i] === '}') d--; depth[i] = d; if (b[i] === '{') d++; }
@@ -287,7 +296,7 @@ def({ id: 'QC-S10', stage: 'pre', role: K, must: true, mode: 'auto', title: 'con
 export function bridgeNames() {
   const java = read(KIOSK);
   const jn = [...java.matchAll(/@JavascriptInterface\s+public\s+[\w<>\[\]]+\s+(\w+)\s*\(([^)]*)\)/g)].map(m => ({ name: m[1], p: m[2].trim() }));
-  const panel = read(`${H}/panel.html`);
+  const panel = pageText('panel');
   const nm = /const names=\[([^\]]*)\]/.exec(panel);
   const wrap = nm ? [...nm[1].matchAll(/'(\w+)'/g)].map(m => m[1]) : [];
   return { jn, wrap };
@@ -333,15 +342,15 @@ def({ id: 'QC-S12', stage: 'pre', role: U, must: true, mode: 'auto', title: 'Sic
   const js = read(`${H}/i18n.js`);
   for (const m of js.matchAll(/:\s*\n?\s*'((?:[^'\\]|\\.)*)'\s*,?\s*$/gm)) scan(m[1], 'i18n.js(EN)');
   // sichtbarer HTML-Text (ohne Skript/Style/Attribute-Kontext): grob
-  for (const f of ['panel.html', 'config.html', 'settings.html']) {
-    const t = read(`${H}/${f}`).replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+  for (const { file: f, text } of ['panel', 'config', 'settings'].flatMap(pageFiles)) {
+    const t = text.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
     for (const m of t.matchAll(/>([^<>]{2,})</g)) scan(m[1], f);
     for (const m of t.matchAll(/\b(?:title|placeholder|aria-label|alt)="([^"]+)"/g)) scan(m[1], f);
   }
   // Android: Toasts/Titel/Strings mit Sichtbarkeit
   for (const f of walk(`${R}/android/panel-launcher/src`, '.java')) for (const m of read(f).matchAll(/(?:Toast\.makeText\([^"]*|setText\(|setTitle\(|\.append\()\s*"((?:[^"\\]|\\.)*)"/g)) scan(m[1], path.basename(f));
   // Python-Hinweise (tips) und Perl-Texte
-  for (const m of read(WEBVISU).matchAll(/"tips?":\s*"((?:[^"\\]|\\.)*)"/g)) scan(m[1], 'webvisu.py');
+  for (const p of pyFiles()) for (const m of p.text.matchAll(/"tips?":\s*"((?:[^"\\]|\\.)*)"/g)) scan(m[1], p.file);
   const uniq = [...new Set(hits)];
   const keyOf = h => h.replace(/\s+/g, ' ');
   const fresh = news('terms', uniq.map(keyOf));
