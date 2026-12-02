@@ -1,9 +1,10 @@
-"""Kacheln: Beschattung, Tore, Fenster.
-Aus App._control_item_build verschoben; app ist die
-App (frueher self), W die Modulnamen aus webvisu (Konstanten, Helfer)."""
+"""Kacheln und Detailseiten: Beschattung, Tore, Fenster.
+Aus App._control_item_build und App._view_control_body
+verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
+(Konstanten, Helfer)."""
 from __future__ import annotations
 
-from . import W, kachel, kachel_wenn  # noqa: F401
+from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("Jalousie", rang=1)
@@ -70,3 +71,102 @@ def kachel_window(app, uuid, c, it, t):
               winpos=(100 - (W._pos_pct(pct) or 0)),
               sublabel=("Offen" if pct >= 100 else
                         ("Geschlossen" if pct <= 0 else f"{pct}% offen")))
+
+
+# ---- Detailseiten ----
+
+@detail("Jalousie", rang=5)
+def detail_jalousie(app, uuid, c, t, route, tab, reihe):
+    ua = c.get("uuidAction")
+    cu = app._with_uuid(uuid)
+    s = c.get("states") or {}
+    up_move = bool(app.states.get(s.get("up")))
+    down_move = bool(app.states.get(s.get("down")))
+    moving = up_move or down_move
+    pct = W.JAL.render(cu, app.states).get("pct")
+    # Position steht EINMAL (grosser Wert); die Zeile darunter nennt nur
+    # Richtung/Ziel und den Grund (Automatik-, Sperr-, Sicherheitstext).
+    det = c.get("details") or {}
+    tgt = app._state(c, "targetPosition")
+    try:
+        tgt = round(float(tgt) * 100) if tgt is not None else None
+    except (TypeError, ValueError):
+        tgt = None
+    if moving:
+        line = ("▲ öffnet" if up_move else "▼ schließt") + (f" auf {tgt} %" if tgt is not None and tgt != pct else "")
+    else:
+        line = app._jal_reason(c)
+    # Wie Original-Visu: kein Stop-Button. Tipp auf die Richtung waehrend der
+    # Fahrt sendet Stop (haelt an); im Stand startet er die Fahrt.
+    auf = {"label": "Auf", "on": up_move, "cmd": {"uuid": ua, "cmd": "stop" if moving else "up"}}
+    ab = {"label": "Ab", "on": down_move, "cmd": {"uuid": ua, "cmd": "stop" if moving else "down"}}
+    # Detail-Schema: grosse Stellung (Auf/Ab als runde Knoepfe daneben),
+    # Loxone-Text darunter, Aktionspillen unten.
+    blocks = [{"k": "shade", "pct": pct, "lbl": True, "up": auf, "down": ab}]
+    if not moving and pct is not None and (pct >= 100 or pct <= 0):
+        # Klartext wie die App ("Geschlossen"/"Geöffnet"), vor dem Loxone-Grund
+        line = " · ".join(x for x in ("Geschlossen" if pct >= 100 else "Geöffnet", line) if x)
+    ml = {"k": "mline", "text": line}
+    if app._state(c, "safetyActive") or app._state(c, "locked"):
+        ml["dot"] = "crit"
+    if det.get("isAutomatic") and s.get("autoActive"):
+        aon = bool(app._state(c, "autoActive"))
+        ml["chip"] = {"label": "Automatik", "on": aon, "cmd": {"uuid": ua, "cmd": "NoAuto" if aon else "auto"}}
+    if ml.get("text") or ml.get("chip"):
+        blocks.append(ml)
+    # Lamellen nur beim Raffstore (animation 0); Senden beim Loslassen
+    if det.get("animation") in (0, "0") and s.get("shadePosition"):
+        try:
+            lam = round(float(app._state(c, "shadePosition") or 0) * 100)
+        except (TypeError, ValueError):
+            lam = 0
+        blocks.append({"k": "msld", "items": [{"id": "lam", "label": "Lamellen", "value": lam, "min": 0, "max": 100,
+                                               "step": 1, "unit": " %", "track": "lam",
+                                               "cmd": {"uuid": ua, "tmpl": "manualLamelle/{v}"}}]})
+    blocks += [
+        {"k": "row", "act": True, "cells": [
+            {"label": "Ganz auf", "cmd": {"uuid": ua, "cmd": "FullUp"}},
+            {"label": "Beschatten", "cmd": {"uuid": ua, "cmd": "shade"}},
+            {"label": "Ganz ab", "cmd": {"uuid": ua, "cmd": "FullDown"}},
+        ]},
+    ]
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+            "anchor": "bottom", "blocks": blocks}
+
+
+@detail("Gate", rang=11)
+def detail_gate(app, uuid, c, t, route, tab, reihe):
+    ua = c.get("uuidAction")
+    pct = round((app._state(c, "position") or 0) * 100)
+    active = app._state(c, "active") or 0
+    moving = active != 0
+    # Wie die Loxone-App: beschriftete Richtungen "Öffnen"/"Schließen" (Pfeil + Text),
+    # "Stopp" nur waehrend der Fahrt, sonst "Teilweise öffnen" (partiallyOpen, Doku ab 14.2).
+    # Waehrend der Fahrt wippt der Pfeil der Fahrtrichtung (nur Animation an).
+    up = {"label": "Öffnen", "on": active > 0, "cmd": {"uuid": ua, "cmd": "stop" if moving else "open"}}
+    dn = {"label": "Schließen", "on": active < 0, "cmd": {"uuid": ua, "cmd": "stop" if moving else "close"}}
+    status = "Öffnet …" if active > 0 else ("Schließt …" if active < 0 else
+                                           ("Geöffnet" if pct >= 100 else ("Geschlossen" if pct <= 0 else "Teilweise geöffnet")))
+    cell = ({"label": "Stopp", "cmd": {"uuid": ua, "cmd": "stop"}} if moving else
+            {"label": "Teilweise öffnen", "cmd": {"uuid": ua, "cmd": "partiallyOpen"}})
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+        {"k": "shade", "pct": pct, "dir": "open", "lbl": True, "up": up, "down": dn},
+        {"k": "status", "text": status},
+        {"k": "row", "act": True, "cells": [cell]},
+    ]}
+
+
+@detail("Window", rang=31)
+def detail_window(app, uuid, c, t, route, tab, reihe):
+    ua = c.get("uuidAction")
+    pct = round((app._state(c, "position") or 0) * 100)
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+            "anchor": "bottom", "blocks": [
+        {"k": "hero", "icon": "blind"},
+        {"k": "big", "text": f"{pct}%"},
+        {"k": "slider", "icon": "blind", "value": pct, "min": 0, "max": 100, "step": 1,
+         "cmd": {"uuid": ua, "tmpl": "moveToPosition/{v}"}},
+        {"k": "row", "cells": [
+            {"label": "Zu", "cmd": {"uuid": ua, "cmd": "fullclose"}},
+            {"label": "Auf", "cmd": {"uuid": ua, "cmd": "fullopen"}}]},
+    ]}

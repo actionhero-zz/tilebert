@@ -1,9 +1,10 @@
-"""Kacheln: Werte und Anzeigen.
-Aus App._control_item_build verschoben; app ist die
-App (frueher self), W die Modulnamen aus webvisu (Konstanten, Helfer)."""
+"""Kacheln und Detailseiten: Werte und Anzeigen.
+Aus App._control_item_build und App._view_control_body
+verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
+(Konstanten, Helfer)."""
 from __future__ import annotations
 
-from . import W, kachel, kachel_wenn  # noqa: F401
+from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("InfoOnlyDigital", rang=20)
@@ -72,3 +73,70 @@ def kachel_tracker(app, uuid, c, it, t):
               sublabel=(last or "Keine Einträge"))
     if on is not None:
         it["on"] = on
+
+
+# ---- Detailseiten ----
+
+@detail("SystemScheme", rang=0)
+def detail_systemscheme(app, uuid, c, t, route, tab, reihe):
+    return app._view_scheme(uuid, c, route)
+
+
+@detail("Tracker", rang=15)
+def detail_tracker(app, uuid, c, t, route, tab, reihe):
+    lines = app._tracker_lines(c)
+    if not lines:
+        # Hinweis statt Riesenschrift: dezente Zustandsflaeche
+        return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+                "blocks": [{"k": "state", "icon": "list", "tone": "idle", "text": "Keine Einträge",
+                            "sub": "Hier erscheinen die Meldungen des Bausteins"}]}
+    rows = []
+    for ln in lines:
+        ts, txt = app._split_ts(ln)
+        rows.append({"t": W._short_ts(ts), "text": W._trk_text(txt)[0]})
+    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+            "blocks": [{"k": "log", "rows": rows}]}
+
+
+@detail("Meter", rang=16)
+def detail_meter(app, uuid, c, t, route, tab, reihe):
+    det = c.get("details") or {}
+    a = app._fmt_num(app._state(c, "actual"), det.get("actualFormat", "%.1f"))
+    tf = det.get("totalFormat", "%.1f")
+    tot = app._fmt_num(app._state(c, "total"), tf)
+    v = app._big_view(uuid, "info", a or "–", ("Zählerstand " + tot) if tot else "")
+    # Wie die App: Tag/Monat/Jahr (States totalDay/totalMonth/totalYear, Doku v16, optional)
+    kp = [{"l": lb, "v": app._fmt_num(app._state(c, k), tf)}
+          for lb, k in (("Heute", "totalDay"), ("Monat", "totalMonth"), ("Jahr", "totalYear"))
+          if app._fmt_num(app._state(c, k), tf)]
+    if kp:
+        v["blocks"].insert(2, {"k": "kpis", "items": kp})
+    return v
+
+
+@detail("InfoOnlyAnalog", rang=18)
+def detail_infoonlyanalog(app, uuid, c, t, route, tab, reihe):
+    det = c.get("details") or {}
+    # Zahl mit Einheit gross; liefert Loxone zusaetzlich einen Text, steht der klein darunter
+    return app._big_view(uuid, "info",
+                          app._fmt_num(app._state(c, "value"), det.get("format", "%.1f")) or "–",
+                          app._text(c, "textAndIcon") or app._text(c, "text"))
+
+
+@detail("TextState", "InfoOnlyText", rang=19)
+def detail_textstate(app, uuid, c, t, route, tab, reihe):
+    return app._big_view(uuid, "info",
+                          str(app._state(c, "textAndIcon") or app._state(c, "text") or "–"))
+
+
+@detail("InfoOnlyDigital", rang=20)
+def detail_infoonlydigital(app, uuid, c, t, route, tab, reihe):
+    on = bool(app._state(c, "active"))
+    tx = (c.get("details") or {}).get("text") or {}
+    return app._big_view(uuid, "info",
+                          (tx.get("on") if on else tx.get("off")) or ("Ein" if on else "Aus"))
+
+
+@detail("Hourcounter", rang=42)
+def detail_hourcounter(app, uuid, c, t, route, tab, reihe):
+    return app._hours_view(uuid, c, route)

@@ -1,9 +1,10 @@
-"""Kacheln: Sauna und Grillthermometer.
-Aus App._control_item_build verschoben; app ist die
-App (frueher self), W die Modulnamen aus webvisu (Konstanten, Helfer)."""
+"""Kacheln und Detailseiten: Sauna und Grillthermometer.
+Aus App._control_item_build und App._view_control_body
+verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
+(Konstanten, Helfer)."""
 from __future__ import annotations
 
-from . import W, kachel, kachel_wenn  # noqa: F401
+from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("Sauna", rang=46)
@@ -35,3 +36,15 @@ def kachel_steakthermo(app, uuid, c, it, t):
     if app._state(c, "greenAlarmActive") or app._state(c, "yellowAlarmActive") or app._state(c, "timerAlarmActive"):
         it["tone"] = "good"
     it.update(icon="thermo", on=act, nav={"view": "control", "id": uuid}, sublabel=sub)
+
+
+# ---- Detailseiten ----
+
+@detail("Sauna", rang=48)
+def detail_sauna(app, uuid, c, t, route, tab, reihe):
+    return app._sauna_view(c, route)
+
+
+@detail("SteakThermo", rang=49)
+def detail_steakthermo(app, uuid, c, t, route, tab, reihe):
+    return app._steak_view(c, route)
