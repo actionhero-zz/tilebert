@@ -1,5 +1,5 @@
 """Seiten: Zentral-Ansichten (Licht, Beschattung, Fenster ... je Kategorie/Raum), Mitglieder,
-Sammelbefehle, Fenster-Sammelansicht. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
+Sammelbefehle, Fenster-Sammelansicht. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import dienste.audio

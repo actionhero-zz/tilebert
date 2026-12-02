@@ -11,9 +11,9 @@ verbindliche Kurzfassung; die Zeilennummern weiter unten gelten für den Stand v
 
 **Server (`config/app/bin/`), Stand nach Schritt 1.5:**
 ```
-webvisu.py     Start: Logging, Middleware, main(); füllt W
+webvisu.py     Start: Logging, Middleware, main() (Routen eintragen, Dienste starten)
 app.py         App: Zustand und die Methoden, die direkt daran hängen (Werte, Profile, Symbole, Alarme, Befehl)
-gemeinsam.py   Konstanten und reine Helfer (ersetzt W in 1.6)
+gemeinsam.py   Konstanten und reine Helfer
 konfig.py      Pfade an EINER Stelle; Laden und Speichern der Dateien
 pruefen.py     Prüfen vor dem Speichern (_sanitize_*), über gemeinsam und konfig
 miniserver.py  Verbindung, Token, Struktur, Stream, gesicherte Befehle
@@ -29,9 +29,12 @@ Themen-Funktionen haben die Form `fn(app, ...)` (früher App-Methoden). Ausnahme
 `command`, `render` (gleicher Name an anderen Objekten) und die Rückrufe `_on_value`, `_on_weather`,
 `_on_token_refreshed`.
 
-**Importregeln:** Familien und Dienste importieren nie `webvisu` (läuft als `__main__`). Bis Schritt 1.6
-kommen Konstanten und Helfer über `bausteine.W` (von `einrichten(globals())` gefüllt), danach aus
-`gemeinsam.py`. Zustand nur über `app`, keine Modul-Globals. Keine Mixins: Typ-Helfer sind Funktionen
+**Importregeln:** Kein Modul importiert `webvisu` (läuft als `__main__`). Blattmodule (`gemeinsam`,
+`konfig`, `mszeit`, `zugang`, `pruefen`, Bibliotheken) per `from x import name`. Themenmodule
+untereinander nur als Modul (`import dienste.geraete`, Aufruf `dienste.geraete.device_list(app)`):
+zirkelfest, weil der Name erst beim Aufruf gesucht wird. `App` in Typangaben über `TYPE_CHECKING`.
+Zustand über `app`; Modul-Zustand (`global`) nur im eigenen Modul und von außen nur zur Laufzeit
+lesen (`mszeit._MS_OFF`), nie per `from`-Import (sonst veraltete Kopie). Keine Mixins: Typ-Helfer sind Funktionen
 mit `app` als erstem Parameter. Pfade zu LoxBerry/Docker/adb nur in `konfig.py` bzw. `dienste/geraete`
 (Voraussetzung für den Server in der Android-App).
 

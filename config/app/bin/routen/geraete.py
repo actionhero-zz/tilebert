@@ -1,4 +1,4 @@
-"""HTTP: Geraete (Agent, Kiosk, adb, Display, Launcher). Aus webvisu.py verschoben; W = Modulnamen von webvisu."""
+"""HTTP: Geraete (Agent, Kiosk, adb, Display, Launcher). Aus webvisu.py verschoben."""
 from __future__ import annotations
 
 import asyncio

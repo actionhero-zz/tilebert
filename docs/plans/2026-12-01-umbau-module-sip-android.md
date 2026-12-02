@@ -78,6 +78,11 @@ routen/        HTTP-Handler je Thema, duenn
   Golden 0 Abweichungen; POST-Rundlaeufe alt/neu gleich; ws_selftest Teil 5 repariert. Nicht im Simulator
   pruefbar (Echttest vor Release): Audioserver-Verbindung, Kamera/MJPEG. Miniserver-Zeit mit `global` bleibt
   in webvisu (kommt mit 1.6 in einen Zustand an app).
+- 1.6 erledigt (2026-12-02): Miniserver-Zeit nach `mszeit.py` (behob veraltete W-Kopien von
+  `_MS_OFF`/`_IRC_BASE` und einen NameError in der IRC-Kalibrierung, beide aus dem Umbau, nie
+  released), W -> direkte Importe (Blattmodule) bzw. `import paket.modul` (Themenmodule), letzte
+  Definitionen aus webvisu verteilt, `W`/`einrichten` entfernt. webvisu.py: 15100 -> 329 Zeilen.
+  Neu: tools/zeit_selftest.py.
 Fertig, wenn: keine Datei ueber 2.000 Zeilen, Golden + Vertragstest + Quickcheck gruen, Docker-Image baut aus dem Plugin-ZIP.
 
 ## 6. Phase 2: Panel (2 bis 3 Sitzungen)

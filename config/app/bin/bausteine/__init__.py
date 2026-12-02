@@ -9,40 +9,31 @@
 Eine Kachel-Funktion fn(app, uuid, c, it, t) ergaenzt das Kachel-Dict it (on,
 sublabel, icon, nav, cmd ...). Kopf (Name, Raum, Farbe) vorher und Fuss (Status-
 Seite, Sperre, Kategorie-Ampel, Kachel-Optionen) nachher baut weiter
-App._control_item_build in webvisu.py.
+_control_item_build in seiten/ansicht.py.
 
 Eine Detail-Funktion fn(app, uuid, c, t, route, tab, reihe) liefert die ganze
 Ansicht ({"t": "view", ...}); route ist die Route der Seite, tab der gewaehlte
 Reiter, reihe die gemerkte Reihenfolge. Was davor und danach passiert (Verlauf,
-Sperre, verknuepfte Objekte), macht weiter App._view_control in webvisu.py.
+Sperre, verknuepfte Objekte), macht weiter _view_control in seiten/ansicht.py.
 
 rang = Position in der frueheren if/elif-Kette (Kacheln und Details getrennt gezaehlt): Trifft mehr als ein Eintrag zu,
 gewinnt der kleinste Rang (erster Treffer wie vorher).
 
-W: die Modulnamen von webvisu (Konstanten wie SWITCHY, Helfer wie _clean). webvisu
-ruft einrichten(globals()) einmal nach dem Laden auf; so brauchen die Familien
-keinen Import von webvisu (das als __main__ laeuft).
+Familien importieren Konstanten und Helfer direkt (gemeinsam, konfig, mszeit ...) und
+andere Themen als Modul (z. B. seiten.ansicht, dienste.geraete), nie webvisu (laeuft
+als __main__).
 
-Neue Typen bekommen ihre Funktion in der passenden Familie, nicht in webvisu.py.
+Neue Typen bekommen ihre Funktion in der passenden Familie.
 Familien: licht, beschattung, klima, schalten, intercom, audio, werte, sicherheit,
 wecker, energie, garten, wellness, zentral."""
 from __future__ import annotations
 
-import types
 from collections.abc import Callable
 
-W = types.SimpleNamespace()
 _EINTRAEGE: list[tuple[int, Callable[[str], bool], Callable]] = []
 _CACHE: dict = {}
 _DETAILS: list[tuple[int, Callable[[str], bool], Callable]] = []
 _DCACHE: dict = {}
-
-
-def einrichten(namen: dict) -> None:
-    """Modulnamen von webvisu bereitstellen (einmal beim Start)."""
-    W.__dict__.update(namen)
-    _CACHE.clear()
-    _DCACHE.clear()
 
 
 def kachel(*typen: str, rang: int) -> Callable:
@@ -89,7 +80,7 @@ def detail_wenn(bedingung: Callable[[str], bool], *, rang: int) -> Callable:
 
 
 def detail_fuer(t: str | None) -> Callable | None:
-    """Detail-Funktion fuer den Typ t (None = Standardseite in webvisu)."""
+    """Detail-Funktion fuer den Typ t (None = Standardseite)."""
     if t not in _DCACHE:
         _DCACHE[t] = next((fn for _, bed, fn in _DETAILS if bed(t)), None)
     return _DCACHE[t]

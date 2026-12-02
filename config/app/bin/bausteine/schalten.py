@@ -1,7 +1,6 @@
 """Kacheln und Detailseiten: Schalter, Taster, Eingaben.
 Aus App._control_item_build und App._view_control_body
-verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
-(Konstanten, Helfer)."""
+verschoben; app ist die App (frueher self)."""
 from __future__ import annotations
 
 import re
@@ -11,7 +10,7 @@ from urllib.parse import quote, unquote
 from gemeinsam import SWITCHY, _clean
 from mszeit import _ms_now_dt
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel_wenn(lambda t: t in SWITCHY, rang=5)

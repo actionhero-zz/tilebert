@@ -1,14 +1,13 @@
 """Kacheln und Detailseiten: Beschattung, Tore, Fenster.
 Aus App._control_item_build und App._view_control_body
-verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
-(Konstanten, Helfer)."""
+verschoben; app ist die App (frueher self)."""
 from __future__ import annotations
 
 from urllib.parse import unquote
 
 from gemeinsam import JAL, _clean, _pos_pct
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("Jalousie", rang=1)

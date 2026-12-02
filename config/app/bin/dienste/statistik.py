@@ -1,5 +1,5 @@
 """Statistik-Dienst: Loxone-Statistik laden (stat/stat2), Zeilen, Reihen, Diagramme und
-Sparklines; Strompreis-Prognose. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
+Sparklines; Strompreis-Prognose. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import asyncio

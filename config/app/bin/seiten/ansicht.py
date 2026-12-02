@@ -1,5 +1,5 @@
 """Seiten: Ansichten rendern (Route -> Nachricht): Tab, Gruppe, Quellen, Gross-Ansicht,
-Detailseite je Baustein (Registry in bausteine/), Kacheln mit Stil/Warnung, Links, Aufruf per Route. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
+Detailseite je Baustein (Registry in bausteine/), Kacheln mit Stil/Warnung, Links, Aufruf per Route. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import re

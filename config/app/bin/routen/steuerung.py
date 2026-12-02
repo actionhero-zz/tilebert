@@ -1,4 +1,4 @@
-"""HTTP: Steuerung aus Loxone (Modus, Neu laden, Seite, Hinweis, Testtoene). Aus webvisu.py verschoben; W = Modulnamen von webvisu."""
+"""HTTP: Steuerung aus Loxone (Modus, Neu laden, Seite, Hinweis, Testtoene). Aus webvisu.py verschoben."""
 from __future__ import annotations
 
 import asyncio

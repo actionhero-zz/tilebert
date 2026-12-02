@@ -1,6 +1,6 @@
 """Kacheln: Zentralbausteine.
 Aus App._control_item_build verschoben; app ist die
-App (frueher self), W die Modulnamen aus webvisu (Konstanten, Helfer)."""
+App (frueher self)."""
 from __future__ import annotations
 
 import dienste.audio

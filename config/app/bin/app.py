@@ -1,6 +1,6 @@
 """App: Zustand des Servers (Struktur, Werte, Panels, Geraete, Verbindungen) und die Methoden,
 die direkt daran haengen (Werte lesen, Profile, Symbole, Alarme, Befehle). Die Themen liegen als Funktionen fn(app, ...)
-in miniserver, verteilung, seiten/, dienste/. W = Modulnamen von webvisu."""
+in miniserver, verteilung, seiten/, dienste/."""
 from __future__ import annotations
 
 import asyncio

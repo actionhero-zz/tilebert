@@ -1,5 +1,5 @@
 """Front-Dienst: Daten fuer die Startseite (Termine, Wetter, Prognose) zyklisch holen und
-puffern; Loxone-Wetter und Open-Meteo-Umschaltung. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
+puffern; Loxone-Wetter und Open-Meteo-Umschaltung. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import asyncio

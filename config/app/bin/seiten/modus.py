@@ -1,5 +1,5 @@
 """Seiten: Betriebsmodus des Panels (Tag/Nacht/Schoner), Nachtzeit aus Uhr, Sonne oder Loxone,
-Display-Abschaltung, Sensoren, Neu laden. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
+Display-Abschaltung, Sensoren, Neu laden. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import re

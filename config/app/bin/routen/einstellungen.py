@@ -1,4 +1,4 @@
-"""HTTP: System-Einstellungen (Miniserver, Diagnose, Nacht, Audio, Intercom, Wetter, Kalender). Aus webvisu.py verschoben; W = Modulnamen von webvisu."""
+"""HTTP: System-Einstellungen (Miniserver, Diagnose, Nacht, Audio, Intercom, Wetter, Kalender). Aus webvisu.py verschoben."""
 from __future__ import annotations
 
 import asyncio

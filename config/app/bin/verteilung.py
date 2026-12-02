@@ -1,5 +1,5 @@
 """Verteilung: Takt (broadcaster), Ansichten je Verbindung neu rendern und senden,
-langsame Verbindungen drosseln/trennen, Push einzelner Werte, naechtliche Neustarts. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
+langsame Verbindungen drosseln/trennen, Push einzelner Werte, naechtliche Neustarts. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import asyncio

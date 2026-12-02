@@ -1,5 +1,5 @@
 """Seiten: Tabs (Startbelegung, Raster, Titel, Metadaten), Widget-Daten, Ordner, Schnellzeile,
-Status-Chips, Energie-, Intercom- und Player-Bloecke, Bildschirmschoner, Kameras, Bausteintyp-Uebersicht. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
+Status-Chips, Energie-, Intercom- und Player-Bloecke, Bildschirmschoner, Kameras, Bausteintyp-Uebersicht. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import re

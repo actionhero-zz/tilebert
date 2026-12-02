@@ -153,7 +153,8 @@ async def test_stream() -> None:
 
 # --- 4) _auth_rejected -------------------------------------------------------------
 def test_auth_rejected() -> None:
-    import webvisu
+    import webvisu  # noqa: F401  (laedt alle Module wie im Betrieb)
+    import miniserver
 
     class LoxoneAuthError(RuntimeError):
         pass
@@ -161,7 +162,7 @@ def test_auth_rejected() -> None:
     class LoxoneRequestError(RuntimeError):
         pass
 
-    r = webvisu._auth_rejected
+    r = miniserver._auth_rejected
     check("4a 401 der Anmeldung = abgelehnt",
           r(LoxoneAuthError("Authentication failed with status 401: x")))
     check("4b getkey2 HTTP 401 = abgelehnt", r(LoxoneRequestError("getkey2 failed with HTTP 401: {}")))
@@ -251,7 +252,7 @@ async def test_stream_task() -> None:
     miniserver.ms_sysinfo = saved_sys
     check("5g msstatus: bei Verbindung kein Grund/keine Restzeit", d.get("reason") is None and d.get("retryIn") is None, str(d))
 
-    r = webvisu._ms_reason_code
+    r = miniserver._ms_reason_code
     check("5h Grund-Codes: blocked/disabled/update/slots/user_changed",
           r(True, 4003, False) == "blocked" and r(True, 4006, False) == "disabled"
           and r(False, 4007, False) == "update" and r(False, None, True) == "update"

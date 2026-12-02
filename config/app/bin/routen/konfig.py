@@ -1,4 +1,4 @@
-"""HTTP: Konfiguration (Profile, Design, Bausteintypen, Raster, Hintergrund). Aus webvisu.py verschoben; W = Modulnamen von webvisu."""
+"""HTTP: Konfiguration (Profile, Design, Bausteintypen, Raster, Hintergrund). Aus webvisu.py verschoben."""
 from __future__ import annotations
 
 import json

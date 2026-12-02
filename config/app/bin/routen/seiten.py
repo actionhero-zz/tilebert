@@ -1,4 +1,4 @@
-"""HTTP: Seiten und Dateien (Panel, Config, Symbole, Schriften, Manifest, Version). Aus webvisu.py verschoben; W = Modulnamen von webvisu."""
+"""HTTP: Seiten und Dateien (Panel, Config, Symbole, Schriften, Manifest, Version). Aus webvisu.py verschoben."""
 from __future__ import annotations
 
 import asyncio

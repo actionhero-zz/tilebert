@@ -1,5 +1,5 @@
 """WebSocket der Panels: Verbindung annehmen, Navigation, Befehle, Geraete-Meldungen.
-Aus webvisu verschoben; W = Modulnamen von webvisu."""
+Aus webvisu verschoben."""
 from __future__ import annotations
 
 import asyncio

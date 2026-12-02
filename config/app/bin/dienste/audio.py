@@ -1,5 +1,5 @@
 """Audio-Dienst: Audioserver finden und verbinden (Ereignisse, Favoriten, Metadaten),
-Backend je Zone, laufende Wiedergabe. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
+Backend je Zone, laufende Wiedergabe. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import asyncio

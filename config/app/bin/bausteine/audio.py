@@ -1,7 +1,6 @@
 """Kacheln und Detailseiten: Audio.
 Aus App._control_item_build und App._view_control_body
-verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
-(Konstanten, Helfer)."""
+verschoben; app ist die App (frueher self)."""
 from __future__ import annotations
 
 import time

@@ -1,5 +1,5 @@
 """Kamera-Dienst: ein Abruf je Kamera fuer alle Panels (CamHub), MJPEG-Weitergabe an die
-Panels (mjpeg_handler). Aus webvisu verschoben; W = Modulnamen von webvisu."""
+Panels (mjpeg_handler). Aus webvisu verschoben."""
 from __future__ import annotations
 
 import asyncio

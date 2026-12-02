@@ -1,7 +1,6 @@
 """Kacheln und Detailseiten: Klima und Lueftung.
 Aus App._control_item_build und App._view_control_body
-verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
-(Konstanten, Helfer)."""
+verschoben; app ist die App (frueher self)."""
 from __future__ import annotations
 
 import json
@@ -29,7 +28,7 @@ from gemeinsam import (
 )
 from mszeit import _ms_dt, _ms_now_dt
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("IRoomControllerV2", "IRoomController", rang=3)

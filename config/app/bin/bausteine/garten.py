@@ -1,14 +1,13 @@
 """Kacheln und Detailseiten: Garten (Bewaesserung).
 Aus App._control_item_build und App._view_control_body
-verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
-(Konstanten, Helfer)."""
+verschoben; app ist die App (frueher self)."""
 from __future__ import annotations
 
 import time
 
 from gemeinsam import _clean
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("Irrigation", rang=44)

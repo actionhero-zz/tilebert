@@ -23,7 +23,7 @@ der Anlage in AppHub.js (Modul StatisticV2Ext) die Belegung des Befehls:
   Teil V2b  Lesender Probeabruf `raw` der letzten 2 Stunden je Baustein
             (Status, Typ, Groesse, Anfang der Antwort). An der Anlage:
             binaer, je Eintrag uint32 Unix-UTC + float64, little-endian
-            (umgesetzt in webvisu._parse_stat2_bin).
+            (umgesetzt in dienste/statistik.py, _parse_stat2_bin).
 
 Aufruf im Container (liest nur, veraendert nichts, zeigt keine Passwoerter;
 das Token erscheint nur als <JWT>):
