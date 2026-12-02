@@ -73,6 +73,11 @@ routen/        HTTP-Handler je Thema, duenn
   Konstanten fuer die Pruefung liegen in `gemeinsam`, das `konfig` importiert; die Pruefung
   selbst darf deshalb nicht in `konfig.py` (Zirkel), sondern kommt in ein eigenes Modul darueber.
   Bleibt fuer 1.5: Miniserver-Zeit (`_MS_OFF`, `_IRC_BASE` mit `global`), `CamHub`, Handler.
+- 1.5 erledigt (2026-12-02) in Teilschritten a-l: statistik, front, geraete, audio, verteilung,
+  seiten/tabs, seiten/zentral, seiten/modus, seiten/ansicht, miniserver, ws/kamera, App -> app.py. Je Schritt
+  Golden 0 Abweichungen; POST-Rundlaeufe alt/neu gleich; ws_selftest Teil 5 repariert. Nicht im Simulator
+  pruefbar (Echttest vor Release): Audioserver-Verbindung, Kamera/MJPEG. Miniserver-Zeit mit `global` bleibt
+  in webvisu (kommt mit 1.6 in einen Zustand an app).
 Fertig, wenn: keine Datei ueber 2.000 Zeilen, Golden + Vertragstest + Quickcheck gruen, Docker-Image baut aus dem Plugin-ZIP.
 
 ## 6. Phase 2: Panel (2 bis 3 Sitzungen)

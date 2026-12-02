@@ -9,21 +9,24 @@ bei Zweifel `grep -n`. Pfade relativ zu `/home/dietpi/projekte/loxohnepanel`. K�
 Plan mit Begründungen: `docs/plans/2026-12-01-umbau-module-sip-android.md`. Dieser Abschnitt ist die
 verbindliche Kurzfassung; die Zeilennummern weiter unten gelten für den Stand vor dem Umbau.
 
-**Ziel Server (`config/app/bin/`):**
+**Server (`config/app/bin/`), Stand nach Schritt 1.5:**
 ```
-webvisu.py     Start: Logging, App bauen, Routen eintragen
-app.py         App: Zustand, hält die Dienste
-gemeinsam.py   Konstanten und reine Helfer (ersetzt den Namensraum W)
+webvisu.py     Start: Logging, Miniserver-Zeit (global), Middleware, main(); füllt W
+app.py         App: Zustand und die Methoden, die direkt daran hängen (Werte, Profile, Symbole, Alarme, Befehl)
+gemeinsam.py   Konstanten und reine Helfer (ersetzt W in 1.6)
 konfig.py      Pfade an EINER Stelle; Laden und Speichern der Dateien
-pruefen.py     Prüfen vor dem Speichern (_sanitize_*), über gemeinsam und konfig; unbekannte Schlüssel bleiben erhalten
-miniserver.py  Verbindung, Struktur, Befehle
-zugang.py      Passwortschutz, Admin-Sitzungen, CGI-Token, Herkunftspruefung
-verteilung.py  Tick, Senden, Drosseln
-bausteine/     je Familie: Kachel (@kachel), Detail (@detail), Typ-Helfer als Funktionen fn(app, ...)
-seiten/        Tabs, Gruppen, Raster, Widget-Daten, Dashboard
-dienste/       audio, intercom (später SIP), front, statistik, geraete (adb/Agent/Kiosk; darf fehlen)
-routen/        HTTP-Handler je Thema, dünn (URLs und Antworten bleiben gleich)
+pruefen.py     Prüfen vor dem Speichern (_sanitize_*), über gemeinsam und konfig
+miniserver.py  Verbindung, Token, Struktur, Stream, gesicherte Befehle
+verteilung.py  Takt, Rendern und Senden je Verbindung, Drosseln, Push
+zugang.py      Passwortschutz, Admin-Sitzungen, CGI-Token, Herkunftsprüfung
+bausteine/     je Familie: Kachel (@kachel), Detail (@detail), Typ-Helfer fn(app, ...)
+seiten/        tabs (Tabs, Widgets, Blöcke), ansicht (Rendern), zentral, modus (Nacht/Sonne)
+dienste/       statistik, front, audio, kamera (CamHub, MJPEG), geraete (adb/Agent/Kiosk; darf fehlen)
+routen/        HTTP-Handler je Thema und ws (WebSocket), dünn (URLs und Antworten bleiben gleich)
 ```
+Themen-Funktionen haben die Form `fn(app, ...)` (früher App-Methoden). Ausnahmen in `App`: `start`,
+`command`, `render` (gleicher Name an anderen Objekten) und die Rückrufe `_on_value`, `_on_weather`,
+`_on_token_refreshed`.
 
 **Importregeln:** Familien und Dienste importieren nie `webvisu` (läuft als `__main__`). Bis Schritt 1.6
 kommen Konstanten und Helfer über `bausteine.W` (von `einrichten(globals())` gefüllt), danach aus
