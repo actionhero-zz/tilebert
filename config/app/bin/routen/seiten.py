@@ -10,11 +10,11 @@ import os
 import re
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import quote, urlparse
 
 import aiohttp
 from aiohttp import web
-from bausteine import W
 from gemeinsam import (
     _BG_TYPES,
     _LOXLIB_NAME,
@@ -43,6 +43,9 @@ from konfig import (
     LOXLIB_DIR,
     SETTINGS_HTML,
 )
+
+if TYPE_CHECKING:
+    from app import App
 
 
 def _web_load(path: Path, key: tuple) -> tuple:
@@ -185,7 +188,7 @@ async def favicon_handler(request: web.Request) -> web.Response:
 async def manifest_handler(request: web.Request) -> web.Response:
     """Web-App-Manifest: Panel als App vom Home-Bildschirm starten (Vollbild,
     ohne Browserleiste). Startet mit dem Panel, aus dem es angelegt wurde."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     pid = str(request.query.get("panel") or "")
     if not re.match(r"^[a-z0-9_-]{1,40}$", pid):
         pid = ""
@@ -224,7 +227,7 @@ async def font_handler(request: web.Request) -> web.Response:
 
 
 async def icon_handler(request: web.Request) -> web.Response:
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     p = request.query.get("p", "")
     if not _icon_path_ok(p):
         return web.Response(status=400, text="bad icon")
@@ -279,7 +282,7 @@ def _cover_host_ok(u: str) -> bool:
 
 
 async def cover_handler(request: web.Request) -> web.Response:
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     u = request.query.get("u", "")
     if not (u.startswith("http://") or u.startswith("https://")) or not _cover_host_ok(u):
         return web.Response(status=400, text="bad cover")

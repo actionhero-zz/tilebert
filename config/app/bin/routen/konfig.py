@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import json
 import re
+from typing import TYPE_CHECKING
 
 import aiohttp
+import dienste.geraete
+import dienste.statistik
+import seiten.tabs
 import theme_colors
+import verteilung
 from aiohttp import web
-from bausteine import W
 from gemeinsam import (
     _BG_MAX_BYTES,
     _BG_TYPES,
@@ -31,10 +35,13 @@ from pruefen import (
     _sanitize_theme_ui,
 )
 
+if TYPE_CHECKING:
+    from app import App
+
 
 async def api_meta(request: web.Request) -> web.Response:
     """Alle Räume/Kategorien der Anlage + aktuelle Profile (für den Editor)."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     rooms = [{"uuid": ru, "name": _clean(app.rooms[ru].get("name", ""))} for ru in app.rooms_with]
     cats = [{"uuid": cu, "name": _clean(app.cats[cu].get("name", "")),
              "color": app.cats[cu].get("color")}         # Loxone-Voreinstellungsfarbe der Kategorie
@@ -66,7 +73,7 @@ async def api_meta(request: web.Request) -> web.Response:
             "stat": bool(c.get("statistic") or c.get("statisticV2")),
             # Art der Reihe, die die Kachel zeigt (line/digital/counter): die
             # Tagesspanne gibt es nur fuer Linien.
-            "statKind": (W._stat_primary(app, c) or (None, None))[1],
+            "statKind": (dienste.statistik._stat_primary(app, c) or (None, None))[1],
         })
     return web.json_response({
         "rooms": rooms, "cats": cats, "controls": controls,
@@ -90,7 +97,7 @@ async def api_meta(request: web.Request) -> web.Response:
             "iconUrl": app._icon_url(app.rooms[ru].get("image")), "room": True}
            for ru in app.rooms_with],
         "panels": panels,
-        "devices": W._devices_export(app.devices),
+        "devices": dienste.geraete._devices_export(app.devices),
         "wsDevices": sorted({d for d in app.conn_dev.values() if d}),
         "theme": {"ui": {k: v for k, v in (app.theme.get("ui") or {}).items()
                          if k in THEME_UI_KEYS},
@@ -100,7 +107,7 @@ async def api_meta(request: web.Request) -> web.Response:
 
 
 async def api_save_panels(request: web.Request) -> web.Response:
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -117,7 +124,7 @@ async def api_save_panels(request: web.Request) -> web.Response:
         app._write_panels(clean)
     except OSError as err:
         return web.json_response({"ok": False, "error": str(err)}, status=500)
-    n = await W._push(app, {"t": "reload"})   # offene Panels sofort neu laden
+    n = await verteilung._push(app, {"t": "reload"})   # offene Panels sofort neu laden
     log.info("panels.json gespeichert: %d Profile (%d Panels neu geladen)", len(clean), n)
     if weg:
         log.warning("panels.json: nicht übernommen: %s", "; ".join(weg))
@@ -126,7 +133,7 @@ async def api_save_panels(request: web.Request) -> web.Response:
 
 async def api_save_theme(request: web.Request) -> web.Response:
     """Globale Darstellung (theme.json ui) speichern — gilt fuer alle Panels."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -141,7 +148,7 @@ async def api_save_theme(request: web.Request) -> web.Response:
         app._write_theme(clean, clean_cats)
     except OSError as err:
         return web.json_response({"ok": False, "error": str(err)}, status=500)
-    n = await W._push(app, {"t": "reload"})   # offene Panels sofort neu laden
+    n = await verteilung._push(app, {"t": "reload"})   # offene Panels sofort neu laden
     log.info("theme.json (globale Darstellung%s) gespeichert (%d Panels neu geladen)",
              " + Kategorie-Farben" if clean_cats is not None else "", n)
     return web.json_response({"ok": True, "reloaded": n})
@@ -150,14 +157,14 @@ async def api_save_theme(request: web.Request) -> web.Response:
 async def api_types(request: web.Request) -> web.Response:
     """Diagnose: Bausteintypen der Anlage mit Unterstuetzungsstatus. JSON,
     mit ?format=text als lesbare Tabelle fuer den Browser."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     if not app.controls:
         data = {"connected": app.client is not None, "controls": 0, "typeCount": 0,
                 "typesByStatus": {"full": 0, "partial": 0, "none": 0}, "types": [],
                 "unsupportedControls": [],
                 "hint": "Keine Struktur geladen. Miniserver unter /config verbinden."}
     else:
-        data = W.types_overview(app)
+        data = seiten.tabs.types_overview(app)
     if request.query.get("format") == "text":
         lines = [f"tilebert Bausteintypen: {data['controls']} Controls, {data['typeCount']} Typen "
                  f"(voll {data['typesByStatus']['full']}, teilweise {data['typesByStatus']['partial']}, "
@@ -189,7 +196,7 @@ async def api_panel_bg(request: web.Request) -> web.Response:
     if request.query.get("delete"):
         for ext in _BG_TYPES:
             (BG_DIR / f"{pid}.{ext}").unlink(missing_ok=True)
-        await W._push(request.app["app"], {"t": "reload"}, pid)
+        await verteilung._push(request.app["app"], {"t": "reload"}, pid)
         return web.json_response({"ok": True, "url": ""})
     try:
         reader = await request.multipart()
@@ -215,7 +222,7 @@ async def api_panel_bg(request: web.Request) -> web.Response:
     _atomic_bytes = BG_DIR / f".{pid}.tmp"
     _atomic_bytes.write_bytes(data)
     _atomic_bytes.replace(BG_DIR / f"{pid}.{ext}")
-    await W._push(request.app["app"], {"t": "reload"}, pid)   # Panels mit diesem Profil zeigen es sofort
+    await verteilung._push(request.app["app"], {"t": "reload"}, pid)   # Panels mit diesem Profil zeigen es sofort
     return web.json_response({"ok": True, "url": bg_url(pid)})
 
 
@@ -223,7 +230,7 @@ async def api_tab_layout(request: web.Request) -> web.Response:
     """Tab-Editor: wirksame Belegung eines Tabs (gespeicherte Eintraege +
     Vorbefuellung aus Loxone, auto=True) fuer das mitgeschickte, evtl. noch
     ungespeicherte Profil. POST {panel, tab, profile}."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     d = await _json_or_empty(request)
     tab = str(d.get("tab") or "")
     if not (_is_tab(tab) and _is_layout_tab(tab)):
@@ -231,4 +238,4 @@ async def api_tab_layout(request: web.Request) -> web.Response:
     raw = d.get("profile")
     raw = (_sanitize_panels({"x": raw}).get("x") or {}) if isinstance(raw, dict) else None
     prof = app.resolve_profile(str(d.get("panel") or ""), raw)
-    return web.json_response({"ok": True, "items": W._tab_layout(app, tab, prof)})
+    return web.json_response({"ok": True, "items": seiten.tabs._tab_layout(app, tab, prof)})

@@ -2,8 +2,11 @@
 Sammelbefehle, Fenster-Sammelansicht. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
 from __future__ import annotations
 
-from bausteine import W
+import dienste.audio
+import miniserver
 from gemeinsam import LIGHT, _clean, _nach_reihe
+
+import seiten.ansicht
 
 
 def _win_counts(app, c: dict, uuid: str | None = None) -> tuple[int, int]:
@@ -74,7 +77,7 @@ def _zentral_mitglied_an(app, t: str, mu: str) -> bool:
     if t == "CentralLightController":
         return bool(LIGHT.render(app._with_uuid(mu), app.states)["on"])
     if t == "CentralAudioZone":
-        return W._audio_playing(app, mc)
+        return dienste.audio._audio_playing(app, mc)
     if t in ("CentralGate", "CentralWindow"):
         try:
             return round(float(app._state(mc, "position") or 0) * 100) > 0
@@ -164,7 +167,7 @@ def _fenster_reihe(app, c: dict) -> list[int]:
 def _central_cmd(app, uuid: str, cmd: str) -> str:
     """Befehl an einen Zentralbaustein auf selectedcontrols/<alle ids>/<befehl> umstellen.
     Andere Bausteine, schon vollstaendige oder nicht dokumentierte Befehle bleiben."""
-    c = W._resolve_control_by_action(app, uuid) or {}
+    c = seiten.ansicht._resolve_control_by_action(app, uuid) or {}
     rx = app._CENTRAL_CMDS.get(c.get("type"))
     if rx is None or not rx.fullmatch(cmd):
         return cmd
@@ -184,7 +187,7 @@ def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dic
     reihe = route.get("reihe") if isinstance(route, dict) else None
     uuids = _nach_reihe(uuids, reihe if isinstance(reihe, list) else _zentral_reihe(app, c))
     items, on = [], 0
-    its = [W._control_item(app, u, prof, show_room=True) for u in uuids]
+    its = [seiten.ansicht._control_item(app, u, prof, show_room=True) for u in uuids]
     rooms = [it.get("room") or "" for it in its]
     by_room = all(rooms) and len(set(rooms)) == len(rooms)   # Raum nur, wenn eindeutig
     for u, it in zip(uuids, its):
@@ -249,9 +252,9 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
         row = {"id": x["id"], "icon": x["icon"], "label": x["label"], "nav": x["nav"]}
         if t == "CentralAudioZone":
             ps = app._state(mc, "playState")
-            sm = W._sonn_for(app, mc) if mc.get("type") == "AudioZoneV2" else None
-            play = W._audio_playing(app, mc)
-            row["sub"] = W._song(app, mc) or ((sm or {}).get("title") or "")
+            sm = dienste.audio._sonn_for(app, mc) if mc.get("type") == "AudioZoneV2" else None
+            play = dienste.audio._audio_playing(app, mc)
+            row["sub"] = dienste.audio._song(app, mc) or ((sm or {}).get("title") or "")
             row["val"] = "spielt" if play else ("Pause" if ps == 1 else "Aus")
             row["vc"] = "b" if play else ""
             row["on"] = play
@@ -303,7 +306,7 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
         blocks += [{"k": "mlist", "rows": rows, "fade": len(rows) > 3}, {"k": "row", "act": True, "cells": cells}]
     v = {"t": "view", "title": _clean(c.get("name")), "tab": "zentral", "route": route,
          "anchor": "bottom", "blocks": blocks}
-    if gid in W.sec_uuids(app):
+    if gid in miniserver.sec_uuids(app):
         v["secured"] = True
     return v
 

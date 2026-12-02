@@ -6,8 +6,9 @@ import re
 import time
 from datetime import date, datetime
 
+import dienste.geraete
 import loxone_weather
-from bausteine import W
+import verteilung
 from gemeinsam import (
     NIGHT_FROM,
     NIGHT_TO,
@@ -241,7 +242,7 @@ async def switch_mode(app, mode: str) -> list:
                     ent["prefs"] = pr
                 devs = dict(app.devices)
                 devs[name] = ent
-                W._write_devices(app, devs)
+                dienste.geraete._write_devices(app, devs)
             except Exception as err:
                 log.warning("Panel-Wahl von %s nicht zurueckgesetzt: %s", name, err)
         ws_targets = [ws for ws, dev in app.conn_dev.items() if dev == name]
@@ -251,14 +252,14 @@ async def switch_mode(app, mode: str) -> list:
                 if (app.conn_prof.get(ws) or {}).get("id") == profile:
                     sent += 1            # zeigt bereits das richtige Profil
                     continue
-                if await W._send_or_drop(app, ws, {"t": "switch", "panel": profile}):
+                if await verteilung._send_or_drop(app, ws, {"t": "switch", "panel": profile}):
                     sent += 1
             results.append({"panel": name, "profile": profile,
                             "ok": sent > 0, "via": "ws"})
             continue
         agent = by_name.get(name)
         if agent:
-            ok = await W._agent_start(app, agent, profile)
+            ok = await dienste.geraete._agent_start(app, agent, profile)
             results.append({"panel": name, "profile": profile,
                             "ok": ok, "via": "agent"})
         else:

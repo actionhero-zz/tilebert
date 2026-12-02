@@ -15,8 +15,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 import aiohttp
-
-from bausteine import W
+import seiten.modus
+import verteilung
 from gemeinsam import (
     _FULLY_APK_RE,
     _PERSONAL_MODELS,
@@ -866,7 +866,7 @@ async def device_rename(app, old: str, new: str) -> dict:
         _save_devinfo(app)
     drop_kiosk_last(app, old, new)
     _ring_targets_rename(app, old, new)
-    n = await W._push(app, {"t": "setdevice", "name": new}, "", old)
+    n = await verteilung._push(app, {"t": "setdevice", "name": new}, "", old)
     log.info("Geraet umbenannt: '%s' -> '%s' (%d verbunden)", old, new, n)
     return {"ok": old in devs or new in devs or n_info > 0 or n > 0, "online": n}
 
@@ -903,7 +903,7 @@ async def device_delete(app, name: str) -> dict:
         _save_devinfo(app)
     drop_kiosk_last(app, name)
     _ring_targets_rename(app, name, "")
-    n = await W._push(app, {"t": "forget"}, "", name)
+    n = await verteilung._push(app, {"t": "forget"}, "", name)
     log.info("Geraet geloescht: '%s' (%d Steckbrief(e), %d verbunden)", name, len(uids), n)
     return {"ok": had or bool(uids) or n > 0, "online": n}
 
@@ -1006,10 +1006,10 @@ def effective_prefs(app, dev: str, pid: str | None, ignore_dev: bool = False) ->
     d = d if isinstance(d, dict) else {}
     p = d.get("prefs") if isinstance(d.get("prefs"), dict) and not ignore_dev else {}
     td = _type_defaults(app, dev, d)
-    dp = W.panel_dpms(app, pid)
+    dp = seiten.modus.panel_dpms(app, pid)
     base = {**PREF_BASE, **FX_BASE}
     if not dev:                                    # Browser ohne Kennung: Panel-Werte wie bisher
-        night, sens = W.panel_night(app, pid), W.panel_sensors(app, pid)
+        night, sens = seiten.modus.panel_night(app, pid), seiten.modus.panel_sensors(app, pid)
         base.update({"nightDim": night["dim"], "prox": sens["prox"] != "off", "autoBright": sens["auto"],
                      "brightMin": sens["min"], "brightMax": sens["max"]})
     v: dict = {"sound": {}}
@@ -1203,10 +1203,10 @@ def prefs_msg(app, dev: str, pid: str | None) -> dict:
     """Teil der theme-/prefs-Nachricht ans Panel: wirksame Werte."""
     e = effective_prefs(app, dev, pid)
     v = e["v"]
-    sens = W.panel_sensors(app, pid)
+    sens = seiten.modus.panel_sensors(app, pid)
     return {"prefs": {"sound": v["sound"], "chg": [k for k, s in e["src"].items() if s == "geändert"],
                       "caps": device_caps(app, dev) if dev else {}},
-            "night": {**W.panel_night(app, pid), "dim": min(90, v["nightDim"])},
+            "night": {**seiten.modus.panel_night(app, pid), "dim": min(90, v["nightDim"])},
             "sensors": {**sens, "prox": "wake" if v["prox"] else "off", "auto": bool(v["autoBright"]),
                         "min": v["brightMin"], "max": v["brightMax"], "fix": v["brightFix"]},
             "dpmsOff": v["dpmsOff"], "fx": {k: v[k] for k in FX_KEYS}}
@@ -1222,7 +1222,7 @@ async def prefs_push(app, dev: str) -> int:
         if isinstance(prof, dict) and prof.get("bigValues") != m["fx"]["bigValues"]:
             prof["bigValues"] = m["fx"]["bigValues"]   # Werte gross: Kacheln neu aufbauen
             app._dirty = True
-        n += await W._send_all(app, [ws], {"t": "prefs", "prefs": m["prefs"], "night": m["night"],
+        n += await verteilung._send_all(app, [ws], {"t": "prefs", "prefs": m["prefs"], "night": m["night"],
                                          "sensors": m["sensors"], "dpmsOff": m["dpmsOff"], "fx": m["fx"]})
     return n
 

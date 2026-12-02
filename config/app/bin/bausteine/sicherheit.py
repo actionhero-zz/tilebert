@@ -8,6 +8,9 @@ import json
 import re
 from urllib.parse import unquote
 
+import miniserver
+import seiten.ansicht
+import seiten.zentral
 from gemeinsam import (
     _EPOCH_2009,
     AAL_STATUS,
@@ -21,7 +24,7 @@ from gemeinsam import (
 )
 from mszeit import _ms_dt, _ms_now_dt
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("SmokeAlarm", rang=25)
@@ -64,7 +67,7 @@ def kachel_presencedetector(app, uuid, c, it, t):
 
 @kachel("WindowMonitor", rang=32)
 def kachel_windowmonitor(app, uuid, c, it, t):
-    wo, wt = W._win_counts(app, c, uuid)
+    wo, wt = seiten.zentral._win_counts(app, c, uuid)
     it.update(icon="window", on=(wo + wt) > 0, nav={"view": "control", "id": uuid},
               # Gleiches Fenster-Piktogramm wie beim einzelnen Fenster -
               # Sammelmelder ueber mehrere Fenster, daher nur binaer
@@ -122,12 +125,12 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
     # schliesst jemand ein Fenster, springt keine Zeile mehr weg
     reihe = route.get("reihe")
     folge = _nach_reihe(list(range(len(items))),
-                        reihe if isinstance(reihe, list) else W._fenster_reihe(app, c))
+                        reihe if isinstance(reihe, list) else seiten.zentral._fenster_reihe(app, c))
     items = [items[i] for i in folge]
     # Sammel-Ueberwachung: ist ein Eintrag selbst eine Fensterueberwachung
     # (gleicher Name, z. B. "Fensterueberwachung OG"), stehen hier deren
     # Fenster mit der Etage dahinter - und nur, was offen oder gekippt ist
-    sammel = W._fenster_sammel(app, uuid, items)
+    sammel = seiten.zentral._fenster_sammel(app, uuid, items)
     if sammel is not None:
         items = sammel
     # Detail-Schema: grosser Wert, Zeile darunter, Fenster als reine Anzeige-Zeilen
@@ -172,7 +175,7 @@ def detail_presencedetector(app, uuid, c, t, route, tab, reihe):
     bits = [f"Aktiv seit {app._hm_rel(since)} Uhr"] if since else []
     if itxt and itxt.lower() not in ("an", "aus"):
         bits.append(itxt)
-    return W._big_view(app, uuid, "info", "Präsenz aktiv" if on else "Keine Präsenz", " · ".join(bits))
+    return seiten.ansicht._big_view(app, uuid, "info", "Präsenz aktiv" if on else "Keine Präsenz", " · ".join(bits))
 
 
 @detail("Alarm", rang=26)
@@ -404,7 +407,7 @@ async def _nfc_fetch(app, uuid: str, hd) -> None:
     ua = c.get("uuidAction") or uuid
     rows: list = []
     try:
-        code, val = await W._ms_jdev(app, f"sps/io/{ua}/history")
+        code, val = await miniserver._ms_jdev(app, f"sps/io/{ua}/history")
         if code == "200":
             rows = _nfc_rows(app, c, val)
         else:

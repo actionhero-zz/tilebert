@@ -7,9 +7,10 @@ from __future__ import annotations
 from datetime import datetime
 from urllib.parse import quote
 
+import seiten.tabs
 from gemeinsam import _clean
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("Intercom", rang=4)
@@ -48,7 +49,7 @@ def _intercom_live(app, uuid: str, c: dict, route: dict) -> dict:
     # in der Aktionsreihe (einfacher Tipp). Klingelhistorie als Nebenaktion im Kopf.
     bell = bool(app._state(c, "bell"))
     blocks = [{"k": "video", "src": f"/mjpeg?id={quote(uuid)}", "bell": bell,
-               "reconnectH": W._cam_reconnect_h(app, uuid)}] if has_url else \
+               "reconnectH": seiten.tabs._cam_reconnect_h(app, uuid)}] if has_url else \
              [{"k": "state", "icon": "cam", "tone": "crit" if bell else "idle",
                "text": "Es klingelt" if bell else "Kein Video", "sub": "" if bell else "Video-Adresse unter System → Kameras eintragen"}]
     if cells:

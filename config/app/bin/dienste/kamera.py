@@ -6,12 +6,14 @@ import asyncio
 import contextlib
 import re
 import time
+from typing import TYPE_CHECKING
 
 import aiohttp
 from aiohttp import web
-
-from bausteine import W
 from gemeinsam import SINGLE_WAIT_S, log
+
+if TYPE_CHECKING:
+    from app import App
 
 
 class CamHub:
@@ -168,7 +170,7 @@ async def mjpeg_handler(request: web.Request) -> web.StreamResponse:
 
     Eigene ClientSession je Verteiler (nicht icon_session): mit dem SSL-Connector
     der icon_session liefert die Mobotix nur ein Einzelbild statt des Streams."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     uuid = request.query.get("id", "")
     ent = app.intercom_cfg.get(uuid)
     url = ent.get("url") if isinstance(ent, dict) else ent

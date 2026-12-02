@@ -10,7 +10,8 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 
 import aiohttp
-from bausteine import W
+import miniserver
+import seiten.ansicht
 from gemeinsam import (
     STAT_CACHE_MAX,
     STAT_DEFAULT_RANGE,
@@ -52,7 +53,7 @@ async def _stat_load(app, ua: str, ym: str) -> None:
             paths.reverse()
         status, body, seen404 = 0, b"", False
         for i, path in enumerate(paths):
-            status, body, _ = await W._ms_http(app, path, 20)
+            status, body, _ = await miniserver._ms_http(app, path, 20)
             if status == 200:
                 app._stat_doc_path_tried = True   # ein funktionierender Weg ist bekannt
                 if i:
@@ -98,7 +99,7 @@ async def _stat2_load(app, key: tuple, ua: str, gid: str, out: str, span: int) -
     path = f"jdev/sps/getStatistic/{ua}/raw/{now - span - 3600}/{now}/all/{quote(gid)}/{quote(out)}"
     try:
         async with app.stat2_sem:
-            status, body, _ = await W._ms_http(app, path, 30)
+            status, body, _ = await miniserver._ms_http(app, path, 30)
         if status != 200:
             log.info("Statistik V2 %s: HTTP %s", path, status)
         elif not body:
@@ -286,7 +287,7 @@ def chart_blocks(app, uuid: str, rng: str | None = None) -> dict | None:
     if not c or not (c.get("statistic") or c.get("statisticV2")):
         return None
     rng = rng if rng in STAT_RANGES else STAT_DEFAULT_RANGE
-    v = W._view_control_inner(app, uuid)
+    v = seiten.ansicht._view_control_inner(app, uuid)
     big = next((b.get("text") or "" for b in v.get("blocks") or [] if b.get("k") in ("big", "ist")), "")
     return {"control": uuid, "name": _clean(c.get("name")), "value": big,
             "range": rng, "blocks": _stat_blocks(app, c, rng)}
@@ -415,7 +416,7 @@ async def _prognose_load(app, uuid: str, ua: str, stand) -> None:
     sie gehoert; danach neu rendern lassen. Ein Abruffehler legt None ab."""
     eintraege = None
     try:
-        code, wert = await W._ms_jdev(app, f"sps/io/{ua}/getForecasts")
+        code, wert = await miniserver._ms_jdev(app, f"sps/io/{ua}/getForecasts")
         if code == "200":
             eintraege = _prognose_lesen(wert)
             if eintraege is None:

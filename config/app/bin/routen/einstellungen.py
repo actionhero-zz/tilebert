@@ -7,12 +7,17 @@ import re
 import ssl as _ssl
 import time
 from datetime import datetime
+from typing import TYPE_CHECKING
 from urllib.parse import quote, unquote, urlsplit
 
 import aiohttp
+import dienste.audio
 import front_info
+import miniserver
+import seiten.modus
+import seiten.tabs
+import verteilung
 from aiohttp import web
-from bausteine import W
 from gemeinsam import (
     _NOCACHE,
     _SOUND_EXT_BY_MIME,
@@ -45,10 +50,13 @@ from gemeinsam import (
 from konfig import DIAG_FILE, SOUNDS_DIR, _load_cfg, _write_cfg
 from loxone_api.client import LoxoneAuthError
 
+if TYPE_CHECKING:
+    from app import App
+
 
 def _ms_proto_mode(ms: dict) -> str:
     """Auswahl fuer die Oberflaechen: auto | https | http."""
-    if W._ms_proto_auto(ms):
+    if miniserver._ms_proto_auto(ms):
         return "auto"
     return "https" if ms.get("https") else "http"
 
@@ -166,7 +174,7 @@ def _diag_files() -> list:
 
 
 async def api_settings(request: web.Request) -> web.Response:
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     cfg = _load_cfg()
     ms = cfg.get("miniserver", {})
     ic = cfg.get("intercom", {})
@@ -184,7 +192,7 @@ async def api_settings(request: web.Request) -> web.Response:
                 # ploetzlich unaufgefordert piepen.
                 "sound": bool(e.get("sound")),
                 "ringTargets": e.get("ringTargets") if isinstance(e.get("ringTargets"), list) else "walls",
-                "reconnect": W._cam_reconnect_h(app, uuid),
+                "reconnect": seiten.tabs._cam_reconnect_h(app, uuid),
                 "crop": _clean_crop(e.get("crop")),
                 # Eigener hochgeladener Klingelton (MP3/OGG/WAV/M4A/AAC) statt
                 # des generischen Weckertons - nur der Vorhanden-Status, die
@@ -203,14 +211,14 @@ async def api_settings(request: web.Request) -> web.Response:
             "user": ms.get("user") or os.environ.get("LOXPANEL_MS_USER", ""),
             "port": ms.get("port", 443),
             # wirksames Schema (gespeichert/erkannt oder alt aus dem Port) und Auswahl auto|https|http
-            "https": W._ms_https(ms.get("port", 443), ms.get("https")),
+            "https": miniserver._ms_https(ms.get("port", 443), ms.get("https")),
             "httpsMode": _ms_proto_mode(ms),
             "verify_tls": bool(ms.get("verify_tls", False)),
             "hasPass": bool(ms.get("pass")) or env_ms,
         },
         "intercoms": intercoms,
         "cameras": cameras,
-        "audiometa": {"servers": [W._audio_server_info(app, hp) for hp in sorted(set(app.mediaservers.values()))]},
+        "audiometa": {"servers": [dienste.audio._audio_server_info(app, hp) for hp in sorted(set(app.mediaservers.values()))]},
         "calendar": {
             # Quellen normalisiert (inkl. Migration einer alten einzelnen
             # ical_url), damit die Einstellungsseite genau das sieht, womit der
@@ -236,7 +244,7 @@ async def api_settings(request: web.Request) -> web.Response:
             "weather_om": cal.get("weather_om") is True,
             "wx_active": app._wx_source,
             "wx_fields": _wx_fields((app._front or {}).get("weather")),
-            "sun": W._sun_block(app),
+            "sun": seiten.modus._sun_block(app),
             # Screensaver-Kamera ("Fenster zur Aussenwelt"): nur relevant/anzeigbar,
             # wenn kein iCal genutzt wird - die UI blendet das Feld sonst aus.
             "screensaverIntercom": cal.get("screensaverIntercom") or "",
@@ -248,7 +256,7 @@ async def api_settings(request: web.Request) -> web.Response:
                   "source": _night_source(app.night_cfg),
                   "from": _hhmm_clean((app.night_cfg or {}).get("from"), NIGHT_FROM) or NIGHT_FROM,
                   "to": _hhmm_clean((app.night_cfg or {}).get("to"), NIGHT_TO) or NIGHT_TO,
-                  "options": W.night_control_options(app)},
+                  "options": seiten.modus.night_control_options(app)},
         "connected": app.client is not None,
         "nControls": len(app.controls),
         "cmdWatch": app.cmd_watch,
@@ -259,22 +267,22 @@ async def api_msstatus(request: web.Request) -> web.Response:
     """Verbindung zum Miniserver fuer die Startseite: up = Stream laeuft,
     since = Beginn des aktuellen Zustands (ms), lastRx = Sekunden seit der
     letzten Nachricht des Miniservers (None ohne Stream)."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     rx = getattr(app.ws, "_last_rx", 0) if app.ws else 0
     return web.json_response({
-        "configured": bool(app.host), "up": app.ms_up, "ok": W.ms_ok(app),
+        "configured": bool(app.host), "up": app.ms_up, "ok": miniserver.ms_ok(app),
         "since": int((app.ms_up_since if app.ms_up else app.ms_down_since) * 1000),
         "lastRx": round(time.monotonic() - rx, 1) if (app.ms_up and rx) else None,
         # Nur bei Trennung: Grund-Code + Sekunden bis zum naechsten Versuch (None = laeuft gerade)
         "reason": None if app.ms_up else (app.ms_reason or None),
         "retryIn": (max(0, int(app.ms_next_retry - time.time()))
                     if (not app.ms_up and app.ms_next_retry) else None),
-        "sys": await W.ms_sysinfo(app),
+        "sys": await miniserver.ms_sysinfo(app),
     }, headers=_NOCACHE)
 
 
 async def api_settings_ms(request: web.Request) -> web.Response:
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -303,15 +311,15 @@ async def api_settings_ms(request: web.Request) -> web.Response:
     if isinstance(want, bool):
         ms["https"] = want
         ms.pop("https_auto", None)
-    elif want == "auto" or ms["port"] != alt_port or W._ms_proto_auto(ms):
+    elif want == "auto" or ms["port"] != alt_port or miniserver._ms_proto_auto(ms):
         ms["https_auto"] = True
         ms.pop("https", None)
     found = None
     if ms.get("https_auto"):
-        found = await W._ms_detect_https(host, ms["port"])
+        found = await miniserver._ms_detect_https(host, ms["port"])
         if found is not None:
             ms["https"] = found            # Ergebnis merken, Auswahl bleibt "Automatisch"
-    proto = {"mode": _ms_proto_mode(ms), "https": W._ms_https(ms["port"], ms.get("https")),
+    proto = {"mode": _ms_proto_mode(ms), "https": miniserver._ms_https(ms["port"], ms.get("https")),
              "port": ms["port"], "detected": found is not None}
     ms["verify_tls"] = bool(data.get("verify_tls"))
     if data.get("pass"):                       # leer = altes Passwort behalten
@@ -332,7 +340,7 @@ async def api_settings_ms(request: web.Request) -> web.Response:
     except OSError as err:
         return web.json_response({"ok": False, "error": str(err)}, status=500)
     try:
-        n = await W.reconnect(app)
+        n = await miniserver.reconnect(app)
         log.info("Miniserver-Settings gespeichert, verbunden (%d Controls)", n)
         return web.json_response({"ok": True, "connected": True, "nControls": n, "proto": proto})
     except Exception as err:
@@ -347,14 +355,14 @@ async def api_settings_ms(request: web.Request) -> web.Response:
 async def _ms_pruefen(ms: dict) -> tuple[str, str] | None:
     """Miniserver-Zugang probeweise anmelden (eigener Client, App-Zustand unberuehrt).
     None = ok, sonst (Art, Meldung): auth | cert | unreachable | other."""
-    c = W._make_client(ms["host"], ms["user"], ms["pass"], ms.get("port", 443), ms.get("verify_tls", False),
+    c = miniserver._make_client(ms["host"], ms["user"], ms["pass"], ms.get("port", 443), ms.get("verify_tls", False),
                      ms.get("https"))
     try:
         async with asyncio.timeout(20):
             await c.__aenter__()
             k2 = await c.getkey2()
-            jwt = await W._getjwt(c, probe=True)
-            await W._ms_token_frei(c, jwt, ms["user"], getattr(k2, "hashAlg", "SHA1"))
+            jwt = await miniserver._getjwt(c, probe=True)
+            await miniserver._ms_token_frei(c, jwt, ms["user"], getattr(k2, "hashAlg", "SHA1"))
     except LoxoneAuthError:
         return ("auth", "Anmeldung abgelehnt: Benutzer oder Kennwort falsch.")
     except (_ssl.SSLCertVerificationError, aiohttp.ClientConnectorCertificateError):
@@ -378,7 +386,7 @@ async def _ms_pruefen(ms: dict) -> tuple[str, str] | None:
 
 async def api_settings_cmdwatch(request: web.Request) -> web.Response:
     """Befehls-Monitoring (Zustellkontrolle) an/aus; wirkt sofort auf allen verbundenen Panels."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -392,12 +400,12 @@ async def api_settings_cmdwatch(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": str(err)}, status=500)
     app.cmd_watch = _cmd_watch_config()
     for ws in list(app.conn_route):
-        await W._send_or_drop(app, ws, {"t": "cmdwatch", "on": app.cmd_watch})
+        await verteilung._send_or_drop(app, ws, {"t": "cmdwatch", "on": app.cmd_watch})
     log.info("Befehls-Monitoring %s", "an" if on else "aus")
     return web.json_response({"ok": True})
 
 
-def _diag_info(app: "W.App") -> dict:
+def _diag_info(app: "App") -> dict:
     files = _diag_files()
     return {"ok": True, "on": app.diag, "size": sum(f.stat().st_size for f in files),
             "max": DIAG_MAX * (DIAG_KEEP + 1)}
@@ -405,7 +413,7 @@ def _diag_info(app: "W.App") -> dict:
 
 async def api_settings_diag(request: web.Request) -> web.Response:
     """Diagnose-Log: GET Zustand + Groesse, POST {on} an/aus (wirkt sofort, auch an den Panels)."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     if request.method == "POST":
         try:
             data = await request.json()
@@ -421,7 +429,7 @@ async def api_settings_diag(request: web.Request) -> web.Response:
         app.diag = on
         app._diag_next = 0.0
         _diag_apply(on)
-        await W._send_all(app, app.conn_route, {"t": "diag", "on": on})
+        await verteilung._send_all(app, app.conn_route, {"t": "diag", "on": on})
     return web.json_response(_diag_info(app))
 
 
@@ -438,7 +446,7 @@ async def api_settings_diag_download(request: web.Request) -> web.StreamResponse
 
 async def api_settings_diag_clear(request: web.Request) -> web.Response:
     """Log-Dateien loeschen; laeuft das Log, beginnt es leer weiter."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     was = app.diag
     _diag_apply(False)
     for f in _diag_files():
@@ -454,7 +462,7 @@ async def api_settings_diag_clear(request: web.Request) -> web.Response:
 async def api_settings_night(request: web.Request) -> web.Response:
     """Nachtquelle: source = loxone (Betriebsmodus/Baustein in `control`), sun
     (Sonnenzeiten) oder clock (feste Uhrzeit `from`..`to`, HH:MM)."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -497,7 +505,7 @@ async def api_settings_night(request: web.Request) -> web.Response:
 async def api_settings_audiometa(request: web.Request) -> web.Response:
     """Audioserver-Live-Daten (Gen-2-Event-Kanal) je Audioserver an/aus (`off` =
     abgeschaltete Hostnamen). Adressen werden automatisch aus der Struktur gelesen."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -527,7 +535,7 @@ async def api_settings_audiometa(request: web.Request) -> web.Response:
 
 
 async def api_settings_intercom(request: web.Request) -> web.Response:
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -610,9 +618,9 @@ async def api_settings_intercom(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": str(err)}, status=500)
     app.intercom_cfg = _intercom_config()
     log.info("Intercom-Settings gespeichert (%d Einträge)", len(ic))
-    _cm = {"t": "camcrop", "map": W.cam_crops(app)}
+    _cm = {"t": "camcrop", "map": seiten.tabs.cam_crops(app)}
     for _ws in list(app.conn_route):
-        app._spawn(W._send_or_drop(app, _ws, _cm))     # Ausschnitt sofort an alle Panels
+        app._spawn(verteilung._send_or_drop(app, _ws, _cm))     # Ausschnitt sofort an alle Panels
     return web.json_response({"ok": True})
 
 
@@ -621,7 +629,7 @@ async def api_settings_intercom_sound(request: web.Request) -> web.Response:
     den generischen Wecker-Ton, solange 'Ton bei Klingeln' fuer sie aktiv ist
     (siehe api_settings_intercom). multipart/form-data: Feld 'id' (UUID) +
     Feld 'file' (Audiodatei, max. 5 MB, mp3/ogg/wav/m4a/aac)."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         reader = await request.multipart()
     except Exception:
@@ -746,7 +754,7 @@ async def api_settings_weather(request: web.Request) -> web.Response:
     (wirkt nur ohne Loxone-Wetterdienst), lat/lon = eingetragener Standort
     (leer = Standort des Miniservers; gilt fuer Sonnenzeiten und Open-Meteo).
     Nur mitgeschickte Felder werden geschrieben; ein aelteres `ms` wird ignoriert."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -777,7 +785,7 @@ async def api_settings_weather(request: web.Request) -> web.Response:
 
 async def api_settings_calendar(request: web.Request) -> web.Response:
     """Kalender (iCal-Abos) + Wetter (Open-Meteo-Koordinaten) fuer die Front."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -850,7 +858,7 @@ async def api_settings_calendar(request: web.Request) -> web.Response:
     # periodischen Front-Pushes) - offene Panels bekommen eine Aenderung sonst
     # erst nach der naechsten eigenen Neuverbindung mit. Reload wie bei den
     # anderen Einstellungsseiten (Panels/Darstellung).
-    n = await W._push(app, {"t": "reload"})
+    n = await verteilung._push(app, {"t": "reload"})
     log.info("Kalender/Wetter gespeichert (%d iCal-Abo(s), Wetter %s, Screensaver-Kamera %s; %d Panels neu geladen)",
              len(front_info.calendar_sources(cal)),
              "gesetzt" if cal.get("lat") is not None else "leer",
@@ -864,7 +872,7 @@ async def api_msio(request: web.Request) -> web.Response:
     (`?list=in|out` -> jdev/sps/enumin|enumout). Fuer Bewegungs-/Praesenz-
     melder ohne Visualisierungs-Haken. Schaltet nichts - es gibt keinen Pfad
     fuer Werte, nur /state und die beiden Listen."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     lst = request.query.get("list", "")
     name = (request.query.get("name") or "").strip()
     if lst in ("in", "out"):
@@ -874,7 +882,7 @@ async def api_msio(request: web.Request) -> web.Response:
     else:
         return web.json_response({"ok": False, "error": "name= oder list=in|out"}, status=400)
     try:
-        code, val = await W._ms_jdev(app, path, 8)
+        code, val = await miniserver._ms_jdev(app, path, 8)
     except Exception as err:
         return web.json_response({"ok": False, "error": str(err)})
     return web.json_response({"ok": code == "200", "code": code, "path": path, "value": val})

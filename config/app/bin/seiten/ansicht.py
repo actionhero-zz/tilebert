@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from urllib.parse import quote
 
-from bausteine import W, detail_fuer, kachel_fuer
+import dienste.audio
+import dienste.statistik
+from bausteine import detail_fuer, kachel_fuer
 from gemeinsam import (
     _ANALOG,
     _BIGNUM_RE,
@@ -24,6 +26,9 @@ from gemeinsam import (
     _tile_number,
     log,
 )
+
+import seiten.tabs
+import seiten.zentral
 
 
 def _room_ok(app, uuid: str, prof: dict | None) -> bool:
@@ -196,7 +201,7 @@ def _apply_tile_style(app, it: dict, uuid: str, prof: dict | None) -> dict:
     c = app.controls.get(uuid) or {}
     if rng in STAT_RANGES and (c.get("statistic") or c.get("statisticV2")):
         style = ov.get("chartStyle") if ov.get("chartStyle") in STAT_TILE_STYLES else "trend"
-        sp = W._stat_spark(app, c, rng, style)
+        sp = dienste.statistik._stat_spark(app, c, rng, style)
         if sp:
             it["spark"] = sp
     return it
@@ -231,10 +236,10 @@ def _view_tab(app, tab: str, prof: dict | None = None) -> dict:
     if _is_layout_tab(tab):
         # Kachel-Raster (2x2 oder 3x3 je Seite) wie das Dashboard: Kacheln und
         # Widgets. Raum-Tab: Raumname steht schon im Tab, nicht an jeder Kachel.
-        cells = W._tab_layout(app, tab, prof)
-        wd = W._widgets_data(app, cells, prof, show_room=not tab.startswith("room:"))
+        cells = seiten.tabs._tab_layout(app, tab, prof)
+        wd = seiten.tabs._widgets_data(app, cells, prof, show_room=not tab.startswith("room:"))
         g = _grid((((prof or {}).get("layouts") or {}).get(tab) or {}).get("grid"), (prof or {}).get("grid", 3))
-        return {"t": "view", "layout": "cells", "grid": g, "title": W._tab_title(app, tab, prof), "tab": tab,
+        return {"t": "view", "layout": "cells", "grid": g, "title": seiten.tabs._tab_title(app, tab, prof), "tab": tab,
                 "route": {"view": "tab", "tab": tab}, "cells": cells, "wd": wd,
                 "items": list(wd["tiles"].values())}
     return {"t": "view", "title": "", "tab": tab, "route": {"view": "tab", "tab": tab}, "items": []}
@@ -263,7 +268,7 @@ def _view_group(app, route: dict, prof: dict | None = None) -> dict:
         uuids = [m.get("uuid") for m in members
                  if m.get("uuid") in app.controls and _shown(app, m.get("uuid"), prof)]
         title = _clean(c.get("name")); tab = "zentral"
-        cv = W._central_view(app, gid, c, uuids, prof, route)
+        cv = seiten.zentral._central_view(app, gid, c, uuids, prof, route)
         if cv:
             return cv
         if c.get("type") == "CentralAudioZone":
@@ -292,7 +297,7 @@ def _view_sources(app, uuid: str) -> dict:
     # Nur wenn der Kanal die Favoriten auch liefern darf: ein gekoppelter
     # Audioserver ohne geglueckte Anmeldung (oder unklare Kopplung) schickt keine (dieselbe Bedingung
     # wie beim Anfordern in prime_favs) -> dann die des Miniservers.
-    _cl, _pid = W._audio_client_for(app, c) if c.get("type") in ("AudioZone", "AudioZoneV2") else (None, None)
+    _cl, _pid = dienste.audio._audio_client_for(app, c) if c.get("type") in ("AudioZone", "AudioZoneV2") else (None, None)
     if _cl is not None and _pid is not None and (_cl.paired is False or _cl.authed):
         favs = _cl.favs.get(_pid, [])
         items = [{"label": f["name"],
@@ -306,7 +311,7 @@ def _view_sources(app, uuid: str) -> dict:
                 "blocks": [{"k": "title", "text": _clean(c.get("name")), "sub": "Musikauswahl"},
                            {"k": "head", "text": "Favoriten"}, body]}
 
-    favs = W._audio_favs(app, c)
+    favs = dienste.audio._audio_favs(app, c)
 
     def strip(items):
         return {"k": "favs", "wrap": True, "items": [
@@ -431,10 +436,10 @@ def _view_control(app, uuid: str, rng: str | None = None, chart: bool = False,
     if tab == "prognose" and c.get("type") == "SpotPriceOptimizer":
         return _with_head(app, {"t": "view", "title": _clean(c.get("name")),
                 "route": {"view": "control", "id": uuid, "tab": "prognose"},
-                "blocks": W.prognose_bloecke(app, uuid, c)}, c)
+                "blocks": dienste.statistik.prognose_bloecke(app, uuid, c)}, c)
     if chart and (c.get("statistic") or c.get("statisticV2")):
         # Eigene Verlaufs-Seite (aus der Aktionsreihe der Detailseite geoeffnet)
-        cb = W.chart_blocks(app, uuid, rng) or {}
+        cb = dienste.statistik.chart_blocks(app, uuid, rng) or {}
         blocks = ([{"k": "status", "text": cb["value"]}] if cb.get("value") else []) + (cb.get("blocks") or [])
         return _with_head(app, {"t": "view", "title": _clean(c.get("name")),
                 "route": {"view": "control", "id": uuid, "chart": 1, "range": cb.get("range") or STAT_DEFAULT_RANGE},
@@ -456,7 +461,7 @@ def _view_control(app, uuid: str, rng: str | None = None, chart: bool = False,
     # Aufzeichnung hat. Nur bei Block-Seiten; die Route traegt dann den Zeitraum.
     if (c.get("statistic") or c.get("statisticV2")) and isinstance(v.get("blocks"), list):
         rng = rng if rng in STAT_RANGES else STAT_DEFAULT_RANGE
-        charts = W._stat_blocks(app, c, rng)
+        charts = dienste.statistik._stat_blocks(app, c, rng)
         if charts:
             # Verlauf NIE unter dem Wert, sondern immer eine Ebene tiefer: Nebenaktion
             # rechts oben im Kopf (siehe _with_head), kein Knopf in der Aktionsreihe.
@@ -660,11 +665,11 @@ def aufruf_route(app, route: dict) -> dict:
         uid = r.get("id")
         c = app.controls.get(uid) if isinstance(uid, str) else None
         reihe = None
-        if c and r.get("view") == "group" and r.get("kind") == "central" and W._zentral_stand_da(app, c):
-            reihe = W._zentral_reihe(app, c)
+        if c and r.get("view") == "group" and r.get("kind") == "central" and seiten.zentral._zentral_stand_da(app, c):
+            reihe = seiten.zentral._zentral_reihe(app, c)
         elif c and r.get("view") == "control" and c.get("type") == "WindowMonitor" \
                 and app._state(c, "windowStates") is not None:
-            reihe = W._fenster_reihe(app, c)
+            reihe = seiten.zentral._fenster_reihe(app, c)
     except Exception:
         log.exception("aufruf_route fehlgeschlagen fuer route %s", r)
         reihe = None

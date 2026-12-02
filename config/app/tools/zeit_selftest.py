@@ -14,9 +14,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
 
+import gemeinsam  # noqa: E402
 import miniserver  # noqa: E402
 import mszeit  # noqa: E402
-import webvisu  # noqa: E402,F401  (fuellt W)
+import webvisu  # noqa: E402,F401  (laedt alle Module wie im Betrieb)
 from bausteine import klima  # noqa: E402
 
 ok = True
@@ -44,7 +45,7 @@ def main() -> int:
     app = _App()
     app.host, app._irc_cal = "test", {}
     sent = time.time() - 5
-    loc, utc = mszeit._s2009_local(sent), int(sent) - miniserver.W._EPOCH_2009
+    loc, utc = mszeit._s2009_local(sent), int(sent) - gemeinsam._EPOCH_2009
     app._irc_cal["su"] = ("u", 1, 3600, sent, True)
     mszeit._irc_base_set("utc")
     saved = miniserver._irc_base_store

@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote, unquote
 
+import seiten.ansicht
 from gemeinsam import (
     _TS_RE,
     _WIN_CLOSED,
@@ -17,7 +18,7 @@ from gemeinsam import (
     _trk_text,
 )
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("InfoOnlyDigital", rang=20)
@@ -64,7 +65,7 @@ def kachel_textstate_infoonlytext(app, uuid, c, it, t):
 def kachel_systemscheme(app, uuid, c, it, t):
     # Kachel oeffnet die volle Schema-Ansicht (Hintergrundbild + Live-Werte).
     # Als Sublabel den Hauptbaustein (details.mainControl) zeigen, sonst Hinweis.
-    main = W._resolve_control(app, (c.get("details") or {}).get("mainControl"))
+    main = seiten.ansicht._resolve_control(app, (c.get("details") or {}).get("mainControl"))
     sub = (_scheme_value(app, main).get("text") if main else "") or "Anlagenschema"
     it.update(icon="central", sublabel=sub, nav={"view": "control", "id": uuid})
 
@@ -117,7 +118,7 @@ def detail_meter(app, uuid, c, t, route, tab, reihe):
     a = app._fmt_num(app._state(c, "actual"), det.get("actualFormat", "%.1f"))
     tf = det.get("totalFormat", "%.1f")
     tot = app._fmt_num(app._state(c, "total"), tf)
-    v = W._big_view(app, uuid, "info", a or "–", ("Zählerstand " + tot) if tot else "")
+    v = seiten.ansicht._big_view(app, uuid, "info", a or "–", ("Zählerstand " + tot) if tot else "")
     # Wie die App: Tag/Monat/Jahr (States totalDay/totalMonth/totalYear, Doku v16, optional)
     kp = [{"l": lb, "v": app._fmt_num(app._state(c, k), tf)}
           for lb, k in (("Heute", "totalDay"), ("Monat", "totalMonth"), ("Jahr", "totalYear"))
@@ -131,14 +132,14 @@ def detail_meter(app, uuid, c, t, route, tab, reihe):
 def detail_infoonlyanalog(app, uuid, c, t, route, tab, reihe):
     det = c.get("details") or {}
     # Zahl mit Einheit gross; liefert Loxone zusaetzlich einen Text, steht der klein darunter
-    return W._big_view(app, uuid, "info",
+    return seiten.ansicht._big_view(app, uuid, "info",
                           app._fmt_num(app._state(c, "value"), det.get("format", "%.1f")) or "–",
                           app._text(c, "textAndIcon") or app._text(c, "text"))
 
 
 @detail("TextState", "InfoOnlyText", rang=19)
 def detail_textstate(app, uuid, c, t, route, tab, reihe):
-    return W._big_view(app, uuid, "info",
+    return seiten.ansicht._big_view(app, uuid, "info",
                           str(app._state(c, "textAndIcon") or app._state(c, "text") or "–"))
 
 
@@ -146,7 +147,7 @@ def detail_textstate(app, uuid, c, t, route, tab, reihe):
 def detail_infoonlydigital(app, uuid, c, t, route, tab, reihe):
     on = bool(app._state(c, "active"))
     tx = (c.get("details") or {}).get("text") or {}
-    return W._big_view(app, uuid, "info",
+    return seiten.ansicht._big_view(app, uuid, "info",
                           (tx.get("on") if on else tx.get("off")) or ("Ein" if on else "Aus"))
 
 
@@ -234,7 +235,7 @@ def _view_scheme(app, uuid: str, c: dict, route: dict) -> dict:
             src += "&v=" + str(det["imageVersion"])
     items = []
     for ref in (det.get("controlReferences") or []):
-        rc = W._resolve_control(app, ref.get("uuidAction"))
+        rc = seiten.ansicht._resolve_control(app, ref.get("uuidAction"))
         if not rc:
             continue
         val = _scheme_value(app, rc)

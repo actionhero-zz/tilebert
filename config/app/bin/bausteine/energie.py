@@ -7,10 +7,12 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
+import dienste.statistik
+import seiten.tabs
 from gemeinsam import _EPOCH_2009, _clean, _spot_zeit
 from mszeit import _ms_dt
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("Fronius", rang=11)
@@ -22,7 +24,7 @@ def kachel_fronius(app, uuid, c, it, t):
 
 @kachel("SpotPriceOptimizer", rang=36)
 def kachel_spotpriceoptimizer(app, uuid, c, it, t):
-    preis = app._fmt_num(W._spot_num(app, c, "current"), (c.get("details") or {}).get("format"))
+    preis = app._fmt_num(dienste.statistik._spot_num(app, c, "current"), (c.get("details") or {}).get("format"))
     an = bool(app._state(c, "active"))
     it.update(icon="central", on=an, nav={"view": "control", "id": uuid},
               sublabel=" · ".join(x for x in ("Ein" if an else "", preis) if x) or "Aus")
@@ -110,7 +112,7 @@ def detail_efm(app, uuid, c, t, route, tab, reihe):
     if vals:
         rows.append({"k": "head", "text": "Verbraucher und Quellen"})
         rows += [{"k": "status", "text": f"{label}: {app._fmt_num(v, fmt)}"} for label, v in vals]
-    eb = W.energy_blocks(app, uuid)   # Radial auch beim Antippen (4"-Panel ohne Split)
+    eb = seiten.tabs.energy_blocks(app, uuid)   # Radial auch beim Antippen (4"-Panel ohne Split)
     if eb:
         # Radial gross, darunter bis zu drei Kennzahlen als kleine Kacheln
         kp = []
@@ -208,7 +210,7 @@ def _spot_naechster_einsatz(app, uuid: str, c: dict) -> str:
     bis 05:00"; leer ohne eingeplante Zeit, die noch nicht vorbei ist."""
     jetzt = time.time()
     von = bis = None
-    for s, e, _, geplant in W.strompreis_prognose(app, uuid, c)[0] or []:
+    for s, e, _, geplant in dienste.statistik.strompreis_prognose(app, uuid, c)[0] or []:
         if von is None:
             if geplant and e > jetzt:
                 von, bis = s, e
@@ -234,7 +236,7 @@ def _spot_view(app, uuid, c, route):
     ua = c.get("uuidAction")
     det = c.get("details") or {}
     an = bool(app._state(c, "active"))
-    preis = app._fmt_num(W._spot_num(app, c, "current"), det.get("format"))
+    preis = app._fmt_num(dienste.statistik._spot_num(app, c, "current"), det.get("format"))
     blocks = [{"k": "hero", "icon": "central"},
               {"k": "big", "text": preis or "–", **({"tone": "good"} if an else {})},
               {"k": "status", "text": "Ausgang ein" if an else "Ausgang aus"}]
@@ -248,9 +250,9 @@ def _spot_view(app, uuid, c, route):
     # gibt die Logik einen vor, steht sein Wert fest darin (beim Bedarf 0)
     stufen, vorlage = [], {}
     for name, label, wert, logik, schritt, minimum in (
-            ("bedarf", "Bedarf", W._spot_num(app, c, "demand"), det.get("demandByLogic"), 0.25,
+            ("bedarf", "Bedarf", dienste.statistik._spot_num(app, c, "demand"), det.get("demandByLogic"), 0.25,
              0.25),
-            ("zeitraum", "Zeitraum", W._spot_num(app, c, "period"), det.get("periodByLogic"),
+            ("zeitraum", "Zeitraum", dienste.statistik._spot_num(app, c, "period"), det.get("periodByLogic"),
              1, 1)):
         if wert is None:
             continue
@@ -263,7 +265,7 @@ def _spot_view(app, uuid, c, route):
             b.update(name=name, value=max(wert, minimum), step=schritt, min=minimum)
             vorlage[name] = "{" + name + "}"
         stufen.append(b)
-    mrt = W._spot_num(app, c, "minRuntime")
+    mrt = dienste.statistik._spot_num(app, c, "minRuntime")
     if mrt is not None:
         stufen.append({"k": "stepper", "label": "Mindestlaufzeit", "value": mrt, "unit": "h",
                        **({"sub": "von der Logik vorgegeben"} if det.get("minRuntimeByLogic") else {})})
@@ -342,7 +344,7 @@ def _em2_view_old(app, uuid: str, c: dict, route: dict) -> dict:
         mn = app._state(c, "MinSoc")
         kp.append({"l": "Ladestand" + (f" · Reserve {app._fmt_num(mn, '%.0f')} %" if mn is not None else ""),
                    "v": app._fmt_num(soc, "%.0f %%")})
-    eb = W.energy_blocks(app, uuid)
+    eb = seiten.tabs.energy_blocks(app, uuid)
     head = ([{"k": "eflow", "e": eb}] if eb else
             [{"k": "big", "text": (app._fmt_num(p, "%.2f kW") if p is not None else "–")},
              {"k": "status", "text": "Aktuelle Erzeugung"}])

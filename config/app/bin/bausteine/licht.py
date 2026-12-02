@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import math
 
+import seiten.ansicht
 from gemeinsam import LIGHT, _clean, _dim_yellow
 
-from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
+from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("LightControllerV2", rang=0)
@@ -290,7 +291,8 @@ def _kelvin_hex(k) -> str:
         k = float(k)
     except (TypeError, ValueError):
         k = 4000.0
-    return "#%02x%02x%02x" % W.App._kelvin_rgb(k)
+    from app import App  # erst hier: app laedt beim Import die Bausteine (Zirkel)
+    return "#%02x%02x%02x" % App._kelvin_rgb(k)
 
 
 def _light_circuits(app, c: dict) -> list:
@@ -306,7 +308,7 @@ def _light_circuits(app, c: dict) -> list:
             continue
         st = sc.get("type")
         ua = sc.get("uuidAction") or su
-        row = {"id": su, "icon": "bulb", "label": W._circuit_name(app, c, su, sc)}
+        row = {"id": su, "icon": "bulb", "label": seiten.ansicht._circuit_name(app, c, su, sc)}
         if st in ("Dimmer", "EIBDimmer"):
             def _num(k, d):
                 try:

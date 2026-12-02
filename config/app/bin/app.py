@@ -13,13 +13,18 @@ from datetime import datetime, timedelta
 from urllib.parse import quote, unquote
 
 import aiohttp
-from aiohttp import web
-from loxone_api import LoxoneClient
-
+import dienste.audio
+import dienste.geraete
+import dienste.kamera
+import miniserver
+import seiten.ansicht
+import seiten.tabs
+import seiten.zentral
 import theme_colors
+import verteilung
+from aiohttp import web
 from audioserver import AudioBackend, make_backend
 from audioserver_events import AudioEventClient
-from bausteine import W
 from gemeinsam import (
     _AUDIO_V2_EXTRA_RE,
     _BG_TYPES,
@@ -80,6 +85,7 @@ from konfig import (
     load_panels,
     load_theme,
 )
+from loxone_api import LoxoneClient
 from loxone_ws import LoxoneWS
 from mszeit import _irc_base_load, _ms_dt, _ms_now_dt, _ms_set_time, _s2009_irc
 from zugang import _DEV_UNLOCK
@@ -92,7 +98,7 @@ class App:
         # trotzdem, /settings bleibt bedienbar; verbunden wird erst mit host.
         self.host, self.port = ms.get("host", ""), ms.get("port", 443)
         _irc_base_load(self.host)
-        W._proto_from_cfg(self, ms)
+        miniserver._proto_from_cfg(self, ms)
         self.user, self.password = ms.get("user", ""), ms.get("pass", "")
         self.verify_tls = ms.get("verify_tls", False)
 
@@ -135,8 +141,8 @@ class App:
         self.kiosk_last = load_kiosk_last()   # Geraetename -> zuletzt gemeldeter Kiosk-Typ
         self.devinfo = load_devinfo()   # uid -> {name, info, ip, first, last} (Geraete-Erkennung)
         if seed_kiosk_last(self.kiosk_last, self.devinfo):
-            W._save_kiosk_last(self)
-        self._fx_pending = W._fx_mig_init(self)   # Effekte: Geraete, die noch uebernehmen (s. migrate_fx)
+            dienste.geraete._save_kiosk_last(self)
+        self._fx_pending = dienste.geraete._fx_mig_init(self)   # Effekte: Geraete, die noch uebernehmen (s. migrate_fx)
         self.last_mode = ""             # zuletzt gesetzter Betriebsmodus (fuer Nachziehen beim Verbinden)
         self._struct_sig: str | None = None   # Signatur der Loxone-Struktur (erkennt Config-Aenderungen)
         self._pending_reload = False          # -> Panels beim naechsten Tick neu laden ({t:"reload"})
@@ -295,7 +301,7 @@ class App:
         self.agents: dict[str, dict] = {}   # ip -> Panel-Agent (Fernstart)
         self.bg_tasks: set = set()          # laufende Hintergrund-Tasks (z.B. Favs anfordern)
         self._item_errors: set[str] = set()   # Bausteine, deren Kachel schon einmal fehlschlug (Log nur einmal)
-        self._cam_hubs: dict[str, "W.CamHub"] = {}           # Kamera-UUID -> Verteiler (eine Verbindung je Kamera)
+        self._cam_hubs: dict[str, "dienste.kamera.CamHub"] = {}           # Kamera-UUID -> Verteiler (eine Verbindung je Kamera)
         # Dynamisches Song-Cover (iTunes) fuer Zonen, die nur ein Sender-Logo
         # liefern (z.B. Sonn/Audioserver): "artist\ntitle" -> (url|None, expiry).
         self._cover_cache: dict[str, tuple[str | None, float]] = {}
@@ -369,9 +375,9 @@ class App:
             drop = [nm for nm in names if nm and nm not in still and isinstance(self.devices.get(nm), dict)
                     and not self.devices[nm].get("modes") and not self.devices[nm].get("display")]
             if drop:
-                W._write_devices(self, {k: v for k, v in self.devices.items() if k not in drop})
+                dienste.geraete._write_devices(self, {k: v for k, v in self.devices.items() if k not in drop})
             if stale:
-                W._save_devinfo(self)
+                dienste.geraete._save_devinfo(self)
             if gone or n or stale or drop:
                 log.info("Aufgeraeumt: %d Szenen-Licht, %d Klingeltoene, %d Steckbriefe, %d Geraete",
                          len(gone), n, len(stale), len(drop))
@@ -380,8 +386,8 @@ class App:
 
     async def start(self) -> None:
         try:
-            await W._proto_check(self)
-            self.client = W._make_client(self.host, self.user, self.password,
+            await miniserver._proto_check(self)
+            self.client = miniserver._make_client(self.host, self.user, self.password,
                                        self.port, self.verify_tls, self.https)
             await self.client.__aenter__()
             self.alg = (await self.client.getkey2()).hashAlg
@@ -398,20 +404,20 @@ class App:
                     log.info("Vorhandenes Miniserver-Token abgelehnt -> neues Token")
                     self.client._jwt = None
             if st is None:
-                await W._replace_token(self, self.client, kill_old=False)
+                await miniserver._replace_token(self, self.client, kill_old=False)
                 st = await self.client.load_structure()
             # Reconnect nach Miniserver-Reboot (z.B. Loxone-Config hochgeladen):
             # hat sich die Struktur geaendert, Panels neu laden lassen. Beim
             # allerersten Start ist _struct_sig None -> kein Reload.
-            if W._adopt_structure(self, st):
+            if miniserver._adopt_structure(self, st):
                 self._pending_reload = True
-            self.icon_session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=W._ssl_ctx(self)))
-            await W._connect_ws(self)
+            self.icon_session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=miniserver._ssl_ctx(self)))
+            await miniserver._connect_ws(self)
             log.info("Mit Miniserver verbunden (%s).", self.host)
         except Exception:
             if self.ws is not None:
                 self._last_close = (self.ws.close_code, self.ws.close_reason, self.ws.out_of_service)
-            await W._close_conn(self)   # sauber zuruecksetzen, damit Retry neu aufbaut
+            await miniserver._close_conn(self)   # sauber zuruecksetzen, damit Retry neu aufbaut
             raise
 
     def _on_token_refreshed(self, old: str, new: str, valid_until: int | None) -> None:
@@ -901,16 +907,16 @@ class App:
         rt = (self.intercom_cfg.get(uuid) or {}).get("ringTargets") if isinstance(self.intercom_cfg.get(uuid), dict) else None
         if isinstance(rt, list):
             return dev in rt
-        return W.is_wall_device(self, dev)
+        return dienste.geraete.is_wall_device(self, dev)
 
     def _wants(self, kind: str, dev: str, prof: dict | None, uuid: str, memo: dict | None = None) -> bool:
-        ov = W._dev_source_override(self, dev, kind) if kind in ("ring", "wake", "alarm") else None
+        ov = dienste.geraete._dev_source_override(self, dev, kind) if kind in ("ring", "wake", "alarm") else None
         if ov is not None:
             return uuid in ov
         if kind == "ring":
             return self._ring_wants(dev, uuid)
         if kind == "wake":
-            return True if not dev else W._panel_has_tile(self, prof, uuid, memo)
+            return True if not dev else seiten.tabs._panel_has_tile(self, prof, uuid, memo)
         if kind == "alarm":
             if uuid in self.alarm_off():
                 return False
@@ -1075,7 +1081,7 @@ class App:
             self.icon_cache[path] = hit
             return hit
         try:
-            status, body, ctype = await W._ms_http(self, path, 6)
+            status, body, ctype = await miniserver._ms_http(self, path, 6)
         except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError):
             return None
         if status != 200:
@@ -1329,7 +1335,7 @@ class App:
                     log.info("Bewaesserung %s Zone %d: Dauer abgelaufen, stop -> %s", ua, zid + 1, code)
                 elif e["tries"] == 4:   # z. B. gesicherter Baustein nach Neustart (PIN nur im Speicher)
                     log.warning("Bewaesserung %s Zone %d laeuft weiter: stop nach 4 Versuchen ohne Erfolg (%s)", ua, zid + 1, code)
-                    await W._send_all(self, self.conn_route, {"t": "notify", "text": "Bewässerung: Zone %d läuft weiter – bitte stoppen" % (zid + 1),
+                    await verteilung._send_all(self, self.conn_route, {"t": "notify", "text": "Bewässerung: Zone %d läuft weiter – bitte stoppen" % (zid + 1),
                                                            "level": "warn"})
                 # Erfolg zeigt der State (Zone aus) - bis dahin alle 5 s erneut versuchen
         if changed:
@@ -1498,7 +1504,7 @@ class App:
             await self.command(sc["uuidAction"], str(new))
 
     def render(self, route: dict, prof: dict | None = None) -> dict:
-        out = W._render_route(self, route, prof)
+        out = seiten.ansicht._render_route(self, route, prof)
         if isinstance(out.get("route"), dict) and "reihe" in out["route"]:
             out["route"] = {k: v for k, v in out["route"].items() if k != "reihe"}   # bleibt beim Server
         return out
@@ -1519,10 +1525,10 @@ class App:
             return None
         if self._sperre_text(uuid):
             return "423"
-        if not W._spot_command_ok(self, uuid, cmd):
+        if not miniserver._spot_command_ok(self, uuid, cmd):
             return None
         if cmd.startswith("__central/"):
-            return await W._central_do(self, uuid, cmd.split("/", 1)[1], pin)
+            return await seiten.zentral._central_do(self, uuid, cmd.split("/", 1)[1], pin)
         if cmd.startswith("__irrig/"):   # Bewaesserung: Zone fuer eine Dauer (tilebert stoppt danach)
             try:
                 _, zid, secs = cmd.split("/")
@@ -1542,7 +1548,7 @@ class App:
                 return None
             now = time.time()
             real = f"override/{mid}/{_s2009_irc(now + secs)}"
-            su = W._irc_cal_arm(self, uuid, mid, secs, now, pin is not None)   # vor dem Senden: WS-Update kann vor der Antwort kommen
+            su = miniserver._irc_cal_arm(self, uuid, mid, secs, now, pin is not None)   # vor dem Senden: WS-Update kann vor der Antwort kommen
             res = await self.command(uuid, real, pin)
             if su and res != "200":
                 self._irc_cal.pop(su, None)
@@ -1566,10 +1572,10 @@ class App:
         if not _cmd_plausible(cmd):
             log.warning("Befehl abgelehnt (Wert unplausibel): %s/%s", uuid, str(cmd)[:60])
             return None
-        cmd = W._central_cmd(self, uuid, cmd)
+        cmd = seiten.zentral._central_cmd(self, uuid, cmd)
         try:
             if pin is not None:
-                return await W._secured_command(self, uuid, cmd, pin)
+                return await miniserver._secured_command(self, uuid, cmd, pin)
             # AudioZone-Steuerung: Ein mit dem Miniserver GEKOPPELTER Loxone-
             # Audioserver lehnt Befehle auf Port 7091 OHNE Anmeldung ab
             # ("command not allowed when paired") und schliesst die Verbindung.
@@ -1590,7 +1596,7 @@ class App:
             # AudioZoneV2: Zufall/Wiederholen/Ein/Aus kennt der Miniserver nicht (Doku) -> ueber
             # den Audioserver-Kanal, wenn er Befehle annimmt (sonst bietet die Seite sie nicht an)
             if pid is not None and acl is not None and acl.can_send() and _AUDIO_V2_EXTRA_RE.match(cmd) \
-                    and (W._resolve_control_by_action(self, uuid) or {}).get("type") == "AudioZoneV2":
+                    and (seiten.ansicht._resolve_control_by_action(self, uuid) or {}).get("type") == "AudioZoneV2":
                 ok = await acl.player_cmd(pid, cmd)
                 return "200" if ok else None
             # Direkt an den Audioserver nur bei positiv bekanntem Nachbau
@@ -1606,7 +1612,7 @@ class App:
                     ok = await acl.play_roomfav(pid, cmd.rsplit("/", 1)[-1])
                     return "200" if ok else None
             if pid is not None and not cmd.startswith("roomfav/get") and direct_ok:
-                backend = W._audio_backend_for(self, uuid)
+                backend = dienste.audio._audio_backend_for(self, uuid)
                 if backend:
                     ok = await backend.command(pid, cmd)
                     return "200" if ok else None
@@ -1614,7 +1620,7 @@ class App:
                 return None
             # Miniserver: gekoppelte Zonen (Transport + roomfav-Fallback),
             # unbekannter Kopplungsstatus, roomfav/get und Nicht-Audio-Befehle.
-            code, _ = await W._ms_jdev(self, f"sps/io/{uuid}/{cmd}")
+            code, _ = await miniserver._ms_jdev(self, f"sps/io/{uuid}/{cmd}")
             if code == "200":
                 log.info("cmd %s/%s", uuid, cmd)
             else:
@@ -1631,7 +1637,7 @@ class App:
         if uuid == self._mstime_uuid:
             _ms_set_time(value)
         if uuid in self._irc_cal:
-            W._irc_cal_check(self, uuid, value)
+            miniserver._irc_cal_check(self, uuid, value)
         if uuid in self.bell_map:
             now = bool(value)
             if now != bool(self._bell_prev.get(uuid)):
@@ -1669,7 +1675,7 @@ class App:
             cu = self.push_state[uuid]
             last = (self.push_hist.get(cu) or [{}])[0]
             if time.time() - float(last.get("ts") or 0) > 4:
-                W.push_record(self, cu, True, "")
+                verteilung.push_record(self, cu, True, "")
         if uuid in self.push_state:
             self._bell_prev[("push", uuid)] = bool(value)
         if uuid in self.sec_map:
@@ -1698,7 +1704,7 @@ class App:
             # eines am Miniserver liegen. Der Miniserver schliesst den WS dann selbst.
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(asyncio.gather(*(
-                    W._kill_token(self, self.client, jwt, user, alg)
+                    miniserver._kill_token(self, self.client, jwt, user, alg)
                     for jwt, user, alg in [(self.jwt, self._jwt_user, self.alg)] + self._stale_jwt)), 4)
             self.jwt, self._stale_jwt = None, []
         if self.ws:

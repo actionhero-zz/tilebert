@@ -7,7 +7,11 @@ import json
 import sys
 import time
 
-from bausteine import W
+import dienste.geraete
+import miniserver
+import seiten.ansicht
+import seiten.modus
+import seiten.tabs
 from gemeinsam import (
     DEVICE_MODELS,
     NEULADEN_STUNDE,
@@ -110,7 +114,7 @@ async def _nightly_restarts(app) -> None:
     ohnehin gesperrt; die Seite schaltet das Display danach wieder selbst ab."""
     for name in [n for n in app.devices if _nrestart_on(app, n)]:
         try:
-            r = await W.kiosk_restart(app, name, "app")
+            r = await dienste.geraete.kiosk_restart(app, name, "app")
             log.info("Nächtlicher Neustart von Fully auf %s: %s", name,
                      "ok" if r.get("ok") else r.get("error", "Fehler"))
         except Exception as e:                # ein Geraet darf die anderen nicht aufhalten
@@ -125,7 +129,7 @@ async def _broadcast_tick(app) -> None:
         app._spawn(_nightly_restarts(app))
     if app.diag and now >= app._diag_next:
         _diag_stats(app, now)
-    ok = W.ms_ok(app, now)
+    ok = miniserver.ms_ok(app, now)
     if ok != app.ms_sent:
         app.ms_sent = ok
         if not ok:
@@ -144,7 +148,7 @@ async def _broadcast_tick(app) -> None:
                  (" (eigener Ton: %s)" % ev["soundUrl"]) if ev.get("soundUrl")
                  else (" (Standardton)" if ev.get("sound") else ""))
         if ev["on"]:
-            app._spawn(W.display_drivers(app, True))   # Kiosk-Apps ueber HTTP wecken
+            app._spawn(dienste.geraete.display_drivers(app, True))   # Kiosk-Apps ueber HTTP wecken
         # Ziele zentral (Tuerstation: Wandgeraete/Auswahl); "aus" geht an alle, damit nichts haengen bleibt
         tg = app.event_targets("ring", ev["id"]) if ev["on"] else list(app.conn_route)
         await _send_all(app, tg, {"t": "ring", "id": ev["id"],
@@ -157,7 +161,7 @@ async def _broadcast_tick(app) -> None:
         if ev["on"] and not tg:
             log.info("Wecker %s klingelt nirgends: keine Kachel in einem verbundenen Panel", ev["id"])
         if ev["on"] and tg:
-            app._spawn(W.display_drivers(app, True))
+            app._spawn(dienste.geraete.display_drivers(app, True))
         await _send_all(app, tg, {"t": "alarm", "id": ev["id"], "on": ev["on"]})
     while app._pending_sec:
         ev = app._pending_sec.pop(0)
@@ -166,7 +170,7 @@ async def _broadcast_tick(app) -> None:
         targets = app.event_targets("alarm", ev["id"]) if ev["on"] else list(app.conn_route)
         log.info("Sicherheits-Alarm %s → %s (%d Panels)", "an" if ev["on"] else "aus", ev["id"], len(targets))
         if ev["on"] and targets:
-            app._spawn(W.display_drivers(app, True))
+            app._spawn(dienste.geraete.display_drivers(app, True))
         # Ton je Panel (Profil -> Alarm-Vollbild -> "Ton am Panel"), alle gleichzeitig
         await asyncio.gather(*(_send_or_drop(app, ws, {**msg, "sound": bool((app.conn_prof.get(ws) or {}).get("alarmTone"))})
                                for ws in targets))
@@ -190,7 +194,7 @@ async def _broadcast_tick(app) -> None:
         # neue/umbenannte Controls erscheinen. Nur bei echter Aenderung gesetzt.
         app._pending_reload = False
         await _send_all(app, app.conn_route, {"t": "reload"})
-    night = W._night_now(app)
+    night = seiten.modus._night_now(app)
     if night != app._night_on:
         # Nur beim Wechsel senden — die Panels halten den Zustand selbst.
         app._night_on = night
@@ -205,7 +209,7 @@ async def _broadcast_tick(app) -> None:
             if "reihe" not in _rt:
                 # Seite vor Struktur oder States aufgerufen (Neustart des
                 # Servers): Reihenfolge nachtragen, sobald sie feststeht
-                _nach = W.aufruf_route(app, _rt)
+                _nach = seiten.ansicht.aufruf_route(app, _rt)
                 if "reihe" in _nach:
                     app.conn_route[_ws] = _nach
         # Jedes Panel einzeln und GLEICHZEITIG beliefern (siehe _send_all):
@@ -255,7 +259,7 @@ async def _push_conn(app, ws, route) -> None:
         sk = ("saver", (prof or {}).get("id"), bool((prof or {}).get("bigValues")))
         saver_msg = memo.get(sk)
         if saver_msg is None:
-            saver_msg = memo[sk] = W.saver_data(app, prof or {})
+            saver_msg = memo[sk] = seiten.tabs.saver_data(app, prof or {})
     except Exception:
         _log_exc_limited(("saver", str(None)), "saver_data fehlgeschlagen")
     # Nur senden, was sich seit der letzten Zustellung an DIESE
@@ -270,7 +274,7 @@ async def _push_conn(app, ws, route) -> None:
         if not await _send_or_drop(app, ws, msg, _memo_json(memo, rk, msg)):
             return
         last["view"] = msg
-    sec_msg = {"t": "sec", "u": W.sec_uuids(app)}
+    sec_msg = {"t": "sec", "u": miniserver.sec_uuids(app)}
     if sec_msg != last.get("sec"):
         if not await _send_or_drop(app, ws, sec_msg):
             return

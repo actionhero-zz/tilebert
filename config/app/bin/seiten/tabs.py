@@ -5,8 +5,10 @@ from __future__ import annotations
 import re
 from urllib.parse import quote
 
+import dienste.audio
+import dienste.front
+import dienste.statistik
 import front_info
-from bausteine import W
 from gemeinsam import (
     _FREE_TAB,
     _MULTI_TAB,
@@ -33,6 +35,9 @@ from gemeinsam import (
     log,
 )
 
+import seiten.ansicht
+import seiten.zentral
+
 
 def player_blocks(app, uuid: str):
     """Player-Bloecke (Cover/Titel/Transport/Lautstaerke) einer festen
@@ -42,7 +47,7 @@ def player_blocks(app, uuid: str):
     if not c or c.get("type") not in ("AudioZone", "AudioZoneV2"):
         return None
     try:
-        v = W._view_control_inner(app, uuid)
+        v = seiten.ansicht._view_control_inner(app, uuid)
     except Exception:
         log.exception("player_blocks fehlgeschlagen (%s)", uuid)
         return None
@@ -90,7 +95,7 @@ def status_chip(app, uuid: str) -> dict | None:
     lvl, txt, icon, detail = "ok", "", "info", []
     count = 0                                 # Anzahl fuer die Plakette in der Statusleiste
     if t == "WindowMonitor":
-        op, ti = W._win_counts(app, c, uuid)
+        op, ti = seiten.zentral._win_counts(app, c, uuid)
         n = op + ti
         lvl, icon = ("hint" if n else "ok"), "window"
         count = n
@@ -141,7 +146,7 @@ def status_chip(app, uuid: str) -> dict | None:
         ic = app._json_state(c, "iconAndColor") if "iconAndColor" in (c.get("states") or {}) else None
         lvl = (app._color_level(ic.get("color")) if isinstance(ic, dict) else None) or "info"
     else:
-        it = W._control_item(app, uuid, None, show_room=False) or {}
+        it = seiten.ansicht._control_item(app, uuid, None, show_room=False) or {}
         tone = it.get("tone")
         lvl = {"crit": "alarm", "warn": "hint", "good": "ok"}.get(tone) or ("info" if it.get("on") else "ok")
         txt, icon = str(it.get("sublabel") or ""), it.get("icon") or "info"
@@ -192,16 +197,16 @@ def _panel_cells(app, prof: dict | None, memo: dict | None = None) -> list:
 def _panel_has_tile(app, prof: dict | None, uuid: str, memo: dict | None = None) -> bool:
     """Kommt der Baustein im Panel vor? Direkte Kachel, oder ueber eine Raum-/Kategorie-Kachel
     (deren Ansicht filtert wie _view_group). Einzeln ausgeblendete Kacheln zaehlen nicht."""
-    if not W._shown(app, uuid, prof):
+    if not seiten.ansicht._shown(app, uuid, prof):
         return False
     c = app.controls.get(uuid) or {}
     for it in _panel_cells(app, prof, memo):
         t, u = it.get("type"), it.get("uuid")
         if t == "tile" and u == uuid:
             return True
-        if t == "room" and u == c.get("room") and W._cat_ok(app, uuid, prof):
+        if t == "room" and u == c.get("room") and seiten.ansicht._cat_ok(app, uuid, prof):
             return True
-        if t == "cat" and u == c.get("cat") and W._room_ok(app, uuid, prof):
+        if t == "cat" and u == c.get("cat") and seiten.ansicht._room_ok(app, uuid, prof):
             return True
     return False
 
@@ -338,7 +343,7 @@ def quick_row(app, uuid: str) -> dict | None:
         ps = app._state(c, "playState")
         playing = ps == 2
         if t == "AudioZoneV2":
-            sm = W._sonn_for(app, c)
+            sm = dienste.audio._sonn_for(app, c)
             playing = playing or bool(sm and sm.get("playing"))
         row["on"] = playing
         row["state"] = "Spielt" if playing else ("Pause" if ps == 1 else "Aus")
@@ -373,7 +378,7 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
         if it.get("type") == "quick":
             for u in it.get("ctls") or []:
                 # wie die Kacheln: auf diesem Panel ausgeblendete Bausteine nicht zeigen
-                if u not in quick and u in app.controls and W._shown(app, u, prof):
+                if u not in quick and u in app.controls and seiten.ansicht._shown(app, u, prof):
                     try:
                         r = quick_row(app, u)
                     except Exception:
@@ -393,7 +398,7 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
             f = _folder_item(app, it["type"], it.get("uuid"))
             if f:
                 # eigenes Aussehen je Raum-/Kategorie-Kachel (Designer im Raster-Editor)
-                tiles[it["uuid"]] = W._apply_tile_style(app, f, it["uuid"], prof)
+                tiles[it["uuid"]] = seiten.ansicht._apply_tile_style(app, f, it["uuid"], prof)
             continue
         u = it.get("uuid")
         if u not in app.controls:
@@ -402,7 +407,7 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
             if it["type"] == "tile":
                 # Raum zeigen, wenn Kacheln aus verschiedenen Raeumen
                 # gemischt sind (Screensaver, Favoriten, freie Tabs).
-                tiles[u] = W._control_item(app, u, prof, show_room=show_room)
+                tiles[u] = seiten.ansicht._control_item(app, u, prof, show_room=show_room)
             elif it["type"] == "intercom":
                 # Widget wie das Kamera-Widget gebremst (&fps -> LITE 2 Abrufe/s statt bis 4);
                 # die Klingel-/Detailansicht (control-View) bleibt ungebremst
@@ -416,7 +421,7 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
                     energy[u] = eb
             elif it["type"] == "chart":
                 rng = it.get("range") or STAT_DEFAULT_RANGE
-                cb = W.chart_blocks(app, u, rng)   # aus dem Cache, Abruf laeuft im Hintergrund
+                cb = dienste.statistik.chart_blocks(app, u, rng)   # aus dem Cache, Abruf laeuft im Hintergrund
                 if cb is not None:
                     charts[u + "|" + rng] = cb
             elif it["type"] == "player":
@@ -458,17 +463,17 @@ def _tab_seed(app, tab: str, prof: dict | None) -> list:
     if tab == "favoriten":
         fav = prof.get("favorites") if prof else None
         if fav is not None:
-            return [u for u in fav if u in app.controls and W._shown(app, u, prof)]
+            return [u for u in fav if u in app.controls and seiten.ansicht._shown(app, u, prof)]
         return [u for u, c in app.controls.items()
-                if c.get("isFavorite") and W._room_ok(app, u, prof) and W._shown(app, u, prof)]
+                if c.get("isFavorite") and seiten.ansicht._room_ok(app, u, prof) and seiten.ansicht._shown(app, u, prof)]
     if tab == "zentral":
         uu = [u for u, c in app.controls.items()
-              if (c.get("type") or "").startswith("Central") and W._shown(app, u, prof)]
+              if (c.get("type") or "").startswith("Central") and seiten.ansicht._shown(app, u, prof)]
         return _apply_order(uu, to.get("tab:zentral"))
     if tab.startswith("cat:"):
         cu = tab[4:]
         uu = [u for u, c in app.controls.items()
-              if c.get("cat") == cu and W._room_ok(app, u, prof) and W._shown(app, u, prof)]
+              if c.get("cat") == cu and seiten.ansicht._room_ok(app, u, prof) and seiten.ansicht._shown(app, u, prof)]
         return _apply_order(uu, to.get(f"cat:{cu}"))
     ar = prof.get("rooms") if prof else None
     if tab == "raeume":
@@ -490,7 +495,7 @@ def _tab_seed(app, tab: str, prof: dict | None) -> list:
     if tab.startswith("room:"):
         ru = tab[5:]
         uu = [u for u, c in app.controls.items()
-              if c.get("room") == ru and W._cat_ok(app, u, prof) and W._shown(app, u, prof)]
+              if c.get("room") == ru and seiten.ansicht._cat_ok(app, u, prof) and seiten.ansicht._shown(app, u, prof)]
         uu = _apply_order(uu, to.get(f"room:{ru}"))
         # Loxone-Standard: im Raum nach Kategorie gruppiert
         rank = {cu: i for i, cu in enumerate(app.cats_with)}
@@ -513,7 +518,7 @@ def _tab_layout(app, tab: str, prof: dict | None) -> list:
     for it in lay.get("items") or []:
         u = it.get("uuid")
         if it["type"] in SAVER_UUID_TYPES and (u not in app.controls or
-                                               (it["type"] == "tile" and not W._shown(app, u, prof))):
+                                               (it["type"] == "tile" and not seiten.ansicht._shown(app, u, prof))):
             continue
         # Raum-/Kategorie-Kachel nur, solange Raum/Kategorie existiert und
         # (in der Uebersicht) ausgewaehlt ist
@@ -578,7 +583,7 @@ def intercom_blocks(app, uuid: str):
     if not c or c.get("type") != "Intercom":
         return None
     try:
-        v = W._view_control_inner(app, uuid)
+        v = seiten.ansicht._view_control_inner(app, uuid)
     except Exception:
         log.exception("intercom_blocks fehlgeschlagen (%s)", uuid)
         return None
@@ -822,7 +827,7 @@ def types_overview(app) -> dict:
         e["controls"].append({"uuid": uuid, "name": name, "room": room})
         if not e["supported"]:
             try:
-                it = W._control_item_build(app, uuid)   # ungeschuetzt: Ersatzkachel zaehlt nicht als Unterstuetzung
+                it = seiten.ansicht._control_item_build(app, uuid)   # ungeschuetzt: Ersatzkachel zaehlt nicht als Unterstuetzung
             except Exception as err:  # Diagnose darf nie an einem Baustein scheitern
                 log.warning("types_overview: %s (%s): %s", name, t, err)
                 it = {}
@@ -865,5 +870,5 @@ def types_overview(app) -> dict:
             "energyDetails": energy,
             "globalStates": sorted(gstates, key=lambda g: g["name"]),
             "operatingModes": app.op_modes,
-            "weatherServer": W._weather_diag(app),
+            "weatherServer": dienste.front._weather_diag(app),
             "unsupportedControls": sorted(dead, key=lambda d: (d["room"], d["name"]))}

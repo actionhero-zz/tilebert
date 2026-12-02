@@ -14,8 +14,11 @@ import time
 from urllib.parse import quote
 
 import aiohttp
+import dienste.audio
+import dienste.front
+import dienste.statistik
 import mszeit
-from bausteine import W
+import seiten.ansicht
 from gemeinsam import (
     _EPOCH_2009,
     SEC_ALARM_TYPES,
@@ -281,7 +284,7 @@ def _apply_structure(app, st: dict) -> None:
                          for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
     app.mediaserver_names = {u: str((v or {}).get("name") or "")[:60]
                               for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
-    W._audiometa_migrate(app)
+    dienste.audio._audiometa_migrate(app)
     # Standort des Miniservers (Loxone setzt latitude/longitude immer, fuer
     # Astro/Sonnenstand) -> Wetter ohne Konfiguration (Fallback fuer loxpanel.cfg).
     info = st.get("msInfo") or {}
@@ -339,7 +342,7 @@ def _apply_structure(app, st: dict) -> None:
     app.weather_cfg = wsrv if isinstance(wsrv, dict) else {}
     app._lox_wx = {}
     app._struct_loaded = True
-    W._wx_migrate(app)
+    dienste.front._wx_migrate(app)
     app.playerid_by_action = {}
     app.audiohost_by_action = {}
     for _u, _c in app.controls.items():
@@ -697,7 +700,7 @@ def needs_pin(app, uuid: str, cmd: str) -> bool:
 
 
 def _spot_command_ok(app, uuid, cmd):
-    c = W._resolve_control_by_action(app, uuid) or {}
+    c = seiten.ansicht._resolve_control_by_action(app, uuid) or {}
     if c.get("type") != "SpotPriceOptimizer" or not cmd.startswith("start/"):
         return True
     parts = cmd.split("/")
@@ -712,13 +715,13 @@ def _spot_command_ok(app, uuid, cmd):
             return False
     elif demand < 0.25 or (demand * 4) % 1 or demand > period:
         return False
-    return not det.get("periodByLogic") or period == W._spot_num(app, c, "period")
+    return not det.get("periodByLogic") or period == dienste.statistik._spot_num(app, c, "period")
 
 
 def not_permitted(app, uuid: str, cmd: str) -> bool:
     """True, wenn ein Code 423 vom Miniserver 'gerade nicht berechtigt' heisst
     (NFC Code Touch output/<n>) und nicht die eigene PIN-Sperre ist."""
-    c = W._resolve_control_by_action(app, uuid) or app.controls.get(uuid) or {}
+    c = seiten.ansicht._resolve_control_by_action(app, uuid) or app.controls.get(uuid) or {}
     if c.get("type") != "NfcCodeTouch" or not cmd.startswith("output/"):
         return False
     return time.monotonic() >= app._pin_fail.get(uuid, (0, 0.0))[1]
@@ -770,7 +773,7 @@ async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
 def _irc_cal_arm(app, uuid: str, mid: int, secs: int, sent_at: float, secured: bool) -> str | None:
     if mszeit._MS_OFF is None and _container_off() == 0:
         return None         # beide Basen gleich (UTC): nichts zu lernen
-    c = W._resolve_control_by_action(app, uuid) or {}
+    c = seiten.ansicht._resolve_control_by_action(app, uuid) or {}
     su = (c.get("states") or {}).get("overrideEntries")
     if not isinstance(su, str):
         return None

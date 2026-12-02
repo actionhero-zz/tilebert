@@ -2,19 +2,24 @@
 from __future__ import annotations
 
 import asyncio
+from typing import TYPE_CHECKING
 
 import aiohttp
+import dienste.geraete
+import seiten.modus
+import verteilung
 from aiohttp import web
-
-from bausteine import W
 from gemeinsam import _is_tab, _json_or_empty, _push_filter, _sound_file_for, log
+
+if TYPE_CHECKING:
+    from app import App
 
 
 async def api_mode(request: web.Request) -> web.Response:
     """Betriebsmodus-Wechsel von Loxone (virtueller Ausgang). Loxone schickt nur
     den Modusnamen, z.B.  GET /api/mode/gaeste  oder  /api/mode?name=gaeste .
     Die Zuordnung Modus -> Profil je Panel liegt in den Panel-Einstellungen."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     mode = request.match_info.get("mode", "")
     if not mode:
         mode = request.query.get("name") or request.query.get("mode") or ""
@@ -27,7 +32,7 @@ async def api_mode(request: web.Request) -> web.Response:
     if not mode:
         return web.json_response({"ok": False, "error": "kein Modus angegeben"},
                                  status=400)
-    results = await W.switch_mode(app, mode)
+    results = await seiten.modus.switch_mode(app, mode)
     log.info("Betriebsmodus '%s' -> %d Panel(s) umgeschaltet", mode, len(results))
     return web.json_response({"ok": True, "mode": mode, "switched": results})
 
@@ -35,17 +40,17 @@ async def api_mode(request: web.Request) -> web.Response:
 async def api_reload(request: web.Request) -> web.Response:
     """Laedt offene Panels neu (Server -> Browser). Optional ?panel= / ?device=.
     Auch aus Loxone per virtuellem Ausgang nutzbar."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     d = await _json_or_empty(request)
     panel, device = _push_filter(request, d)
-    n = await W._push(app, {"t": "reload"}, panel, device)
+    n = await verteilung._push(app, {"t": "reload"}, panel, device)
     return web.json_response({"ok": True, "reloaded": n})
 
 
 async def api_goto(request: web.Request) -> web.Response:
     """Schickt offene Panels auf eine Seite. ?control=<uuid> (Detailseite) ODER
     ?tab=<favoriten|zentral|raeume|kategorien>. Optional ?panel= / ?device=."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     d = await _json_or_empty(request)
     control = str(d.get("control") or d.get("uuid") or request.query.get("control")
                   or request.query.get("uuid") or "").strip()
@@ -58,15 +63,15 @@ async def api_goto(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": "control oder gueltiges tab noetig"},
                                  status=400)
     panel, device = _push_filter(request, d)
-    n = await W._push(app, {"t": "goto", "route": route}, panel, device)
-    app._spawn(W.display_drivers(app, True, device, panel))   # Kiosk-Apps wecken
+    n = await verteilung._push(app, {"t": "goto", "route": route}, panel, device)
+    app._spawn(dienste.geraete.display_drivers(app, True, device, panel))   # Kiosk-Apps wecken
     return web.json_response({"ok": True, "route": route, "sent": n})
 
 
 async def api_notify(request: web.Request) -> web.Response:
     """Blendet auf offenen Panels eine kurze Nachricht ein.
     ?text=... [&level=info|warn|crit] [&secs=5] [&panel=|&device=]."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     d = await _json_or_empty(request)
     text = str(d.get("text") or request.query.get("text") or "").strip()[:200]
     if not text:
@@ -80,8 +85,8 @@ async def api_notify(request: web.Request) -> web.Response:
         secs = 5
     secs = max(1, min(60, secs))
     panel, device = _push_filter(request, d)
-    app._spawn(W.display_drivers(app, True, device, panel))   # Kiosk-Apps wecken
-    n = await W._push(app, {"t": "notify", "text": text, "level": level, "secs": secs},
+    app._spawn(dienste.geraete.display_drivers(app, True, device, panel))   # Kiosk-Apps wecken
+    n = await verteilung._push(app, {"t": "notify", "text": text, "level": level, "secs": secs},
                     panel, device)
     return web.json_response({"ok": True, "sent": n})
 
@@ -91,7 +96,7 @@ async def api_testtone(request: web.Request) -> web.Response:
     Audio-Ausgabe am Geraet, z.B. YC-41PM). Mit `panel` auf ein Profil begrenzt,
     sonst an alle offenen Visu-Verbindungen. Der Ton wird im Browser per Web
     Audio erzeugt (derselbe Weg wie der echte Weckton)."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         d = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -104,7 +109,7 @@ async def api_testtone(request: web.Request) -> web.Response:
             continue
         if dev and app.conn_dev.get(ws) != dev:
             continue
-        if await W._send_or_drop(app, ws, {"t": "testtone"}):
+        if await verteilung._send_or_drop(app, ws, {"t": "testtone"}):
             n += 1
     return web.json_response({"ok": True, "sent": n})
 
@@ -117,7 +122,7 @@ async def api_testring(request: web.Request) -> web.Response:
     strenger als fuer den synthetischen Weckton). Mit `panel` auf ein Profil
     begrenzt, sonst an alle offenen Visu-Verbindungen. Schickt nach 4s
     automatisch das Aus-Event hinterher, damit der Test nicht endlos klingelt."""
-    app: W.App = request.app["app"]
+    app: App = request.app["app"]
     try:
         d = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
@@ -143,7 +148,7 @@ async def api_testring(request: web.Request) -> web.Response:
                 continue
             if not app._wants("ring", app.conn_dev.get(ws, ""), prof, uuid):   # Test respektiert "Klingelt an"
                 continue
-            if await W._send_or_drop(app, ws, {"t": "ring", "id": uuid, "on": on,
+            if await verteilung._send_or_drop(app, ws, {"t": "ring", "id": uuid, "on": on,
                                             "sound": snd, "soundUrl": sound_url}):
                 n += 1
         return n

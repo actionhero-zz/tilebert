@@ -179,7 +179,6 @@ def test_auth_rejected() -> None:
 async def test_stream_task() -> None:
     import miniserver
     import webvisu
-    from bausteine import W      # routen/ ruft W.ms_sysinfo (Umbau 1.5)
 
     class LoxoneAuthError(RuntimeError):
         pass
@@ -240,8 +239,8 @@ async def test_stream_task() -> None:
 
     async def no_sys():
         return {}
-    saved_sys = W.ms_sysinfo
-    W.ms_sysinfo = lambda _app: no_sys()        # routen/ ruft W.ms_sysinfo(app)
+    saved_sys = miniserver.ms_sysinfo
+    miniserver.ms_sysinfo = lambda _app: no_sys()   # routen/ ruft miniserver.ms_sysinfo(app)
     app_auth.ms_up = False
     app_auth.ms_next_retry = time.time() + 120
     import json as _json
@@ -249,7 +248,7 @@ async def test_stream_task() -> None:
     check("5f msstatus: reason=auth, retryIn ~120 s", d.get("reason") == "auth" and 115 <= (d.get("retryIn") or 0) <= 120, str(d))
     app_auth.ms_up = True
     d = _json.loads((await webvisu.api_msstatus(req)).text)
-    W.ms_sysinfo = saved_sys
+    miniserver.ms_sysinfo = saved_sys
     check("5g msstatus: bei Verbindung kein Grund/keine Restzeit", d.get("reason") is None and d.get("retryIn") is None, str(d))
 
     r = webvisu._ms_reason_code
