@@ -238,7 +238,6 @@ from gemeinsam import (  # noqa: E402,F401  # Gemeinsame Konstanten und reine He
     _pos_pct,
     _presence_de,
     _prognose_lesen,
-    _push,
     _push_filter,
     _pushlog_load,
     _rows_total,
@@ -614,6 +613,20 @@ from dienste.audio import (  # noqa: E402,F401  # Audio-Dienst
     _sonn_for,
     audio_events_task,
     prime_favs,
+)
+from verteilung import (  # noqa: E402,F401  # Verteilung
+    _push,
+    _broadcast_tick,
+    _diag_stats,
+    _memo_json,
+    _nightly_restarts,
+    _nrestart_on,
+    _push_conn,
+    _send_all,
+    _send_or_drop,
+    broadcaster,
+    push_record,
+    push_uuid,
 )
 
 def _irc_base_load(host: str) -> None:
@@ -2950,7 +2963,7 @@ class App:
                     if (self.conn_prof.get(ws) or {}).get("id") == profile:
                         sent += 1            # zeigt bereits das richtige Profil
                         continue
-                    if await self._send_or_drop(ws, {"t": "switch", "panel": profile}):
+                    if await _send_or_drop(self, ws, {"t": "switch", "panel": profile}):
                         sent += 1
                 results.append({"panel": name, "profile": profile,
                                 "ok": sent > 0, "via": "ws"})
@@ -3855,7 +3868,7 @@ class App:
                     log.info("Bewaesserung %s Zone %d: Dauer abgelaufen, stop -> %s", ua, zid + 1, code)
                 elif e["tries"] == 4:   # z. B. gesicherter Baustein nach Neustart (PIN nur im Speicher)
                     log.warning("Bewaesserung %s Zone %d laeuft weiter: stop nach 4 Versuchen ohne Erfolg (%s)", ua, zid + 1, code)
-                    await self._send_all(self.conn_route, {"t": "notify", "text": "Bewässerung: Zone %d läuft weiter – bitte stoppen" % (zid + 1),
+                    await _send_all(self, self.conn_route, {"t": "notify", "text": "Bewässerung: Zone %d läuft weiter – bitte stoppen" % (zid + 1),
                                                            "level": "warn"})
                 # Erfolg zeigt der State (Zone aus) - bis dahin alle 5 s erneut versuchen
         if changed:
@@ -4862,7 +4875,7 @@ class App:
             cu = self.push_state[uuid]
             last = (self.push_hist.get(cu) or [{}])[0]
             if time.time() - float(last.get("ts") or 0) > 4:
-                self.push_record(cu, True, "")
+                push_record(self, cu, True, "")
         if uuid in self.push_state:
             self._bell_prev[("push", uuid)] = bool(value)
         if uuid in self.sec_map:
@@ -4871,26 +4884,6 @@ class App:
                 # Beide Flanken: an -> Vollbild auf den Panels, aus -> schliessen
                 self._pending_sec.append({"id": self.sec_map[uuid], "on": now})
             self._sec_prev[uuid] = value
-
-    def push_uuid(self, uuid: str) -> str | None:
-        """Taster-UUID zu einer Befehls-UUID (uuidAction oder Control-UUID)."""
-        c = self.controls.get(uuid)
-        if c and c.get("type") == "Pushbutton":
-            return uuid
-        for cu, cc in self.controls.items():
-            if cc.get("type") == "Pushbutton" and cc.get("uuidAction") == uuid:
-                return cu
-        return None
-
-    def push_record(self, cu: str, ok: bool, src: str) -> None:
-        """Ausloesung eintragen (neueste zuerst, max. PUSHLOG_KEEP) und speichern."""
-        lst = [{"ts": round(time.time(), 1), "ok": bool(ok), "src": (src or "")[:40]}] + (self.push_hist.get(cu) or [])
-        self.push_hist[cu] = lst[:PUSHLOG_KEEP]
-        self._dirty = True
-        try:
-            _atomic_write(PUSHLOG_FILE, json.dumps(self.push_hist, ensure_ascii=False))
-        except OSError as err:
-            log.debug("Taster-Historie nicht gespeichert: %s", err)
 
     def _on_weather(self, uuid: str, entries: list) -> None:
         """Wetter-Tabelle vom Miniserver uebernehmen (nur mit Wetterdienst).
@@ -5017,54 +5010,6 @@ class App:
                 # ginge ohne jede Pause im Kreis.
                 self._retry_now.clear()
 
-    async def _send_or_drop(self, ws, payload, raw: str | None = None) -> bool:
-        """Sendet an ein Panel; bei JEDEM Fehler ODER Haenger (Timeout) wird die
-        Verbindung getrennt (nicht nur bei ConnectionError — aiohttp wirft bei
-        sterbenden Sockets auch RuntimeError, oder send blockiert bei half-open).
-        Das ws wird zusaetzlich geschlossen, damit das Panel den Abbruch bemerkt
-        und sich neu verbindet (statt still ohne Live-Updates weiterzulaufen)."""
-        if ws.closed:
-            self.drop_conn(ws)
-            return False
-        lock = self._ws_locks.get(ws)
-        if lock is None:
-            lock = asyncio.Lock()
-            if ws in self.conn_prof:                # nur fuer angemeldete Verbindungen merken (sonst Leck)
-                self._ws_locks[ws] = lock
-
-        async def _do():
-            async with lock:
-                await ws.send_str(raw if raw is not None else _json_sicher(payload))
-        try:
-            # Zeitlimit gilt fuer Warten auf die Sperre UND das Senden
-            await asyncio.wait_for(_do(), timeout=5)
-            return True
-        except Exception as err:
-            if ws in self.conn_route:
-                log.info("Panel '%s' getrennt: Senden fehlgeschlagen (%s)",
-                         self.conn_dev.get(ws) or (self.conn_info.get(ws) or {}).get("ip") or "?",
-                         type(err).__name__ + (f": {err}" if str(err) else ""))
-            self.drop_conn(ws)
-            try:
-                await ws.close()
-            except Exception:
-                pass
-            return False
-
-    async def _send_all(self, targets, payload) -> int:
-        """An mehrere Panels GLEICHZEITIG senden: ein haengendes Panel (z. B.
-        schlafendes WLAN) darf die anderen nicht ausbremsen - nacheinander mit je
-        5 s Zeitlimit stauten sich sonst die Live-Werte im ganzen Haus."""
-        targets = list(targets)
-        if not targets:
-            return 0
-        try:
-            raw = _json_sicher(payload)               # einmal serialisieren statt je Panel
-        except Exception:
-            raw = None                                # Fehlerfall wie bisher je Verbindung
-        res = await asyncio.gather(*(self._send_or_drop(ws, payload, raw) for ws in targets))
-        return sum(1 for r in res if r)
-
     async def ms_sysinfo(self) -> dict:
         """Systemwerte des Miniservers fuer die Startseite, hoechstens alle 30 s
         abgefragt: Firmware, CPU-Last, Tasks und die Antwortzeit (ms) der
@@ -5095,230 +5040,6 @@ class App:
         """Miniserver fuer die Panels erreichbar? Kurze Abbrueche (Reconnect,
         Token-Erneuerung) bis MS_OFFLINE_GRACE zaehlen noch als erreichbar."""
         return self.ms_up or (now or time.time()) - self.ms_down_since < MS_OFFLINE_GRACE
-
-    def _nrestart_on(self, name: str) -> bool:
-        """Fully auf diesem Geraet nachts neu starten? Eigene Wahl, sonst Vorgabe
-        des Geraetetyps (Shelly: ja - dort waechst der Speicher von Fully ueber Tage)."""
-        cfg = self.devices.get(name) if isinstance(self.devices.get(name), dict) else {}
-        mdl = DEVICE_MODELS.get(cfg.get("model") or "") or {}
-        if mdl.get("os") != "android" or not cfg.get("fully"):
-            return False
-        if self.kiosk_last.get(name) != "fully":   # nur wenn das Geraet wirklich mit Fully laeuft
-            return False
-        return bool(cfg.get("nrestart", mdl.get("shelly", False)))
-
-    async def _nightly_restarts(self) -> None:
-        """Einmal je Nacht (NEULADEN_STUNDE): Fully per adb neu starten. Das Neuladen
-        der Seite raeumt nur die Seite auf; der Speicher des Fully-Prozesses (inkl.
-        Grafik) wird erst durch einen Neustart der App frei. Nacheinander, adb ist
-        ohnehin gesperrt; die Seite schaltet das Display danach wieder selbst ab."""
-        for name in [n for n in self.devices if self._nrestart_on(n)]:
-            try:
-                r = await kiosk_restart(self, name, "app")
-                log.info("Nächtlicher Neustart von Fully auf %s: %s", name,
-                         "ok" if r.get("ok") else r.get("error", "Fehler"))
-            except Exception as e:                # ein Geraet darf die anderen nicht aufhalten
-                log.warning("Nächtlicher Neustart %s fehlgeschlagen: %s", name, e)
-
-    async def _broadcast_tick(self) -> None:
-        now = time.time()
-        lt = time.localtime(now)
-        if lt.tm_hour == NEULADEN_STUNDE and lt.tm_min >= 5 and self._nr_day != lt.tm_yday:
-            self._nr_day = lt.tm_yday          # 3:05 - nach dem Neuladen der Seiten um 3:00
-            self._spawn(self._nightly_restarts())
-        if self.diag and now >= self._diag_next:
-            self._diag_stats(now)
-        ok = self.ms_ok(now)
-        if ok != self.ms_sent:
-            self.ms_sent = ok
-            if not ok:
-                log.warning("Miniserver seit %ds nicht erreichbar -> Panels melden", int(now - self.ms_down_since))
-            await self._send_all(self.conn_route, {"t": "ms", "ok": ok, "since": int(self.ms_down_since * 1000),
-                                                   "why": "" if ok else (self.ms_reason or "")})
-        if now >= self._sl_next:
-            self._sl_next = now + 3
-            self._scene_light_learn(now)
-        if self._irr_due and now >= self._irr_try:
-            self._irr_try = now + 5
-            self._spawn(self._irr_check(now))
-        while self._pending_ring:
-            ev = self._pending_ring.pop(0)
-            log.info("Klingel → %s: %s%s", "an" if ev["on"] else "aus", ev["id"],
-                     (" (eigener Ton: %s)" % ev["soundUrl"]) if ev.get("soundUrl")
-                     else (" (Standardton)" if ev.get("sound") else ""))
-            if ev["on"]:
-                self._spawn(display_drivers(self, True))   # Kiosk-Apps ueber HTTP wecken
-            # Ziele zentral (Tuerstation: Wandgeraete/Auswahl); "aus" geht an alle, damit nichts haengen bleibt
-            tg = self.event_targets("ring", ev["id"]) if ev["on"] else list(self.conn_route)
-            await self._send_all(tg, {"t": "ring", "id": ev["id"],
-                                      "on": ev["on"], "sound": ev.get("sound", False),
-                                      "soundUrl": ev.get("soundUrl")})
-        while self._pending_alarm:
-            ev = self._pending_alarm.pop(0)
-            tg = self.event_targets("wake", ev["id"]) if ev["on"] else list(self.conn_route)   # "aus" an alle
-            log.info("Wecker %s → %s (%d Geräte)", "an" if ev["on"] else "aus", ev["id"], len(tg))
-            if ev["on"] and not tg:
-                log.info("Wecker %s klingelt nirgends: keine Kachel in einem verbundenen Panel", ev["id"])
-            if ev["on"] and tg:
-                self._spawn(display_drivers(self, True))
-            await self._send_all(tg, {"t": "alarm", "id": ev["id"], "on": ev["on"]})
-        while self._pending_sec:
-            ev = self._pending_sec.pop(0)
-            msg = self.sec_alarm_msg(ev["id"], ev["on"])
-            # "aus" geht an alle Verbundenen (wie Klingel/Wecker), damit nichts stehen bleibt
-            targets = self.event_targets("alarm", ev["id"]) if ev["on"] else list(self.conn_route)
-            log.info("Sicherheits-Alarm %s → %s (%d Panels)", "an" if ev["on"] else "aus", ev["id"], len(targets))
-            if ev["on"] and targets:
-                self._spawn(display_drivers(self, True))
-            # Ton je Panel (Profil -> Alarm-Vollbild -> "Ton am Panel"), alle gleichzeitig
-            await asyncio.gather(*(self._send_or_drop(ws, {**msg, "sound": bool((self.conn_prof.get(ws) or {}).get("alarmTone"))})
-                                   for ws in targets))
-        if self._front_dirty:
-            # Front (Kalender/Wetter) an alle Panels. Neu verbundene bekommen den
-            # aktuellen Stand ausserdem direkt beim Verbinden (ws_handler).
-            self._front_dirty = False
-            if self._front is not None:
-                # Meist hat sich nur das Wetter bewegt (Miniserver-Push, z.B. Wind):
-                # dann nur das Wetter schicken statt erneut aller Termine (~14 KB).
-                prev, cur = self._front_sent, self._front
-                if prev and {k: v for k, v in prev.items() if k != "weather"} == \
-                        {k: v for k, v in cur.items() if k != "weather"}:
-                    out = {"t": "front", "part": "weather", "weather": cur.get("weather")}
-                else:
-                    out = cur
-                self._front_sent = cur
-                await self._send_all(self.conn_route, out)
-        if self._pending_reload:
-            # Loxone-Struktur hat sich geaendert (Config) -> Panels neu laden, damit
-            # neue/umbenannte Controls erscheinen. Nur bei echter Aenderung gesetzt.
-            self._pending_reload = False
-            await self._send_all(self.conn_route, {"t": "reload"})
-        night = self._night_now()
-        if night != self._night_on:
-            # Nur beim Wechsel senden — die Panels halten den Zustand selbst.
-            self._night_on = night
-            log.info("Nachtmodus %s", "an" if night else "aus")
-            await self._send_all(self.conn_route, {"t": "night", "on": night})
-        if self._dirty and self.conn_route:
-            self._dirty = False
-            # Gleiche Ansicht (Route + Profil) nur EINMAL je Takt aufbauen, auch wenn
-            # mehrere Panels sie zeigen - das Rendern ist der teuerste Teil des Takts.
-            self._tick_memo = {}
-            for _ws, _rt in list(self.conn_route.items()):
-                if "reihe" not in _rt:
-                    # Seite vor Struktur oder States aufgerufen (Neustart des
-                    # Servers): Reihenfolge nachtragen, sobald sie feststeht
-                    _nach = self.aufruf_route(_rt)
-                    if "reihe" in _nach:
-                        self.conn_route[_ws] = _nach
-            # Jedes Panel einzeln und GLEICHZEITIG beliefern (siehe _send_all):
-            # ein haengendes Panel verzoegert nur sich selbst, nicht das ganze Haus.
-            await asyncio.gather(*(self._push_conn(ws, route) for ws, route in list(self.conn_route.items())))
-
-    @staticmethod
-    def _memo_json(memo: dict, key: tuple, obj) -> str | None:
-        """JSON einer im Tick-Memo geteilten Nachricht nur einmal je Tick erzeugen
-        (alle Panels mit gleicher Ansicht bekommen denselben Text)."""
-        jk = ("json",) + key
-        raw = memo.get(jk)
-        if raw is None or memo.get(("obj",) + key) is not obj:
-            try:
-                raw = _json_sicher(obj)
-            except Exception:
-                return None                           # Fehlerfall wie bisher in _send_or_drop
-            memo[jk], memo[("obj",) + key] = raw, obj
-        return raw
-
-    async def _push_conn(self, ws, route) -> None:
-        """Aktuelle Ansicht (plus Panes, Dashboard) an EIN Panel - nur was sich
-        seit der letzten Zustellung an dieses Panel geaendert hat."""
-        if ws not in self.conn_route:             # inzwischen getrennt
-            return
-        prof = self.conn_prof.get(ws)
-        memo = self._tick_memo
-        t0 = time.perf_counter()
-        try:
-            # Profil-Id statt Objekt: jede Verbindung haelt ihr eigenes (inhaltsgleiches) Profil-dict
-            rk = ("view", json.dumps(route, sort_keys=True, default=str), (prof or {}).get("id"), bool((prof or {}).get("bigValues")))
-            msg = memo.get(rk)
-            if msg is None:
-                msg = memo[rk] = self.render(route, prof)
-                dt = time.perf_counter() - t0          # Diagnose: Renderzeit je Minute
-                self._rt_sum += dt
-                self._rt_n += 1
-                self._rt_max = max(self._rt_max, dt)
-        except Exception:
-            # EINE fehlerhafte Kachel/Route darf NIEMALS die Live-Update-
-            # Schleife killen. Fehler loggen, diese Verbindung ueberspringen.
-            _log_exc_limited(("render", str(route)), "render() fehlgeschlagen (route=%s) — uebersprungen", route)
-            return
-        saver_msg = None
-        try:
-            sk = ("saver", (prof or {}).get("id"), bool((prof or {}).get("bigValues")))
-            saver_msg = memo.get(sk)
-            if saver_msg is None:
-                saver_msg = memo[sk] = self.saver_data(prof or {})
-        except Exception:
-            _log_exc_limited(("saver", str(None)), "saver_data fehlgeschlagen")
-        # Nur senden, was sich seit der letzten Zustellung an DIESE
-        # Verbindung geaendert hat. Der Tick laeuft, sobald sich
-        # irgendein Wert im Haus bewegt — meist betrifft das die
-        # Ansicht dieses Panels gar nicht, und das Panel wuerde
-        # dieselbe Ansicht erneut bekommen und komplett neu zeichnen.
-        if self.conn_route.get(ws) is not route:
-            return       # Panel hat inzwischen navigiert - die neue Ansicht kam schon per nav
-        last = self._last_sent.setdefault(ws, {})
-        if msg != last.get("view"):
-            if not await self._send_or_drop(ws, msg, self._memo_json(memo, rk, msg)):
-                return
-            last["view"] = msg
-        sec_msg = {"t": "sec", "u": self.sec_uuids()}
-        if sec_msg != last.get("sec"):
-            if not await self._send_or_drop(ws, sec_msg):
-                return
-            last["sec"] = sec_msg
-        if saver_msg is not None and saver_msg != last.get("saver"):
-            if not await self._send_or_drop(ws, saver_msg, self._memo_json(memo, sk, saver_msg)):
-                return
-            last["saver"] = saver_msg
-
-    def _diag_stats(self, now: float) -> None:
-        """Diagnose: eine Zeile je Minute - Miniserver-Zustand, Werte/Minute,
-        Alter der letzten Miniserver-Nachricht und die verbundenen Panels."""
-        first = not self._diag_next
-        self._diag_next = now + 60
-        rx = getattr(self.ws, "_last_rx", 0) if self.ws else 0
-        age = f"{time.monotonic() - rx:.0f}s" if rx else "-"
-        panels = ", ".join(f"{self.conn_dev.get(w) or (self.conn_info.get(w) or {}).get('ip') or '?'}"
-                           f"[{(r or {}).get('view')}:{(r or {}).get('tab') or (r or {}).get('id') or ''}]"
-                           for w, r in list(self.conn_route.items())) or "keine"
-        # Server selbst: Speicher (RSS) und CPU-Anteil seit der letzten Zeile - zeigt, ob
-        # der Dienst ueber Tage waechst oder den LoxBerry belastet.
-        cpu_now, wall_now = time.process_time(), time.monotonic()
-        cpu_pct = (100.0 * (cpu_now - self._diag_cpu[0]) / max(1e-6, wall_now - self._diag_cpu[1])
-                   if self._diag_cpu else 0.0)
-        self._diag_cpu = (cpu_now, wall_now)
-        log.info("Diagnose: Miniserver %s, letzte Nachricht vor %s, %s Werte/min, %d States, "
-                 "Render %d× / %.0f ms (max %.0f ms), Server %s MB / %.1f %% CPU, Panels: %s",
-                 "verbunden" if self.ms_up else "GETRENNT", age,
-                 "?" if first else self._diag_vals, len(self.states),
-                 self._rt_n, self._rt_sum * 1000, self._rt_max * 1000,
-                 _rss_mb(), cpu_pct, panels)
-        self._rt_sum, self._rt_n, self._rt_max = 0.0, 0, 0.0
-        self._diag_vals = 0
-
-    async def broadcaster(self) -> None:
-        # Diese Schleife darf NIEMALS sterben — sonst bekommen ALLE Panels keine
-        # Live-Updates mehr (Symptom: Aktion wird ausgefuehrt, aber erst nach
-        # Weg-/Zurueck-Navigieren angezeigt). Der ganze Tick ist deshalb gekapselt.
-        while True:
-            await asyncio.sleep(0.3)
-            try:
-                await self._broadcast_tick()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                log.exception("broadcaster-Tick fehlgeschlagen — Schleife laeuft weiter")
 
     async def close(self) -> None:
         if self.client and self.jwt:
@@ -5660,7 +5381,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     # Sendungen ab, raeumt finally die eben angelegten Eintraege trotzdem weg.
     try:
         _pm = prefs_msg(app, dev, prof["id"])          # wirksame Geraete-Einstellungen (Geraet > Typ > Panel > Global)
-        await app._send_or_drop(ws, {"t": "theme", "vars": prof["vars"], "tabs": prof["tabs"],
+        await _send_or_drop(app, ws, {"t": "theme", "vars": prof["vars"], "tabs": prof["tabs"],
                             "tabMeta": app._tab_meta(prof["tabs"], prof), "title": prof["title"],
                             "lang": prof["lang"], "fill": prof["fill"], "split": prof["split"],
                             "phone": prof.get("phone", False),
@@ -5691,26 +5412,26 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                             # ?panel=<unbekannt>: Standard wird gezeigt, Panel meldet das sichtbar
                             "missing": pid if (pid and pid not in app.panels) else ""})
         _first = app.render(app.conn_route[ws], prof)
-        await app._send_or_drop(ws, _first)
+        await _send_or_drop(app, ws, _first)
         app._last_sent.setdefault(ws, {})["view"] = _first
         # Player-Pane fordert der Client selbst an (setplayer), sobald ein Tab mit
         # Player-Pane aktiv ist — je Tab eine eigene Zone moeglich.
         # Kalender/Wetter fuer die Uhr-Startseite sofort mitschicken (falls schon geladen)
         if app._front is not None:
-            await app._send_or_drop(ws, app._front)
+            await _send_or_drop(app, ws, app._front)
         _sv = app.saver_data(prof)
         if _sv is not None:
-            await app._send_or_drop(ws, _sv)
+            await _send_or_drop(app, ws, _sv)
             app._last_sent.setdefault(ws, {})["saver"] = _sv
         _mok = app.ms_ok()
-        await app._send_or_drop(ws, {"t": "ms", "ok": _mok, "since": int(app.ms_down_since * 1000),
+        await _send_or_drop(app, ws, {"t": "ms", "ok": _mok, "since": int(app.ms_down_since * 1000),
                                      "why": "" if _mok else (app.ms_reason or "")})
-        await app._send_or_drop(ws, {"t": "cmdwatch", "on": app.cmd_watch})
+        await _send_or_drop(app, ws, {"t": "cmdwatch", "on": app.cmd_watch})
         _sec = {"t": "sec", "u": app.sec_uuids()}
-        await app._send_or_drop(ws, _sec)
+        await _send_or_drop(app, ws, _sec)
         app._last_sent.setdefault(ws, {})["sec"] = _sec
-        await app._send_or_drop(ws, {"t": "diag", "on": app.diag})
-        await app._send_or_drop(ws, {"t": "clock", **server_clock()})
+        await _send_or_drop(app, ws, {"t": "diag", "on": app.diag})
+        await _send_or_drop(app, ws, {"t": "clock", **server_clock()})
         # Klingelt es gerade noch (bell-Impuls steht an), bekommt auch ein neu
         # bzw. wieder verbundenes Panel das Klingeln. Ein Panel, das waehrend des
         # Klingelns schlief, hat sonst das Ende verpasst und klingelt ewig weiter
@@ -5720,12 +5441,12 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 _ent = app.intercom_cfg.get(_cid)
                 _snd = bool(_ent.get("sound")) if isinstance(_ent, dict) else False
                 _sf = _sound_file_for(_cid) if _snd else None
-                await app._send_or_drop(ws, {"t": "ring", "id": _cid, "on": True, "sound": _snd,
+                await _send_or_drop(app, ws, {"t": "ring", "id": _cid, "on": True, "sound": _snd,
                                     "soundUrl": (f"/api/sound?id={_cid}" if _sf else None)})
         # Laeuft gerade ein Alarm, zeigt auch ein neu verbundenes Panel das Vollbild
         for _au in app.sec_alarms_active():
             if app.sec_alarm_wanted(prof, _au, dev):
-                await app._send_or_drop(ws, {**app.sec_alarm_msg(_au, True), "sound": bool(prof.get("alarmTone"))})
+                await _send_or_drop(app, ws, {**app.sec_alarm_msg(_au, True), "sound": bool(prof.get("alarmTone"))})
         cmd_q: asyncio.Queue = asyncio.Queue()
         cmd_task = None
 
@@ -5742,38 +5463,38 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     # schicken, sondern sagen, warum. gesperrt: die Visu fragt
                     # nicht erneut nach der PIN, die war nicht falsch.
                     if data.get("id") is not None:
-                        await app._send_or_drop(ws, {"t": "cmdack", "id": data.get("id"), "ok": False})
+                        await _send_or_drop(app, ws, {"t": "cmdack", "id": data.get("id"), "ok": False})
                     if pin is not None:
-                        await app._send_or_drop(ws, {"t": "cmdresult", "ok": False, "gesperrt": True})
-                    await app._send_or_drop(ws, {"t": "notify", "level": "warn", "secs": 4, "text": sperre})
+                        await _send_or_drop(app, ws, {"t": "cmdresult", "ok": False, "gesperrt": True})
+                    await _send_or_drop(app, ws, {"t": "notify", "level": "warn", "secs": 4, "text": sperre})
                     continue
                 if pin is None and app.needs_pin(str(data.get("uuid") or ""), str(data.get("cmd") or "")):
                     # Gesicherter Baustein ohne PIN (Weg ohne eigene Abfrage): nicht senden, PIN verlangen
                     if data.get("id") is not None:
-                        await app._send_or_drop(ws, {"t": "cmdack", "id": data.get("id"), "ok": True})
-                    await app._send_or_drop(ws, {"t": "cmdresult", "ok": False, "needPin": True,
+                        await _send_or_drop(app, ws, {"t": "cmdack", "id": data.get("id"), "ok": True})
+                    await _send_or_drop(app, ws, {"t": "cmdresult", "ok": False, "needPin": True,
                                                  "uuid": str(data.get("uuid")), "cmd": str(data.get("cmd"))})
                     continue
                 code = await app.command(str(data.get("uuid") or ""), str(data.get("cmd") or ""),
                                          None if pin is None else str(pin))
-                pu = app.push_uuid(str(data.get("uuid") or "")) if data.get("cmd") == "pulse" else None
+                pu = push_uuid(app, str(data.get("uuid") or "")) if data.get("cmd") == "pulse" else None
                 if pu:                           # Taster: mit Ergebnis in die Historie
-                    app.push_record(pu, code == "200", dev or "Panel")
+                    push_record(app, pu, code == "200", dev or "Panel")
                 if data.get("id") is not None:
                     # Quittung fuer das Befehls-Monitoring des Panels
-                    await app._send_or_drop(ws, {"t": "cmdack", "id": data.get("id"), "ok": code == "200"})
+                    await _send_or_drop(app, ws, {"t": "cmdack", "id": data.get("id"), "ok": code == "200"})
                 if code == "423" and app.not_permitted(str(data.get("uuid") or ""), str(data.get("cmd") or "")):
                     # NFC Code Touch output/<n>: 423 = Benutzer gerade nicht berechtigt (Doku),
                     # kein Fehler und keine falsche PIN -> klare Meldung statt Fehlerhinweis
                     if pin is not None:
-                        await app._send_or_drop(ws, {"t": "cmdresult", "ok": False, "np": True})
-                    await app._send_or_drop(ws, {"t": "notify", "level": "warn", "secs": 4,
+                        await _send_or_drop(app, ws, {"t": "cmdresult", "ok": False, "np": True})
+                    await _send_or_drop(app, ws, {"t": "notify", "level": "warn", "secs": 4,
                                                  "text": "Gerade nicht berechtigt"})
                 elif pin is not None:
-                    await app._send_or_drop(ws, {"t": "cmdresult", "ok": code == "200"})
+                    await _send_or_drop(app, ws, {"t": "cmdresult", "ok": code == "200"})
                 elif code != "200" and data.get("uuid") and data.get("cmd"):
                     # Sichtbar machen statt still verschlucken (Details im Log)
-                    await app._send_or_drop(ws, {"t": "notify", "level": "warn", "secs": 4, "text":
+                    await _send_or_drop(app, ws, {"t": "notify", "level": "warn", "secs": 4, "text":
                                         "Befehl nicht ausgeführt – Miniserver antwortet nicht" if code is None
                                         else f"Befehl nicht ausgeführt (Miniserver meldet {code})"})
 
@@ -5799,7 +5520,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     log.exception("render() (nav) fehlgeschlagen fuer route %s", route)
                     view_msg = {"t": "view", "title": "Fehler", "route": data["route"],
                                 "blocks": [{"k": "status", "text": "Diese Ansicht konnte nicht geladen werden."}]}
-                await app._send_or_drop(ws, view_msg)
+                await _send_or_drop(app, ws, view_msg)
                 # Auch die Navigation sendet am Tick vorbei — eintragen, sonst
                 # schickt der naechste Tick dieselbe Ansicht ein zweites Mal.
                 app._last_sent.setdefault(ws, {})["view"] = view_msg
@@ -5811,14 +5532,14 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             elif data.get("t") == "ping":
                 # Lebenszeichen des Panels: es erkennt so eine tote Verbindung.
                 # Dazu die Serverzeit, damit falsch gestellte Geraete richtig anzeigen.
-                await app._send_or_drop(ws, {"t": "pong", "at": data.get("at"), **server_clock()})
+                await _send_or_drop(app, ws, {"t": "pong", "at": data.get("at"), **server_clock()})
             elif data.get("t") == "devinfo" and uid:
                 # Steckbrief -> Geraet erkennen/anlegen. Neu benannt: Name an die
                 # Panel-Seite, die verbindet sich damit neu (Zoom/Wach-Sperre greifen).
                 info = _clean_devinfo(data.get("info"))
                 name, _new = device_detect(app, uid, dev, info, request.remote or "", request.host or "")
                 if name != dev:
-                    await app._send_or_drop(ws, {"t": "setdevice", "name": name})
+                    await _send_or_drop(app, ws, {"t": "setdevice", "name": name})
             elif data.get("t") == "clog":
                 # Diagnose: Ereignis vom Panel (Verbindungsabbruch, JS-Fehler ...)
                 if app.diag:
@@ -5851,7 +5572,7 @@ async def on_startup(a: web.Application) -> None:
     app: App = a["app"]
     _diag_apply(app.diag)
     a["tasks"] = [asyncio.create_task(app.stream_task()),
-                  asyncio.create_task(app.broadcaster()),
+                  asyncio.create_task(broadcaster(app)),
                   asyncio.create_task(audio_events_task(app)),
                   asyncio.create_task(front_task(app))]
 

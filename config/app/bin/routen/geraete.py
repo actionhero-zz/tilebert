@@ -252,7 +252,7 @@ async def api_device_name(request: W.web.Request) -> W.web.Response:
     for ws, info in list(app.conn_info.items()):
         if info.get("ip") != ip or info.get("dev"):
             continue
-        if await app._send_or_drop(ws, {"t": "setdevice", "name": name}):
+        if await W._send_or_drop(app, ws, {"t": "setdevice", "name": name}):
             n += 1
     return W.web.json_response({"ok": n > 0, "sent": n,
                               **({} if n else {"error": "Kein Gerät ohne Namen unter dieser IP gefunden."})})

@@ -98,7 +98,7 @@ async def api_testtone(request: W.web.Request) -> W.web.Response:
             continue
         if dev and app.conn_dev.get(ws) != dev:
             continue
-        if await app._send_or_drop(ws, {"t": "testtone"}):
+        if await W._send_or_drop(app, ws, {"t": "testtone"}):
             n += 1
     return W.web.json_response({"ok": True, "sent": n})
 
@@ -137,7 +137,7 @@ async def api_testring(request: W.web.Request) -> W.web.Response:
                 continue
             if not app._wants("ring", app.conn_dev.get(ws, ""), prof, uuid):   # Test respektiert "Klingelt an"
                 continue
-            if await app._send_or_drop(ws, {"t": "ring", "id": uuid, "on": on,
+            if await W._send_or_drop(app, ws, {"t": "ring", "id": uuid, "on": on,
                                             "sound": snd, "soundUrl": sound_url}):
                 n += 1
         return n

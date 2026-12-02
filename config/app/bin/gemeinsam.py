@@ -1528,18 +1528,6 @@ def _ver_tuple(v: str) -> tuple:
     return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
 
 
-async def _push(app, msg: dict, panel: str = "", device: str = "") -> int:
-    """Push an offene Visu-Verbindungen (Server -> Browser). Optional gefiltert
-    auf ein Panel-Profil (`panel`) oder ein Geraet (`device`, aus ?device=).
-    Gibt die Anzahl erreichter Panels zurueck."""
-    panel = (panel or "").strip()
-    device = (device or "").strip()
-    targets = [ws for ws in list(app.conn_prof)
-               if (not panel or (app.conn_prof.get(ws) or {}).get("id") == panel)
-               and (not device or app.conn_dev.get(ws) == device)]
-    return await app._send_all(targets, msg)
-
-
 def _push_filter(request: web.Request, d: dict) -> tuple:
     """panel/device-Filter aus Query ODER JSON lesen."""
     return (str(d.get("panel") or request.query.get("panel") or ""),

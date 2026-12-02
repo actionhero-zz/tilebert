@@ -1178,7 +1178,7 @@ async def prefs_push(app, dev: str) -> int:
         if isinstance(prof, dict) and prof.get("bigValues") != m["fx"]["bigValues"]:
             prof["bigValues"] = m["fx"]["bigValues"]   # Werte gross: Kacheln neu aufbauen
             app._dirty = True
-        n += await app._send_all([ws], {"t": "prefs", "prefs": m["prefs"], "night": m["night"],
+        n += await W._send_all(app, [ws], {"t": "prefs", "prefs": m["prefs"], "night": m["night"],
                                          "sensors": m["sensors"], "dpmsOff": m["dpmsOff"], "fx": m["fx"]})
     return n
 

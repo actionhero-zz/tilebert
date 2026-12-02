@@ -350,7 +350,7 @@ async def api_settings_cmdwatch(request: W.web.Request) -> W.web.Response:
         return W.web.json_response({"ok": False, "error": str(err)}, status=500)
     app.cmd_watch = W._cmd_watch_config()
     for ws in list(app.conn_route):
-        await app._send_or_drop(ws, {"t": "cmdwatch", "on": app.cmd_watch})
+        await W._send_or_drop(app, ws, {"t": "cmdwatch", "on": app.cmd_watch})
     W.log.info("Befehls-Monitoring %s", "an" if on else "aus")
     return W.web.json_response({"ok": True})
 
@@ -379,7 +379,7 @@ async def api_settings_diag(request: W.web.Request) -> W.web.Response:
         app.diag = on
         app._diag_next = 0.0
         W._diag_apply(on)
-        await app._send_all(app.conn_route, {"t": "diag", "on": on})
+        await W._send_all(app, app.conn_route, {"t": "diag", "on": on})
     return W.web.json_response(_diag_info(app))
 
 
@@ -570,7 +570,7 @@ async def api_settings_intercom(request: W.web.Request) -> W.web.Response:
     W.log.info("Intercom-Settings gespeichert (%d Einträge)", len(ic))
     _cm = {"t": "camcrop", "map": app.cam_crops()}
     for _ws in list(app.conn_route):
-        app._spawn(app._send_or_drop(_ws, _cm))     # Ausschnitt sofort an alle Panels
+        app._spawn(W._send_or_drop(app, _ws, _cm))     # Ausschnitt sofort an alle Panels
     return W.web.json_response({"ok": True})
 
 
