@@ -443,6 +443,16 @@
      Gegenfarbe. Ohne --crit-ink/--crit-muted aendert sich nichts. */
   .tile.crit .name{color:var(--crit-ink,var(--name-color,inherit));}
   .tile.crit .room,.tile.crit .chev{color:var(--crit-muted,var(--muted));}
+  /* Eigene Warnung/Grenzwert (Kachel-Optionen): gelb, dazu ein Zeichen - nicht nur Farbe */
+  .tile.warn{background:rgba(var(--warn-rgb,214,162,74),.18);border:1px solid rgba(var(--warn-rgb,214,162,74),.6);}
+  .tile.warn .ico,.tile.warn .icowrap,.tile.warn .sub{color:var(--warn-txt,var(--warn,#a8761f));}
+  /* Zeichen oben rechts am Symbol (das Icon selbst ist eine Maske und schneidet ab,
+     deshalb am Kopf); kollidiert nicht mit Schalter/Pfeil */
+  .tile.mark .head{position:relative;}
+  .tile.mark .head::before{content:"!";position:absolute;top:-5px;left:calc(var(--ico-size,26px) - 9px);z-index:1;
+    width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font:700 11px/1 system-ui,sans-serif;
+    color:#fff;pointer-events:none;background:var(--crit,#e2695f);box-shadow:0 0 0 2px var(--tile,#fff);}
+  .tile.warn.mark .head::before{background:var(--warn,#d6a24a);}
   .tctrls{display:flex;gap:8px;justify-content:center;margin-top:6px;}
   .tctrls .tb{width:34px;height:34px;border-radius:50%;background:rgba(var(--wash,255,255,255),.10);
     display:grid;place-items:center;color:var(--ink);flex:0 0 auto;}
@@ -4416,7 +4426,8 @@ function tileVarStyle(it){
   if(ts.font) sv.push('font-family:'+ts.font);
   return sv.join(';');
 }
-function tileTone(it){ return it.tone==='good'?' good':(it.tone==='crit'?' crit':(it.on?' on':'')); }
+// warn nur bei eigener Warnung (mark): der Server setzt warn sonst auch fuer Hinweise, die wie "an" aussehen
+function tileTone(it){ return (it.tone==='good'?' good':(it.tone==='crit'?' crit':(it.tone==='warn'&&it.mark?' warn':(it.on?' on':''))))+(it.mark?' mark':''); }
 // Positionsring: EINE Quelle fuer Vollrender und In-place-Patch. Vorher stand
 // der Umfang zweimal als Zahl im Render-Zweig; sobald der Patch dazukam, waere
 // er die dritte Stelle gewesen, an der sich derselbe Wert aendern muss.

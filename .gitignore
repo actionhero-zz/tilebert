@@ -38,3 +38,6 @@ config/app/bin/version.json
 node_modules/
 shots/
 *.idsig
+
+# Golden-Master-Referenz (haengt am Simulator-Stand)
+qa/golden/ref.json

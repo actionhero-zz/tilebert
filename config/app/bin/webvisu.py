@@ -272,6 +272,7 @@ def _make_client(host, user, password, port, verify_tls, https=None) -> LoxoneCl
 from adapters import JalousieAdapter, LightControllerV2Adapter  # noqa: E402
 from audioserver import make_backend, AudioBackend  # noqa: E402
 from audioserver_events import AudioEventClient  # noqa: E402
+from bausteine import einrichten as _bausteine_einrichten, kachel_fuer  # noqa: E402  # Kacheln je Bausteinfamilie
 import front_info  # noqa: E402  # Kalender (iCal-Abos) + Wetter (Open-Meteo) fuer die Front
 import loxone_weather  # noqa: E402  # Wetter vom Loxone-Wetterserver (Standardquelle)
 import theme_colors  # noqa: E402  # Panel-Theme aus einer Grundfarbe herleiten
@@ -283,7 +284,7 @@ log = logging.getLogger("loxpanel.webvisu")
 # kennt sie nicht). Bei jedem Release-Bump hier mitziehen - einziger
 # zuverlaessiger Weg zu pruefen, ob ein Update den Container tatsaechlich neu
 # gebaut hat (z.B. bei einem haengenden Docker-Build-Cache).
-APP_VERSION = "0.21.6"
+APP_VERSION = "0.21.7"
 _WEB = Path(__file__).resolve().parent.parent / "webfrontend" / "html"
 HTML = _WEB / "panel.html"
 CONFIG_HTML = _WEB / "config.html"
@@ -1053,6 +1054,25 @@ PANEL_ID_RESERVED = frozenset((
 # Zahl und Einheit kommen unveraendert aus dem Loxone-Format, nur getrennt.
 BIG_TYPES = ("InfoOnlyAnalog", "Meter")
 _BIGNUM_RE = re.compile(r"^\s*([+\-\u2212]?\d[\d.,]*)\s*(.*?)\s*$")
+TILE_NAME_MAX = 24      # Kurzname einer Kachel (tiles.<uuid>.name)
+
+
+def _tile_number(it: dict) -> float | None:
+    """Die Zahl, die eine Kachel zeigt ("21,5 °C" -> 21.5), sonst None. Deutsches
+    Format: Punkt = Tausender, Komma = Dezimal."""
+    m = _BIGNUM_RE.match(str(it.get("sublabel") or ""))
+    if not m:
+        return None
+    raw = m.group(1).replace("\u2212", "-")
+    if "," in raw:
+        raw = raw.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", raw):
+        raw = raw.replace(".", "")
+    try:
+        v = float(raw)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
 _COLOR_RE = re.compile(r"^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,%\s]+\)|[a-zA-Z]{3,20})$")
 # Tracker-Zeile: fuehrender Zeitstempel (TT.MM.JJ[JJ] HH:MM[:SS]) wird vom Text
 # getrennt, damit er als Untertitel erscheint. Matcht sonst nichts -> ganze Zeile.
@@ -2987,11 +3007,19 @@ class App:
         code = ll_code(payload)        # "Code": "200" oder "code": 200
         return (code or str(status)), ll_part(payload).get("value")
 
-    def _win_counts(self, c: dict) -> tuple[int, int]:
+    def _win_counts(self, c: dict, uuid: str | None = None) -> tuple[int, int]:
         """(offen, gekippt) einer Fensterueberwachung. Massgeblich ist die
         Bitmaske windowStates je Fenster (4 offen, 2 gekippt) - die Zaehler
         numOpen/numTilted bleiben bei manchen Miniservern auf 0 haengen.
-        Ohne Bitmaske zaehlen die Zaehler."""
+        Ohne Bitmaske zaehlen die Zaehler. Mit uuid zaehlt eine Sammel-
+        Ueberwachung die Fenster der enthaltenen Ueberwachungen (wie die Seite)."""
+        if uuid:
+            wins = (c.get("details") or {}).get("windows") or []
+            top = [{"label": _clean(w.get("name")), "on": bool(b & 6), "val": "offen" if b & 4 else "gekippt" if b & 2 else ""}
+                   for w, b in zip(wins, self._fenster_bits(c))]
+            sm = self._fenster_sammel(uuid, top)
+            if sm is not None:
+                return sum(1 for x in sm if x["val"] == "offen"), sum(1 for x in sm if x["val"] == "gekippt")
         raw = str(self._state(c, "windowStates") or "")
         op = ti = 0
         seen = False
@@ -4100,7 +4128,7 @@ class App:
         lvl, txt, icon, detail = "ok", "", "info", []
         count = 0                                 # Anzahl fuer die Plakette in der Statusleiste
         if t == "WindowMonitor":
-            op, ti = self._win_counts(c)
+            op, ti = self._win_counts(c, uuid)
             n = op + ti
             lvl, icon = ("hint" if n else "ok"), "window"
             count = n
@@ -5937,6 +5965,18 @@ class App:
                         e2["icon"] = icc
                     if ov.get("big") in ("on", "off"):
                         e2["big"] = ov["big"]       # Werte gross: immer / nie (fehlt = Panel-Standard)
+                    nm = ov.get("name")
+                    if isinstance(nm, str) and nm.strip():
+                        e2["name"] = _clean(nm.strip())[:TILE_NAME_MAX]   # Kurzname auf der Kachel
+                    if ov.get("warn") in ("on", "off"):
+                        e2["warn"] = ov["warn"]     # Warnen, solange an / aus
+                    lim = ov.get("limits")
+                    if isinstance(lim, dict):
+                        cl = {k: float(lim[k]) for k in ("lo", "hi")
+                              if isinstance(lim.get(k), (int, float)) and not isinstance(lim.get(k), bool)
+                              and math.isfinite(lim[k])}
+                        if cl:
+                            e2["limits"] = cl       # Grenzwerte: unter lo / ueber hi = Hinweis
                     if ov.get("chart") in STAT_RANGES:
                         e2["chart"] = ov["chart"]   # Mini-Verlauf in der Kachel, Wert = Zeitraum
                         if ov.get("chartStyle") in STAT_TILE_STYLES and ov["chartStyle"] != "trend":
@@ -7116,495 +7156,11 @@ class App:
         cc = self._cat_color(c.get("cat"))
         if cc:
             it["color"] = cc
-        if t == "LightControllerV2":
-            r = LIGHT.render(self._with_uuid(uuid), self.states)
-            it.update(on=r["on"], sublabel=r["label"], icon="bulb",
-                      nav={"view": "control", "id": uuid})
-            if r["on"]:
-                # Glühbirne gelb, solange an - egal welche Szene. Hat der
-                # Baustein eine Colorpicker-Subcontrol (RGBW-Ausgang), wird
-                # stattdessen deren tatsaechliche Live-Farbe genutzt (gleiche
-                # Farb-Infrastruktur wie bei einem eigenstaendigen ColorPickerV2).
-                it["colorFixed"] = "#f2c14e"
-                for sc in (c.get("subControls") or {}).values():
-                    if sc.get("type") in ("Colorpicker", "ColorPickerV2"):
-                        mode, ca, cb, cv = self._color_parse(self._state(sc, "color"))
-                        if mode == "rgb" and cv > 0:
-                            it["colorFixed"] = self._icon_hex(ca, cb, cv)
-                        break
-            # Horizontale </>-Mini-Buttons oben rechts zum Szenen-Durchschalten
-            # (wie die Auf/Ab-Buttons bei Jalousien, nur seitlich statt
-            # senkrecht) - ueberspringt die "Aus"-Stimmung beim Weiterschalten,
-            # dafuer bleibt ja der Ein/Aus-Tap auf die Kachel selbst.
-            _off = LIGHT._off_ids(self._with_uuid(uuid), self.states)
-            moods = [m for m in LIGHT.moods(self._with_uuid(uuid), self.states)
-                     if m.get("id") not in _off]
-            if moods:
-                active = LIGHT.active_moods(self._with_uuid(uuid), self.states)
-                cur = next((i for i, m in enumerate(moods) if m.get("id") in active), None)
-                pv = moods[-1 if cur is None else (cur - 1) % len(moods)]["id"]
-                nx = moods[0 if cur is None else (cur + 1) % len(moods)]["id"]
-                ua = c.get("uuidAction")
-                it["prevnext"] = {"prev": {"cmd": {"uuid": ua, "cmd": f"changeTo/{pv}"}},
-                                  "next": {"cmd": {"uuid": ua, "cmd": f"changeTo/{nx}"}}}
-            # Doppeltipp auf die Kachel schaltet aus (nur solange an; global
-            # abschaltbar). 778 ist die von Loxone reservierte Aus-Stimmung -
-            # derselbe Befehl wie der Aus-Knopf der Loxone-App, unabhaengig
-            # davon, wie die Szenen in der Anlage heissen.
-            if r["on"] and self.theme.get("ui", {}).get("dblTapOff", True) and c.get("uuidAction"):
-                it["dblOff"] = {"cmd": {"uuid": c.get("uuidAction"), "cmd": f"changeTo/{LIGHT.OFF_MOOD}"}}
-        elif t == "Jalousie":
-            r = JAL.render(self._with_uuid(uuid), self.states)
-            # Fahrt auf der Kachel sichtbar machen: dieselben States, die die
-            # Detailansicht schon liest (_view_control_inner). Ohne das steht die
-            # Kachel waehrend einer halben Minute Fahrt reglos da.
-            s = c.get("states") or {}
-            up_move = bool(self.states.get(s.get("up")))
-            down_move = bool(self.states.get(s.get("down")))
-            # „fährt …" vor der Stellung las sich widerspruechlich: „▲ fährt …
-            # 62% zu" wirkt, als sei sie beim Auffahren trotzdem zu. Beides
-            # stimmt zwar - sie faehrt auf UND steht gerade auf 62 % geschlossen
-            # -, nur stand nichts dazwischen, das die zwei Angaben trennt. Ein
-            # Verb benennt die Richtung eindeutig (wie beim Tor, :3219), der
-            # Trenner macht die Stellung als zweite Angabe kenntlich.
-            sub = r["label"]
-            if (c.get("details") or {}).get("isAutomatic") and self._state(c, "autoActive"):
-                sub += " · Auto"
-            if up_move:
-                sub = "▲ öffnet · " + sub
-            elif down_move:
-                sub = "▼ schließt · " + sub
-            # Mini-Buttons oben rechts (wie in der Loxone-App): bewusst per
-            # CLICK statt pointerdown gebunden (siehe .updown im Client) -
-            # anders als .tctrls, das schon beim Aufsetzen des Fingers
-            # ausloest und dabei eine Wisch-Geste kapern wuerde. Ein 'click'
-            # feuert nur, wenn kein Scroll/Wisch dazwischenkam - kein
-            # Risiko mehr, die Jalousie beim Blättern aus Versehen loszufahren.
-            # Gleiche "Tipp waehrend Fahrt = Stop"-Logik wie in der Detailansicht.
-            it_updown = {"up": {"cmd": {"uuid": c.get("uuidAction"), "cmd": "stop" if up_move else "up"}},
-                         "down": {"cmd": {"uuid": c.get("uuidAction"), "cmd": "stop" if down_move else "down"}}}
-            it.update(on=r["on"], sublabel=sub, icon="blind",
-                      nav={"view": "control", "id": uuid}, updown=it_updown)
-            if up_move or down_move:
-                it["anim"] = "up" if up_move else "down"   # Symbol wippt in Fahrtrichtung
-            _p = _pos_pct(r.get("pct"))
-            if _p is not None:
-                # Dynamisches Piktogramm statt Positionsring (wie in der
-                # Loxone-App): das Fenster im Icon faehrt entsprechend der
-                # Stellung zu. 0 = offen, 100 = ganz geschlossen. Der Ring
-                # entfiele hier doppelt, deshalb kein "pos" fuer Jalousien.
-                it["blind"] = _p
-        elif t == "Gate":
-            pct = round((self._state(c, "position") or 0) * 100)
-            it.update(on=pct > 0, icon="gate", nav={"view": "control", "id": uuid},
-                      blind=(100 - (_pos_pct(pct) or 0)),   # Piktogramm faehrt zu, 100 = geschlossen
-                      blindShape="gate",
-                      sublabel=("Offen" if pct >= 100 else
-                                ("Geschlossen" if pct <= 0 else f"{pct}% offen")))
-        elif t in ("IRoomControllerV2", "IRoomController"):
-            # Kachel wie die App-Zeile: "22,9° · Eco 22,0°" (Ist · aktiver Modus + gueltiger
-            # Sollwert). Farbe/Flackern nur bei echter Arbeit (glow, siehe _irc2/_irc1_glow).
-            if t == "IRoomControllerV2":
-                z = self._irc2(c)
-                ta, nm = z["ta"], z["name"]
-                tv = z["lo"] if (z["heat_ok"] and not z["cool_ok"]) else (z["hi"] if (z["cool_ok"] and not z["heat_ok"]) else z["tt"])
-                if z["aus"]:
-                    tv = None
-                glow, win, prep = z["glow"], z["win"], z["prep"]
-            else:
-                z1 = self._irc1(c)
-                ta, tv, nm = self._num(self._state(c, "tempActual")), self._num(self._state(c, "tempTarget")), _kurz_modus(z1["name"] or "")
-                glow, win, prep = self._irc1_glow(c, z1), bool(self._state(c, "openWindow")), 0
-            parts = [f"{self._fmt_num(ta, '%.1f')}°"] if ta is not None else []
-            if nm or tv is not None:
-                parts.append(" ".join(x for x in (nm, f"{self._fmt_num(tv, '%.1f')}°" if tv is not None else "") if x))
-            if win:
-                parts.append("Fenster offen")
-            elif prep:
-                parts.append("heizt vor" if prep > 0 else "kühlt vor")
-            it.update(icon="thermo", nav={"view": "control", "id": uuid},
-                      on=bool(glow), sublabel=" · ".join(parts) or "Heizung")
-            if glow:
-                it["glow"] = glow                         # Kachelwert dezent gefaerbt (statisch)
-            if glow == "heat":
-                it["anim"] = "heat"                       # Symbol flackert dezent (nur Animationsstufe Viel)
-        elif t == "Intercom":
-            ring = bool(self._state(c, "bell"))
-            _ev = self._bell_events(c)
-            it.update(icon="cam", on=ring,
-                      sublabel=("Es klingelt" if ring else (("zuletzt " + self._when(_ev[0])) if _ev else "Türsprechanlage")),
-                      nav={"view": "control", "id": uuid})
-            if ring:
-                it["tone"] = "crit"
-                it["anim"] = "ring"                       # Symbol wackelt wie eine Glocke
-        elif t in SWITCHY:
-            on = bool(self._state(c, "active"))
-            it.update(on=on, sublabel="Ein" if on else "Aus", icon="switch",
-                      # Wie in der Loxone-App: Tap auf die Kachel oeffnet die
-                      # Detailansicht (dort explizite Ein/Aus-Buttons); der
-                      # eigentliche Schnellschalter ist der kleine Schieber
-                      # oben rechts in der Kachel (toggle/.tswitch), der die
-                      # Navigation NICHT ausloest (siehe panel.html: n.onclick
-                      # prueft .tswitch zuerst, der Schalter selbst stoppt per
-                      # pointerdown/preventDefault).
-                      nav={"view": "control", "id": uuid},
-                      toggle={"on": on, "cmd": {"uuid": c.get("uuidAction"), "cmd": "off" if on else "on"}})
-        elif t == "TimedSwitch":
-            # Treppenhaus-/Zeitschalter: kein 'active'-State, sondern
-            # 'deactivationDelay' (>0 = laeuft noch N Sek, -1 = dauerhaft an,
-            # 0 = aus). 'pulse' startet den Timer, 'off' schaltet aus.
-            dd = self._state(c, "deactivationDelay")
-            try:
-                dd = float(dd if dd is not None else 0)
-            except (TypeError, ValueError):
-                dd = 0.0
-            on = dd != 0
-            if dd > 0:
-                sub = "noch %d:%02d" % (int(dd) // 60, int(dd) % 60)
-            elif dd < 0:
-                sub = "Ein"
-            else:
-                sub = "Aus"
-            it.update(on=on, sublabel=sub, icon="bulb",
-                      nav={"view": "control", "id": uuid},
-                      toggle={"on": on, "cmd": {"uuid": c.get("uuidAction"), "cmd": "off" if on else "pulse"}})
-        elif t == "Daytimer":
-            # Wochenschaltuhr: aktueller Wert + ob ein manueller Timer (override) laeuft.
-            ov = bool(self._state(c, "override"))
-            it.update(icon="info", on=bool(self._state(c, "value")),
-                      nav={"view": "control", "id": uuid},
-                      sublabel=self._daytimer_value(c) + (" · Timer läuft" if ov else ""))
-        elif t in ("Dimmer", "EIBDimmer"):
-            pos = self._state(c, "position") or 0
-            it.update(icon="bulb", on=pos > 0, nav={"view": "control", "id": uuid},
-                      sublabel=(f"{round(pos)} %" if pos > 0 else "Aus"))
-            if pos > 0:
-                it["colorFixed"] = _dim_yellow(pos)   # Gelbton nach Helligkeit abgestuft
-        elif t in ("ValueSelector", "UpDownAnalog", "LeftRightAnalog"):
-            det = c.get("details") or {}
-            it.update(icon="switch", nav={"view": "control", "id": uuid},
-                      sublabel=self._fmt_num(self._state(c, "value"), det.get("format") or "%.1f"))
-        elif t == "TextInput":
-            it.update(icon="info", nav={"view": "control", "id": uuid},
-                      sublabel=unquote(str(self._state(c, "text") or "")))
-        elif t == "Fronius":
-            prod = self._state(c, "prodCurr")
-            it.update(icon="central", nav={"view": "control", "id": uuid},
-                      sublabel=(self._fmt_num(prod, "%.2fkW") if prod is not None else "PV-Anlage"))
-        elif t == "Window":
-            pct = round((self._state(c, "position") or 0) * 100)
-            it.update(icon="window", on=pct > 0, nav={"view": "control", "id": uuid},
-                      # Eigenes Fenster-Piktogramm (Rahmen+Kreuz) statt des
-                      # Jalousie-Lamellenstils - Kreuz verschwindet proportional
-                      # beim Oeffnen. 100 = ganz zu (volles Kreuz), 0 = offen.
-                      winpos=(100 - (_pos_pct(pct) or 0)),
-                      sublabel=("Offen" if pct >= 100 else
-                                ("Geschlossen" if pct <= 0 else f"{pct}% offen")))
-        elif t == "Ventilation":
-            spd = self._state(c, "speed") or 0
-            it.update(icon="fan", on=spd > 0, nav={"view": "control", "id": uuid},
-                      sublabel=(f"{round(spd)} %" if spd > 0 else "Aus"))
-        elif t == "Webpage":
-            det = c.get("details") or {}
-            host = re.sub(r"^https?://", "", det.get("url") or "").split("/")[0]
-            it.update(icon="info", nav={"view": "control", "id": uuid},
-                      sublabel=(host or "Webseite"))
-            img = det.get("image")
-            if img and not it.get("iconUrl"):
-                it["iconUrl"] = "/icon?p=" + quote(img)
-        elif t in ("UpDownDigital", "LeftRightDigital"):
-            # Auf/Ab- bzw. Links/Rechts-Taster (keine States) -> Detailseite mit Pfeil-Paar.
-            it.update(icon="blind" if t == "UpDownDigital" else "switch", nav={"view": "control", "id": uuid},
-                      sublabel="Auf / Ab" if t == "UpDownDigital" else "Links / Rechts")
-        elif t in ("Colorpicker", "ColorPickerV2"):
-            mode, a, b, v = self._color_parse(self._state(c, "color"))
-            bright = a if mode == "temp" else v
-            on = bright > 0
-            it.update(icon="bulb", on=on, nav={"view": "control", "id": uuid},
-                      sublabel=(f"{bright} %" if on else "Aus"))
-            if mode == "rgb" and on:
-                it["colorFixed"] = self._icon_hex(a, b, v)   # Icon in aktueller Farbe
-        elif t == "AudioZone":
-            playing = self._state(c, "playState") == 2
-            ua = c.get("uuidAction")
-            it.update(on=playing, sublabel=(self._song(c) or ("Spielt" if playing else ("Pause" if self._state(c, "playState") == 1 else "Aus"))),
-                      icon="music", nav={"view": "control", "id": uuid},
-                      controls=[
-                          {"icon": "prev", "cmd": {"uuid": ua, "cmd": "queueminus"}},
-                          {"icon": "pause" if playing else "play",
-                           "cmd": {"uuid": ua, "cmd": "pause" if playing else "play"}},
-                          {"icon": "next", "cmd": {"uuid": ua, "cmd": "queueplus"}},
-                      ])
-        elif t == "AudioZoneV2":
-            # Audioserver Gen 2: wird ueber den Miniserver gesteuert (play/pause/
-            # prev/next/volume) — nicht ueber das Gen-1-Audio-Backend (kein playerid).
-            playing = self._state(c, "playState") == 2
-            song = self._song(c)
-            sm = self._sonn_for(c)          # Sonn liefert Titel/Status, wo Loxone leer ist
-            if sm:
-                playing = playing or bool(sm.get("playing"))
-                song = song or sm.get("title") or ""
-            ua = c.get("uuidAction")
-            it.update(on=playing, sublabel=(song or ("Spielt" if playing else ("Pause" if self._state(c, "playState") == 1 else "Aus"))),
-                      icon="music", nav={"view": "control", "id": uuid},
-                      controls=[
-                          {"icon": "prev", "cmd": {"uuid": ua, "cmd": "prev"}},
-                          {"icon": "pause" if playing else "play",
-                           "cmd": {"uuid": ua, "cmd": "pause" if playing else "play"}},
-                          {"icon": "next", "cmd": {"uuid": ua, "cmd": "next"}},
-                      ])
-        elif t == "Pushbutton":
-            # Wie Switch/TimedSwitch: Tap auf die Kachel navigiert (Detail mit
-            # explizitem "Ausloesen"-Button), der eigentliche Taster ist ein
-            # runder Mini-Button oben rechts (siehe .tap im Client) - KEIN
-            # Schieber wie bei Switch, da ein Taster keinen dauerhaften
-            # Ein/Aus-Zustand hat, nur einen kurzen Impuls.
-            it.update(icon="switch", sublabel="Taster",
-                      nav={"view": "control", "id": uuid},
-                      tap={"cmd": {"uuid": c.get("uuidAction"), "cmd": "pulse"}})
-        elif t == "InfoOnlyDigital":
-            on = bool(self._state(c, "active"))
-            txt = (c.get("details") or {}).get("text") or {}
-            lbl_on, lbl_off = str(txt.get("on") or ""), str(txt.get("off") or "")
-            it.update(on=on, sublabel=(lbl_on if on else lbl_off) or ("Ein" if on else "Aus"))
-            # Fenster-Piktogramm wie in der Loxone-App: erkannt am zugewiesenen
-            # Icon (window-*.svg), NICHT am Bausteintyp - InfoOnlyDigital wird
-            # fuer alles Moegliche verwendet. Ob "an" offen oder zu bedeutet,
-            # ist je Anlage frei konfiguriert, deshalb an den in Loxone Config
-            # hinterlegten Texten erkannt (ganze Woerter, keine Teilstrings wie
-            # "zu" in "Zuluft"). Eindeutig nur, wenn genau eine Seite passt -
-            # sonst bleibt es beim normalen Icon statt falsch zu raten.
-            if "window" in (it.get("iconUrl") or "").lower():
-                words = set(re.findall(r"\w+", (lbl_on if on else lbl_off).lower()))
-                shut = bool(words & _WIN_CLOSED)
-                open_ = bool(words & _WIN_OPEN)
-                if shut != open_ and not (words & {"nicht", "not", "kein", "no"}):
-                    it["winpos"] = 100 if shut else 0
-        elif t == "Meter":
-            det = c.get("details") or {}
-            a = self._fmt_num(self._state(c, "actual"), det.get("actualFormat", "%.1f"))
-            tot = self._fmt_num(self._state(c, "total"), det.get("totalFormat", "%.1f"))
-            it["sublabel"] = " • ".join(x for x in (a, tot) if x)
-        elif t == "Slider":
-            det = c.get("details") or {}
-            it.update(sublabel=self._fmt_num(self._state(c, "value"), det.get("format", "%.1f")),
-                      nav={"view": "control", "id": uuid})
-        elif t == "InfoOnlyAnalog":
-            det = c.get("details") or {}
-            it["sublabel"] = self._fmt_num(self._state(c, "value"), det.get("format", "%.1f"))
-        elif t in ("TextState", "InfoOnlyText"):
-            it["sublabel"] = str(self._state(c, "textAndIcon") or self._state(c, "text") or "")
-        elif t == "SmokeAlarm":
-            ok = (self._state(c, "level") or 0) == 0
-            # Ruhe neutral (wie die App), Farbe nur bei Alarm
-            it.update(icon="alarm", sublabel=("Alles ok" if ok else "Alarm!"),
-                      tone=(None if ok else "crit"))
-        elif t == "AalEmergency":
-            stt = self._aal_status(c)
-            if stt == 1:
-                it["anim"] = "ring"
-            it.update(icon="alarm", on=stt == 1, tone=("crit" if stt == 1 else ("warn" if stt == 3 else None)),   # Bereit = Ruhe, neutral; pausiert = Hinweis
-                      nav={"view": "control", "id": uuid}, sublabel=AAL_STATUS.get(stt, "Bereit"))
-        elif t == "NfcCodeTouch":
-            who = self._nfc_last(c)
-            off = self._nfc_offline(c)
-            it.update(icon="lock", nav={"view": "control", "id": uuid},
-                      sublabel=("Offline" if off else (who or "Bereit")))
-            if off:
-                it["tone"] = "warn"
-        elif t == "PulseAt":
-            on = bool(self._state(c, "isActive"))
-            nxt = self._pulse_when(c)
-            it.update(icon="info", on=on, nav={"view": "control", "id": uuid},
-                      sublabel=("Impuls aktiv" if on else (nxt or "Kein Zeitpunkt")))
-        elif t == "Radio":
-            det = c.get("details") or {}
-            outs = det.get("outputs") or {}
-            aoi = int(self._state(c, "activeOutput") or 0)
-            # Kein Ausgang aktiv: der Text, den Loxone dafuer vergibt (allOff,
-            # etwa "Automatik"), wie in der Detailseite; ohne ihn ein Strich (LoxPanel #80).
-            ruhe = _clean(det.get("allOff")) or "–"
-            it.update(icon="switch", nav={"view": "control", "id": uuid},
-                      sublabel=(outs.get(str(aoi)) or (ruhe if aoi == 0 else f"Ausgang {aoi}")))
-        elif t == "LightController":
-            scenes = self._lc_scenes(c)
-            asc = int(self._state(c, "activeScene") or 0)
-            it.update(icon="bulb", on=asc != 0, nav={"view": "control", "id": uuid},
-                      sublabel=(scenes.get(asc) or ("Aus" if asc == 0 else f"Szene {asc}")))
-            if asc != 0:
-                it["colorFixed"] = "#f2c14e"
-        elif t == "PresenceDetector":
-            on = bool(self._state(c, "active"))
-            itxt = _presence_de(self._text(c, "infoText"))
-            it.update(icon="info", on=on,
-                      sublabel=(itxt if itxt and itxt.lower() not in ("an", "aus")
-                                else ("Anwesend" if on else "Abwesend")))
-            if on:
-                it["colorFixed"] = "#52b881"        # gruen, solange Anwesenheit erkannt
-        elif t == "WindowMonitor":
-            wo, wt = self._win_counts(c)
-            it.update(icon="window", on=(wo + wt) > 0, nav={"view": "control", "id": uuid},
-                      # Gleiches Fenster-Piktogramm wie beim einzelnen Fenster -
-                      # Sammelmelder ueber mehrere Fenster, daher nur binaer
-                      # (irgendeines offen -> kein Kreuz), keine Prozentangabe.
-                      winpos=(0 if (wo + wt) else 100),
-                      sublabel=" · ".join(x for x in (f"{wo} offen" if wo else "",
-                                                      f"{wt} gekippt" if wt else "") if x) or "Alle geschlossen")
-        elif t == "Alarm":
-            armed = bool(self._state(c, "armed"))
-            lvl = self._state(c, "level") or 0
-            it.update(icon="alarm", on=armed, tone=("crit" if lvl else None),
-                      nav={"view": "control", "id": uuid},
-                      sublabel=("Alarm!" if lvl else ("Scharf" if armed else "Unscharf")))
-        elif t == "AlarmClock":
-            ringing = bool(self._state(c, "isAlarmActive"))
-            nxt = self._alarm_next_text(c)
-            has = bool(self._alarm_entries(c))
-            rn = _clean((self.rooms.get(c.get("room")) or {}).get("name"))
-            if rn:
-                it["room"] = rn   # Raum auf der Kachel zeigen (mehrere Wecker unterscheidbar)
-            if ringing:
-                it["anim"] = "ring"
-            it.update(icon="alarm", on=ringing, tone=("crit" if ringing else None),
-                      nav={"view": "control", "id": uuid},
-                      sublabel=("Weckt!" if ringing else
-                                (nxt or ("Keine Weckzeit aktiv" if has else "Kein Wecker"))))
-        elif t == "ACControl":
-            modes = self._ac_modes(c)
-            tt = self._fmt_num(self._state(c, "targetTemperature"), "%.1f")
-            it.update(icon="thermo", on=(self._state(c, "status") or 0) != 0,
-                      nav={"view": "control", "id": uuid},
-                      sublabel=(" · ".join(x for x in (modes.get(int(self._state(c, "mode") or 0)),
-                                                       (tt + " °C" if tt else "")) if x) or "Klima"))
-        elif t == "SpotPriceOptimizer":
-            preis = self._fmt_num(self._spot_num(c, "current"), (c.get("details") or {}).get("format"))
-            an = bool(self._state(c, "active"))
-            it.update(icon="central", on=an, nav={"view": "control", "id": uuid},
-                      sublabel=" · ".join(x for x in ("Ein" if an else "", preis) if x) or "Aus")
-        elif t == "ClimateControllerUS":
-            dh = self._state(c, "demandHeat") or 0
-            dc = self._state(c, "demandCool") or 0
-            it.update(icon="thermo", on=bool(dh or dc),
-                      nav={"view": "control", "id": uuid},
-                      sublabel=("Heizt" if dh else ("Kühlt" if dc else "Bereit")))
-            active = [e for e in self._klima_einheiten(c) if e["demand"]]
-            if active and (dh or dc):
-                it["sublabel"] += " · " + self._klima_anzahl(active)
-        elif t == "SystemScheme":
-            # Kachel oeffnet die volle Schema-Ansicht (Hintergrundbild + Live-Werte).
-            # Als Sublabel den Hauptbaustein (details.mainControl) zeigen, sonst Hinweis.
-            main = self._resolve_control((c.get("details") or {}).get("mainControl"))
-            sub = (self._scheme_value(main).get("text") if main else "") or "Anlagenschema"
-            it.update(icon="central", sublabel=sub, nav={"view": "control", "id": uuid})
-        elif t == "Hourcounter":
-            it["sublabel"] = ("Wartung fällig" if self._state(c, "overdue")
-                              else self._hc_fmt(c, self._state(c, "total")))   # Loxone liefert Sekunden
-        elif t == "Tracker":
-            lines = self._tracker_lines(c)
-            ts, last = self._split_ts(lines[0]) if lines else (None, "")
-            last, on = _trk_text(last)
-            if on is not None and ts:
-                last = f"{last} seit {_short_ts(ts)}"   # Digitalwert: Zustand + Zeit
-            it.update(icon="list", nav={"view": "control", "id": uuid},
-                      sublabel=(last or "Keine Einträge"))
-            if on is not None:
-                it["on"] = on
-        elif t == "EFM":
-            # Energieflussmonitor: Ppwr Erzeugung, Gpwr Netz (+Bezug/-Einspeisung),
-            # Spwr Speicher (+Entladen/-Laden), actual0..5 = Knoten aus details.nodes
-            fmt = (c.get("details") or {}).get("actualFormat") or "%.2f kW"
-            bits = []
-            p = self._fmt_num(self._state(c, "Ppwr"), fmt) if self._state(c, "Ppwr") is not None else ""
-            if p:
-                bits.append("PV " + p)
-            g = self._flow_text(self._state(c, "Gpwr"), fmt, "Bezug", "Einspeisung")
-            if g:
-                bits.append(g)
-            it.update(icon="central", nav={"view": "control", "id": uuid},
-                      sublabel=" · ".join(bits) or "Energiefluss")
-        elif t == "EnergyManager2":
-            bits = []
-            p = self._fmt_num(self._state(c, "Ppwr"), "%.2f kW") if self._state(c, "Ppwr") is not None else ""
-            if p:
-                bits.append("PV " + p)
-            soc = self._state(c, "Ssoc")
-            if soc is not None and (c.get("details") or {}).get("HasSsoc", True):
-                bits.append("Speicher " + self._fmt_num(soc, "%.0f") + " %")
-            it.update(icon="central", nav={"view": "control", "id": uuid},
-                      sublabel=" · ".join(bits) or "Energiemanager")
-        elif t == "PvProductionForecast":
-            bits = [f"{lbl} {self._fmt_num(v, '%.1f kWh')}"
-                    for lbl, v in (("Heute", self._state(c, "today")), ("Morgen", self._state(c, "tomorrow")))
-                    if v is not None]
-            it.update(icon="central", nav={"view": "control", "id": uuid},
-                      sublabel=" · ".join(bits) or "PV-Prognose")
-        elif t == "Irrigation":
-            act = self._irr_zone(c) != -1   # Doku: currentZone -1 = aus (State "active" gibt es nicht)
-            rain = bool(self._state(c, "rainActive"))
-            sub = "Bewässert" if act else ("Regenpause" if rain else "Bereit")
-            zone = self._irrigation_zone_name(c)
-            if act and zone:
-                sub += " · " + zone
-            it.update(icon="drop", on=act, nav={"view": "control", "id": uuid}, sublabel=sub)
-        elif t == "MailBox":
-            mail = bool(self._state(c, "mailReceived"))
-            pk = bool(self._state(c, "packetReceived"))
-            sub = " · ".join(x for x, f in (("Post da", mail), ("Paket da", pk)) if f) or "Leer"
-            it.update(icon="mailbox", on=(mail or pk), nav={"view": "control", "id": uuid}, sublabel=sub)
-            if mail or pk:
-                it["tone"] = "good"   # Kachel gruen getoent, solange Post da ist
-        elif t == "Sauna":
-            act = bool(self._state(c, "active"))
-            ta = self._state(c, "tempActual")
-            sub = "Ein" if act else "Aus"
-            if ta is not None:
-                sub += f" · {self._fmt_num(ta, '%.0f')} °C"
-            if act:
-                tt = self._state(c, "tempTarget")
-                if tt is not None:
-                    sub += f" → {self._fmt_num(tt, '%.0f')} °C"
-                md = self._state(c, "mode")
-                if isinstance(md, (int, float)) and int(md) in SAUNA_MODES and int(md) != 0:
-                    sub += f" · {SAUNA_MODES[int(md)]}"
-            if (c.get("details") or {}).get("hasVaporizer") and self._state(c, "lessWater"):
-                it["tone"] = "warn"
-            if self._state(c, "error") or self._state(c, "saunaError"):
-                it["tone"] = "crit"
-            it.update(icon="thermo", on=act, nav={"view": "control", "id": uuid}, sublabel=sub)
-        elif t == "SteakThermo":
-            act = bool(self._state(c, "isActive"))
-            temps = self._steak_temps(c)
-            sub = " · ".join(f"{self._fmt_num(v, '%.0f')} °C" for _, v in temps[:2]) if temps else ("Aktiv" if act else "Aus")
-            if self._state(c, "greenAlarmActive") or self._state(c, "yellowAlarmActive") or self._state(c, "timerAlarmActive"):
-                it["tone"] = "good"
-            it.update(icon="thermo", on=act, nav={"view": "control", "id": uuid}, sublabel=sub)
-        elif (t or "").startswith("Central"):
-            muuids = [m.get("uuid") for m in ((c.get("details") or {}).get("controls") or [])
-                      if m.get("uuid") in self.controls]
-            n = 0
-            n2 = len(muuids)
-            if t == "CentralLightController":
-                n = sum(1 for mu in muuids if LIGHT.render(self._with_uuid(mu), self.states)["on"])
-                it["sublabel"] = self._central_sum(t, n, n2)
-            elif t == "CentralAudioZone":
-                n = sum(1 for mu in muuids if self._audio_playing(self.controls[mu]))
-                it["sublabel"] = self._central_sum(t, n, n2)
-            elif t in ("CentralGate", "CentralWindow"):
-                n = sum(1 for mu in muuids if (self._state(self.controls[mu], "position") or 0) > 0)
-                it["sublabel"] = self._central_sum(t, n, n2)
-            elif t == "CentralJalousie":
-                k = sum(1 for mu in muuids if (self._state(self.controls[mu], "position") or 0) < 0.02)
-                it["sublabel"] = self._central_sum(t, k, n2) or "Zentral"
-            elif t == "CentralAlarm":
-                k = sum(1 for mu in muuids if self._state(self.controls[mu], "armed"))
-                it["sublabel"] = self._central_sum(t, k, n2)
-            it.setdefault("sublabel", "Zentral")
-            it.update(icon="central", on=(n > 0),
-                      nav={"view": "group", "kind": "central", "id": uuid})
-            if n and t in ("CentralGate", "CentralWindow"):
-                it.update(count=n, countTone="hint")
-            elif n and t in ("CentralLightController", "CentralAudioZone"):
-                it["count"] = n
+        # Typ-eigene Kachel: Funktionen je Familie in bausteine/ (erster Treffer
+        # in der Reihenfolge der frueheren if/elif-Kette gewinnt)
+        fn = kachel_fuer(t)
+        if fn is not None:
+            fn(self, uuid, c, it, t)
         # Status-Bausteine antippbar machen -> grosse Wertseite
         if t in STATUS_BIG and "nav" not in it and "cmd" not in it:
             it["nav"] = {"view": "control", "id": uuid}
@@ -7666,6 +7222,7 @@ class App:
         ov = (prof.get("tiles") if prof else {}).get(uuid) if prof else None
         if not isinstance(ov, dict):
             return it
+        self._apply_tile_warn(it, ov)
         if ov.get("iconColor"):
             it["color"] = ov["iconColor"]           # Icon-Farbe (--ico)
             it["colorFixed"] = ov["iconColor"]      # gewinnt auch im Aktiv-Zustand
@@ -7702,6 +7259,30 @@ class App:
             if sp:
                 it["spark"] = sp
         return it
+
+    @staticmethod
+    def _apply_tile_warn(it: dict, ov: dict) -> None:
+        """Kurzname, Warnen (an/aus) und Grenzwerte einer Kachel. Eine Warnung macht
+        die Kachel rot (tone crit), ein verletzter Grenzwert gelb (tone warn); mark
+        setzt zusaetzlich ein Zeichen, damit es nicht nur an der Farbe haengt.
+        Grenzwerte lesen die Zahl, die die Kachel zeigt (sublabel)."""
+        if ov.get("name"):
+            it["label"] = ov["name"]
+        w = ov.get("warn")
+        if w in ("on", "off") and bool(it.get("on")) == (w == "on"):
+            it["tone"], it["mark"] = "crit", True
+            return
+        lim = ov.get("limits")
+        if not isinstance(lim, dict):
+            return
+        v = _tile_number(it)
+        if v is None:
+            return
+        lo, hi = lim.get("lo"), lim.get("hi")
+        if (lo is not None and v < lo) or (hi is not None and v > hi):
+            if it.get("tone") != "crit":
+                it["tone"] = "warn"
+            it["mark"] = True
 
     # ---- Views ----
     def _view_tab(self, tab: str, prof: dict | None = None) -> dict:
@@ -9679,6 +9260,35 @@ class App:
                 bits.append(0)
         return bits
 
+    def _fenster_sammel(self, uuid: str, items: list[dict]) -> list[dict] | None:
+        """Fenster einer Sammel-Ueberwachung: Eintraege, die eine andere
+        WindowMonitor-Kachel sind (gleicher Name), werden durch deren Fenster
+        ersetzt (Raum · Etage); zurueck kommen nur offene und gekippte, offene
+        zuerst. None = kein Eintrag ist eine Ueberwachung (normale Liste)."""
+        namen = [_clean(x.get("name")) for x in self.controls.values() if x.get("type") == "WindowMonitor"]
+        unter = {_clean(x.get("name")): (u, x) for u, x in self.controls.items()
+                 if x.get("type") == "WindowMonitor" and u != uuid and namen.count(_clean(x.get("name"))) == 1}
+        if not any(it["label"] in unter for it in items):
+            return None
+        out = []
+        for it in items:
+            hit = unter.get(it["label"])
+            if not hit:
+                out.append(it)
+                continue
+            u2, c2 = hit
+            kurz = it["label"].replace("Fensterüberwachung", "").replace("Fenster- und Türüberwachung", "").strip() \
+                or it["label"]
+            for j, (w, b) in enumerate(zip((c2.get("details") or {}).get("windows") or [], self._fenster_bits(c2))):
+                room = (_clean((self.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
+                    or _clean(w.get("installPlace"))
+                out.append({"id": f"{uuid}:{u2}:{j}", "icon": "blind", "on": bool(b & 6),
+                            "label": _clean(w.get("name") or f"Fenster {j + 1}"),
+                            "val": "offen" if b & 4 else "gekippt" if b & 2 else "zu",
+                            "room": " · ".join(x for x in (room, kurz) if x)})
+        out = [x for x in out if x["on"]]
+        return sorted(out, key=lambda x: 0 if x["val"] == "offen" else 1)
+
     def _fenster_reihe(self, c: dict) -> list[int]:
         """Reihenfolge der Fenster-/Tuerueberwachung als Positionen in
         details.windows: offene, dann gekippte, dann der Rest - dieselbe
@@ -10380,12 +9990,18 @@ class App:
             folge = _nach_reihe(list(range(len(items))),
                                 reihe if isinstance(reihe, list) else self._fenster_reihe(c))
             items = [items[i] for i in folge]
+            # Sammel-Ueberwachung: ist ein Eintrag selbst eine Fensterueberwachung
+            # (gleicher Name, z. B. "Fensterueberwachung OG"), stehen hier deren
+            # Fenster mit der Etage dahinter - und nur, was offen oder gekippt ist
+            sammel = self._fenster_sammel(uuid, items)
+            if sammel is not None:
+                items = sammel
             # Detail-Schema: grosser Wert, Zeile darunter, Fenster als reine Anzeige-Zeilen
             n_open = sum(1 for x in items if x["val"] == "offen")
             n_tilt = sum(1 for x in items if x["val"] == "gekippt")
             big = f"{n_open} offen" if n_open else ("Alle geschlossen" if not n_tilt else f"{n_tilt} gekippt")
             sub = " · ".join(x for x in (f"{n_tilt} gekippt" if n_open and n_tilt else "",
-                                          f"{len(items)} Fenster") if x)
+                                          f"{len(items)} Fenster" if sammel is None else "") if x)
             # val = Zustandswort rechts in der Zeile, vb = hervorgehoben (offen/gekippt)
             rows = [{"id": x["id"], "label": x["label"], "icon": "window", "on": x["on"],
                      "sub": x.get("room", ""), "val": x["val"], "vb": x["on"]} for x in items]
@@ -10761,12 +10377,6 @@ class App:
                     {"k": "row", "act": True, "cells": [
                         {"label": "Schlummern", "cmd": {"uuid": ua, "cmd": "snooze"}},
                         {"label": "Aus", "cmd": {"uuid": ua, "cmd": "dismiss"}}]}]}
-            # Eintraege als Kacheln (wie Lichtszenen); Antippen oeffnet die Bearbeitung.
-            # Hervorgehoben (on) ist nur der Eintrag, auf den der grosse Wert zeigt
-            # (= naechste Weckzeit aus nextEntryTime); aktive, aber nicht naechste
-            # Eintraege bleiben normal, deaktivierte tragen "aus" in der Zeile.
-            nhm = nxt[-5:] if nxt else ""
-            nxt_id = next((e["id"] for e in entries if e["active"] and e["hm"] == nhm), None)
 
             def _sub(e):
                 return " · ".join(x for x in (e["name"], e["repeat"]) if x)   # Ein/Aus zeigt der Schalter
@@ -15409,6 +15019,10 @@ def main() -> None:
     # Kein Zugriffsprotokoll: jede Anfrage (Symbole, Healthcheck, Geraete-Abfrage
     # alle 6 s) waere eine Logzeile - ueber 90 % des Logs, ohne Nutzen.
     web.run_app(a, host="0.0.0.0", port=args.port, shutdown_timeout=3, access_log=None)
+
+
+# Bausteinfamilien (bausteine/) bekommen Konstanten und Helfer dieses Moduls
+_bausteine_einrichten(globals())
 
 
 if __name__ == "__main__":

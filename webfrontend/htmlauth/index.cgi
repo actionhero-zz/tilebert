@@ -590,7 +590,7 @@ print <<"HTML";
     <section class="lpx-card lpx-wide" style="margin-top:0">
       <div class="lpx-h"><h3>Sichern &amp; Wiederherstellen <small>&middot; die letzten 20 bleiben, auch bei Updates</small></h3>
         <form method="post" data-ajax="false" style="margin:0"><input type="hidden" name="action" value="backup"><button class="lpx-btn lpx-pri lpx-sm" data-role="none" type="submit">Backup jetzt erstellen</button></form></div>
-      <p class="lpx-note">Panels, Kacheln, Design und Miniserver-Zugang als Archiv unter <code>$bdir</code>. Sicherungen bleiben bei Plugin-Updates erhalten; mit &#8615; auf den PC laden, unten wieder hochladen.</p>
+      <p class="lpx-note">Panels, Kacheln, Design und Miniserver-Zugang als Archiv unter <code>$bdir</code>. Sicherungen bleiben bei Plugin-Updates erhalten; mit &#8615; auf den PC laden, unten wieder hochladen. Zus&auml;tzlich sichert tilebert t&auml;glich automatisch, wenn sich etwas ge&auml;ndert hat (Name endet auf <code>-auto</code>, die letzten 14 bleiben).</p>
       $backups_html
       <form method="post" enctype="multipart/form-data" data-ajax="false" class="lpx-row" style="align-items:center">
         <input type="hidden" name="action" value="upload_backup">

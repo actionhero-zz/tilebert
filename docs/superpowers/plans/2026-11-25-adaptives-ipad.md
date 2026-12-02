@@ -14,6 +14,6 @@
 - Test: Eingabe, Fokus, Detailansicht und Kameraknoten bleiben bei Groessenwechsel erhalten.
 
 ### Task 3: Regression
-- Files: `qa/test_adaptive_ipad.mjs`.
+- Files: `qa/archiv/test_adaptive_ipad.mjs`.
 - Test: Isolierte Browser-Fixtures fuer iPad, Desktop, 480er- und 960er-Panel; bestehende Simulator- und Kamera-Tests.
 - Done when: gezielte Tests und relevante Quickchecks bestehen; verbleibende echte Safari-Pruefung benannt.

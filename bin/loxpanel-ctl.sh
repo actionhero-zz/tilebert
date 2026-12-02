@@ -10,6 +10,8 @@
 #            Panel wird NICHT wieder gestartet)
 #   portcheck <port>  meldet, wer den Port belegt (Exit 1), frei/eigener Container = Exit 0
 #   backup  sichert die Konfiguration (Panels/Theme/Miniserver) als tar.gz
+#   autobackup  wie backup, aber nur bei Aenderung seit der letzten automatischen
+#           Sicherung (taeglicher Cron); eigene Rotation (AUTOKEEP), Name *-auto.tar.gz
 #   restore <datei>  spielt ein Backup zurueck (sichert vorher den Ist-Stand)
 #
 # Eigenstaendiger Fork: eigener Container-Name (loxpanelfav) und eigenes,
@@ -36,6 +38,10 @@ DATADIR="REPLACELBPDATADIR"
 CONFIGDATA="REPLACELBPDATADIR/config"
 BACKUPDIR="REPLACELBPDATADIR/backups"
 KEEP=20                 # so viele Backups behalten, aeltere werden entfernt
+AUTOKEEP=14             # automatische Sicherungen (-auto) zaehlen getrennt
+# Fingerabdruck fuer autobackup: Konfiguration ohne Laufzeitdaten (Geraete-Info,
+# Kiosk-Stand, Token), die sich staendig aendern und keine Einstellung sind.
+AUTOHASH="$BACKUPDIR/.auto-hash"
 # Nicht ins Backup: heruntergeladene Fully-APKs (bis 80 MB, jederzeit neu ladbar)
 # und die Ein-Generationen-Sicherung panels.json.bak - sonst waechst jedes Backup.
 TAREX="--exclude=./adb/fully --exclude=./panels.json.bak --exclude=./diag.log*"
@@ -102,8 +108,31 @@ backup() {
 	else
 		echo "Backup fehlgeschlagen (Konfiguration vorhanden?)."; exit 1
 	fi
-	# aelteste ueber KEEP hinaus loeschen (Sicherungen vor Restore eingeschlossen)
-	ls -1t "$BACKUPDIR"/loxpanelfav-config-*.tar.gz 2>/dev/null | tail -n +$((KEEP+1)) | xargs -r rm -f
+	# aelteste ueber KEEP hinaus loeschen (Sicherungen vor Restore eingeschlossen,
+	# automatische zaehlen getrennt, s. autobackup)
+	ls -1t "$BACKUPDIR"/loxpanelfav-config-*.tar.gz 2>/dev/null | grep -v -- '-auto\.tar\.gz$' | tail -n +$((KEEP+1)) | xargs -r rm -f
+}
+
+# Taegliche Sicherung (cron.daily): nur wenn sich die Konfiguration seit der
+# letzten automatischen Sicherung geaendert hat.
+autobackup() {
+	mkdir -p "$BACKUPDIR"
+	local h ts f
+	h=$(_indocker "cd /data/config 2>/dev/null && find . -type f ! -path './adb/*' ! -name panels.json.bak ! -name 'diag.log*' \
+		! -name devinfo.json ! -name kiosk_last.json ! -name .cgi_token -print0 | sort -z | xargs -0 -r sha256sum | sha256sum" 2>/dev/null | tail -n 1 | cut -c1-64)
+	[ -n "$h" ] || { echo "Automatische Sicherung: Konfiguration nicht lesbar."; exit 1; }
+	if [ "$h" = "$(cat "$AUTOHASH" 2>/dev/null)" ]; then
+		echo "Automatische Sicherung: keine Aenderung."; return 0
+	fi
+	ts=$(date +%Y%m%d-%H%M%S)
+	f="loxpanelfav-config-$ts-auto.tar.gz"
+	if _indocker "cd /data/config 2>/dev/null && tar -czf /data/backups/$f $TAREX . 2>/dev/null"; then
+		echo "$h" > "$AUTOHASH"
+		echo "Automatische Sicherung erstellt: $f"
+	else
+		echo "Automatische Sicherung fehlgeschlagen."; exit 1
+	fi
+	ls -1t "$BACKUPDIR"/loxpanelfav-config-*-auto.tar.gz 2>/dev/null | tail -n +$((AUTOKEEP+1)) | xargs -r rm -f
 }
 
 # Passwortschutz der Konfiguration entfernen (Passwort vergessen). Wirkt sofort.
@@ -280,6 +309,7 @@ case "$1" in
 		[ -n "$by" ] && { echo "$by"; exit 1; }
 		;;
 	backup)  backup ;;
+	autobackup) autobackup ;;
 	restore) restore "$2" ;;
 	verify)  verify "$2"; exit $? ;;
 	resetpw) resetpw ;;

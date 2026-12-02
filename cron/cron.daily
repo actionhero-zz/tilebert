@@ -1,0 +1,4 @@
+#!/bin/bash
+# Taeglich: Konfiguration sichern, falls sie sich seit der letzten automatischen
+# Sicherung geaendert hat (Rotation: AUTOKEEP in loxpanel-ctl.sh).
+REPLACELBPBINDIR/loxpanel-ctl.sh autobackup > /dev/null 2>&1
