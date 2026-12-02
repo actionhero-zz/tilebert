@@ -23,12 +23,10 @@ import hashlib  # noqa: F401  # routen/ nutzt es ueber W
 import ipaddress  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import json  # noqa: F401  # routen/, dienste/, bausteine/ nutzen es ueber W
 import logging
-import math
 import os
 import re  # noqa: F401  # routen/, dienste/, bausteine/ nutzen es ueber W
 import shlex  # noqa: F401  # routen/ nutzt es ueber W
 import shutil  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
-import struct
 import sys
 import time  # noqa: F401  # app/, dienste/, routen/ u. a. nutzen es ueber W
 from datetime import date, datetime, timedelta  # noqa: F401  # date nutzen bausteine/, dienste/, seiten/ ueber W
@@ -45,6 +43,7 @@ from loxone_api import LoxoneClient  # noqa: E402,F401  # app.py (und dienste/, 
 from loxone_api.client import LoxoneAuthError  # noqa: E402,F401  # routen/ nutzt es ueber W
 from loxone_ws import LoxoneWS  # noqa: E402,F401  # app.py (und dienste/, miniserver) nutzen es ueber W
 from gemeinsam import (  # noqa: E402,F401  # Gemeinsame Konstanten und reine Helfer des Servers
+    _diag_apply,
     AAL_STATUS,
     AMBIENT_BG_MODES,
     AMBIENT_MODES,
@@ -706,103 +705,6 @@ from routen.ws import (  # noqa: E402,F401  # WebSocket der Panels
 from app import (  # noqa: E402,F401  # App
     App,
 )
-
-MS_RETRY = (5, 10, 20, 40, 60)   # s: Wartezeiten zwischen Verbindungsversuchen zum Miniserver
-MS_RETRY_OOS = 20                # s: erste Pause nach Out-of-Service/Close 4007 (Neustart, Update)
-# Wartezeiten, wenn der Miniserver die ANMELDUNG ablehnt (401/403/423, WS-Close 4003/4006).
-# Ein Minutentakt waere dauerhaftes Passwort-Raten: der Miniserver sperrt nach zu vielen
-# Fehlversuchen (Close-Code 4003) - und das trifft dann auch die Loxone-App. Neue
-# Zugangsdaten ueber /settings wecken die Schleife sofort (siehe _retry_now).
-MS_RETRY_AUTH = (300, 900, 1800)   # s
-
-
-for _g in GRID_SIZES.values():               # Raum-/Kategorie-Kacheln wie Baustein-Kacheln
-    _g["room"] = _g["cat"] = _g["tile"]
-
-
-_MSICONS: list | None = None
-
-
-def _msicons_names() -> list:
-    global _MSICONS
-    if _MSICONS is None:
-        try:
-            _MSICONS = sorted({ln.strip() for ln in _MSICONS_FILE.read_text().splitlines()
-                               if _LOXLIB_NAME.match(ln.strip())})
-        except OSError:
-            _MSICONS = []
-    return _MSICONS
-
-
-def _parse_stat2_bin(body: bytes, nvals: int = 1) -> list | None:
-    """Antwort von jdev/sps/getStatistic/.../raw/... -> [(sekunden, [werte])].
-
-    Binaer, je Eintrag 4 Byte Zeitstempel (uint32, Unix-UTC) und je Wert 8 Byte
-    (float64), little-endian - an der Anlage so gemessen (PV 7,42 kW, Netz
-    -6,26 kW, Eintraege im Abstand der Gruppe). Die Zeit wird wie bei den
-    Monatsdateien in Wanduhr-Sekunden des Miniservers umgerechnet (_ms_wall).
-    Passt die Laenge nicht zum Eintragsformat -> None (unbekannte Antwort)."""
-    size = 4 + 8 * nvals
-    if len(body) % size:
-        return None
-    out = []
-    for off in range(0, len(body), size):
-        ts, *vals = struct.unpack_from("<I" + "d" * nvals, body, off)
-        vals = [v if math.isfinite(v) else None for v in vals]
-        out.append((_ms_wall(ts), vals))
-    out.sort(key=lambda r: r[0])
-    return out
-
-
-_diag_handler: logging.Handler | None = None
-
-
-def _diag_apply(on: bool) -> None:
-    """Datei-Protokoll an-/abschalten (wirkt sofort, ohne Neustart)."""
-    global _diag_handler
-    import logging.handlers
-    lp = logging.getLogger("loxpanel")
-    if on and _diag_handler is None:
-        try:
-            h = logging.handlers.RotatingFileHandler(DIAG_FILE, maxBytes=DIAG_MAX,
-                                                     backupCount=DIAG_KEEP, encoding="utf-8")
-        except OSError as err:
-            log.warning("Diagnose-Log nicht moeglich: %s", err)
-            return
-        h.setLevel(logging.DEBUG)
-        h.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
-        root = logging.getLogger()
-        for other in root.handlers:              # Konsole (LoxBerry-Log) bleibt bei INFO
-            if other.level == logging.NOTSET:
-                other.setLevel(logging.INFO)
-        root.addHandler(h)
-        lp.setLevel(logging.DEBUG)
-        _diag_handler = h
-        log.info("Diagnose-Log an (%s, Version %s)", DIAG_FILE.name, APP_VERSION)
-    elif not on and _diag_handler is not None:
-        log.info("Diagnose-Log aus")
-        logging.getLogger().removeHandler(_diag_handler)
-        _diag_handler.close()
-        _diag_handler = None
-        lp.setLevel(logging.NOTSET)
-
-
-def _rss_mb() -> str:
-    """Aktueller Speicher des Servers in MB (Linux /proc; sonst Hoechstwert)."""
-    try:
-        with open("/proc/self/status") as f:
-            for ln in f:
-                if ln.startswith("VmRSS:"):
-                    return str(round(int(ln.split()[1]) / 1024))
-    except OSError:
-        pass
-    try:
-        import resource
-        m = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        return str(round(m / (1024 * 1024 if sys.platform == "darwin" else 1024)))
-    except Exception:
-        return "?"
-
 
 async def on_startup(a: web.Application) -> None:
     # HTTP-Server startet SOFORT; die Miniserver-Verbindung baut stream_task im

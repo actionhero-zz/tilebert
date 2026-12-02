@@ -10,10 +10,8 @@ from datetime import datetime
 from urllib.parse import quote, unquote, urlsplit
 
 import aiohttp
-from aiohttp import web
-from loxone_api.client import LoxoneAuthError
-
 import front_info
+from aiohttp import web
 from bausteine import W
 from gemeinsam import (
     _NOCACHE,
@@ -36,6 +34,7 @@ from gemeinsam import (
     _clean,
     _clean_crop,
     _cmd_watch_config,
+    _diag_apply,
     _hhmm_clean,
     _intercom_config,
     _night_config,
@@ -44,6 +43,7 @@ from gemeinsam import (
     log,
 )
 from konfig import DIAG_FILE, SOUNDS_DIR, _load_cfg, _write_cfg
+from loxone_api.client import LoxoneAuthError
 
 
 def _ms_proto_mode(ms: dict) -> str:
@@ -420,7 +420,7 @@ async def api_settings_diag(request: web.Request) -> web.Response:
             return web.json_response({"ok": False, "error": str(err)}, status=500)
         app.diag = on
         app._diag_next = 0.0
-        W._diag_apply(on)
+        _diag_apply(on)
         await W._send_all(app, app.conn_route, {"t": "diag", "on": on})
     return web.json_response(_diag_info(app))
 
@@ -440,14 +440,14 @@ async def api_settings_diag_clear(request: web.Request) -> web.Response:
     """Log-Dateien loeschen; laeuft das Log, beginnt es leer weiter."""
     app: W.App = request.app["app"]
     was = app.diag
-    W._diag_apply(False)
+    _diag_apply(False)
     for f in _diag_files():
         try:
             f.unlink()
         except OSError as err:
             log.warning("Diagnose-Log nicht geloescht (%s): %s", f.name, err)
     if was:
-        W._diag_apply(True)
+        _diag_apply(True)
     return web.json_response(_diag_info(app))
 
 

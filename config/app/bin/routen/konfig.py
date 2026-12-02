@@ -5,9 +5,8 @@ import json
 import re
 
 import aiohttp
-from aiohttp import web
-
 import theme_colors
+from aiohttp import web
 from bausteine import W
 from gemeinsam import (
     _BG_MAX_BYTES,
@@ -20,6 +19,7 @@ from gemeinsam import (
     _is_tab,
     _json_or_empty,
     _loxlib_names,
+    _msicons_names,
     bg_url,
     log,
 )
@@ -78,7 +78,7 @@ async def api_meta(request: web.Request) -> web.Response:
         "deviceModels": [{"key": k, **v} for k, v in DEVICE_MODELS.items()],
         "designKeys": list(theme_colors.DESIGN_KEYS),
         "icons": {"loxone": app._loxone_icons(), "loxlib": len(_loxlib_names()),
-                  "ms": len(W._msicons_names())},
+                  "ms": len(_msicons_names())},
         "tabs": [{"tab": "favoriten", "label": "Favoriten"},
                  {"tab": "zentral", "label": "Zentral"},
                  {"tab": "raeume", "label": "Räume"},

@@ -14,9 +14,6 @@ import time
 from urllib.parse import quote
 
 import aiohttp
-from loxone_api import LoxoneClient
-from loxone_api.client import LoxoneAuthError
-
 import mszeit
 from bausteine import W
 from gemeinsam import (
@@ -28,6 +25,8 @@ from gemeinsam import (
     log,
 )
 from konfig import CFG_FILE, MS_STATE_FILE, _atomic_write, _load_cfg, _write_cfg
+from loxone_api import LoxoneClient
+from loxone_api.client import LoxoneAuthError
 from loxone_ws import (
     WS_CLOSE_NO_HAMMER,
     LoxoneWS,
@@ -39,6 +38,16 @@ from loxone_ws import (
     lock_seconds,
 )
 from mszeit import _container_off, _irc_base_load, _ms_state, _s2009_local
+
+MS_RETRY = (5, 10, 20, 40, 60)   # s: Wartezeiten zwischen Verbindungsversuchen zum Miniserver
+
+MS_RETRY_OOS = 20                # s: erste Pause nach Out-of-Service/Close 4007 (Neustart, Update)
+
+# Wartezeiten, wenn der Miniserver die ANMELDUNG ablehnt (401/403/423, WS-Close 4003/4006).
+# Ein Minutentakt waere dauerhaftes Passwort-Raten: der Miniserver sperrt nach zu vielen
+# Fehlversuchen (Close-Code 4003) - und das trifft dann auch die Loxone-App. Neue
+# Zugangsdaten ueber /settings wecken die Schleife sofort (siehe _retry_now).
+MS_RETRY_AUTH = (300, 900, 1800)   # s
 
 
 def _ms_https(port, https=None) -> bool:
@@ -858,7 +867,7 @@ async def stream_task(app) -> None:
         except Exception as err:
             if app.ms_up:
                 app.ms_up, app.ms_down_since = False, time.time()
-            if connected_at is not None and time.monotonic() - connected_at >= W.MS_RETRY[-1]:
+            if connected_at is not None and time.monotonic() - connected_at >= MS_RETRY[-1]:
                 retry = 0
             connected_at = None
             close_code = getattr(app.ws, "close_code", None) if app.ws else None
@@ -887,7 +896,7 @@ async def stream_task(app) -> None:
                 log.warning("Miniserver-Anmeldung gesperrt (zu viele Fehlversuche) — noch %d s, "
                             "naechster Versuch in %d s", lock, wait)
             elif rejected:
-                wait = W.MS_RETRY_AUTH[min(auth_retry, len(W.MS_RETRY_AUTH) - 1)]
+                wait = MS_RETRY_AUTH[min(auth_retry, len(MS_RETRY_AUTH) - 1)]
                 auth_retry += 1
                 log.warning("Miniserver lehnt die Anmeldung ab (%s) — naechster Versuch in %d min "
                             "(Schutz vor Konto-Sperre; Zugangsdaten unter Einstellungen pruefen, "
@@ -895,11 +904,11 @@ async def stream_task(app) -> None:
             elif oos or close_code == 4007:
                 # Neustart/Update: der Miniserver liefert erst einmal 503 -> nicht sofort
                 # anklopfen (lxcommunicator schliesst und wartet ebenfalls)
-                wait = max(W.MS_RETRY_OOS, W.MS_RETRY[min(retry, len(W.MS_RETRY) - 1)])
+                wait = max(MS_RETRY_OOS, MS_RETRY[min(retry, len(MS_RETRY) - 1)])
                 retry += 1
                 log.warning("Miniserver startet neu/wird aktualisiert — neuer Versuch in %ss", wait)
             else:
-                wait = W.MS_RETRY[min(retry, len(W.MS_RETRY) - 1)]
+                wait = MS_RETRY[min(retry, len(MS_RETRY) - 1)]
                 retry += 1
                 log.warning("Miniserver nicht verbunden (%s) — neuer Versuch in %ss", err, wait)
             if app.https_auto and app._proto_redetect and not rejected and close_code != 4003:

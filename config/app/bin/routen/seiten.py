@@ -14,7 +14,6 @@ from urllib.parse import quote, urlparse
 
 import aiohttp
 from aiohttp import web
-
 from bausteine import W
 from gemeinsam import (
     _BG_TYPES,
@@ -28,12 +27,14 @@ from gemeinsam import (
     _clean,
     _icon_path_ok,
     _loxlib_names,
+    _msicons_names,
     _ver_tuple,
     bg_file,
     log,
 )
 from konfig import (
     _APPICON_DIR,
+    _BINDIR,
     _FONT_DIR,
     CONFIG_HTML,
     HTML,
@@ -121,7 +122,7 @@ async def version_handler(request: web.Request) -> web.Response:
     # bin/version.json (aus dem GitHub-ZIP); ohne die Datei nur die Version.
     out = {"version": APP_VERSION, "commit": "", "built": ""}
     try:
-        vj = json.loads((Path(W.__file__).resolve().parent / "version.json").read_text())
+        vj = json.loads((_BINDIR / "version.json").read_text())
         out["commit"] = str(vj.get("commit") or "")[:40]
         out["built"] = str(vj.get("built") or "")[:32]
     except (OSError, ValueError, AttributeError):
@@ -240,7 +241,7 @@ async def icon_handler(request: web.Request) -> web.Response:
 async def loxicons_handler(request: web.Request) -> web.Response:
     """Namen der Loxone-Bibliothek (fuer den Kachel-Editor, lazy geladen)."""
     return web.json_response({"icons": _loxlib_names(),
-                              "ms": ["IconsFilled/" + n for n in W._msicons_names()]})
+                              "ms": ["IconsFilled/" + n for n in _msicons_names()]})
 
 
 async def loxlib_handler(request: web.Request) -> web.Response:

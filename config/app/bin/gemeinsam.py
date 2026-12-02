@@ -15,13 +15,14 @@ from datetime import datetime
 from pathlib import Path
 
 import aiohttp
-from aiohttp import web
-
 from adapters import JalousieAdapter, LightControllerV2Adapter
+from aiohttp import web
 from konfig import (
     _APPDIR,
     _CFGDIR,
+    _MSICONS_FILE,
     BG_DIR,
+    DIAG_FILE,
     LOXLIB_DIR,
     PUSHLOG_FILE,
     SOUNDS_DIR,
@@ -1615,3 +1616,54 @@ _ICON_DENY = {"jdev", "dev", "data", "stats", "sps", "audio", "admin", "upgrade"
 def _icon_path_ok(p: str) -> bool:
     return bool(p) and ".." not in p and bool(_ICON_PATH_RE.match(p)) \
         and p.split("/", 1)[0].lower() not in _ICON_DENY
+
+
+for _g in GRID_SIZES.values():               # Raum-/Kategorie-Kacheln wie Baustein-Kacheln
+    _g["room"] = _g["cat"] = _g["tile"]
+
+
+_MSICONS: list | None = None
+
+
+def _msicons_names() -> list:
+    global _MSICONS
+    if _MSICONS is None:
+        try:
+            _MSICONS = sorted({ln.strip() for ln in _MSICONS_FILE.read_text().splitlines()
+                               if _LOXLIB_NAME.match(ln.strip())})
+        except OSError:
+            _MSICONS = []
+    return _MSICONS
+
+
+_diag_handler: logging.Handler | None = None
+
+
+def _diag_apply(on: bool) -> None:
+    """Datei-Protokoll an-/abschalten (wirkt sofort, ohne Neustart)."""
+    global _diag_handler
+    import logging.handlers
+    lp = logging.getLogger("loxpanel")
+    if on and _diag_handler is None:
+        try:
+            h = logging.handlers.RotatingFileHandler(DIAG_FILE, maxBytes=DIAG_MAX,
+                                                     backupCount=DIAG_KEEP, encoding="utf-8")
+        except OSError as err:
+            log.warning("Diagnose-Log nicht moeglich: %s", err)
+            return
+        h.setLevel(logging.DEBUG)
+        h.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+        root = logging.getLogger()
+        for other in root.handlers:              # Konsole (LoxBerry-Log) bleibt bei INFO
+            if other.level == logging.NOTSET:
+                other.setLevel(logging.INFO)
+        root.addHandler(h)
+        lp.setLevel(logging.DEBUG)
+        _diag_handler = h
+        log.info("Diagnose-Log an (%s, Version %s)", DIAG_FILE.name, APP_VERSION)
+    elif not on and _diag_handler is not None:
+        log.info("Diagnose-Log aus")
+        logging.getLogger().removeHandler(_diag_handler)
+        _diag_handler.close()
+        _diag_handler = None
+        lp.setLevel(logging.NOTSET)

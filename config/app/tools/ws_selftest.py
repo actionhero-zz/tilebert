@@ -179,7 +179,7 @@ def test_auth_rejected() -> None:
 async def test_stream_task() -> None:
     import miniserver
     import webvisu
-    from bausteine import W      # stream_task liest Konstanten ueber W (Umbau 1.5)
+    from bausteine import W      # routen/ ruft W.ms_sysinfo (Umbau 1.5)
 
     class LoxoneAuthError(RuntimeError):
         pass
@@ -207,8 +207,8 @@ async def test_stream_task() -> None:
         app.start = start                       # App-Methode: am Objekt ersetzen
         saved_fn = miniserver._close_conn, miniserver._refresh_structure
         miniserver._close_conn = miniserver._refresh_structure = noop   # Modulfunktionen (Umbau 1.5)
-        saved = W.MS_RETRY, W.MS_RETRY_AUTH
-        W.MS_RETRY, W.MS_RETRY_AUTH = (0.2,), (3,)   # Test-Zeiten
+        saved = miniserver.MS_RETRY, miniserver.MS_RETRY_AUTH
+        miniserver.MS_RETRY, miniserver.MS_RETRY_AUTH = (0.2,), (3,)   # Test-Zeiten
         task = asyncio.create_task(webvisu.stream_task(app))
         await asyncio.sleep(0.15)               # 1. Versuch laeuft/ist durch
         if wake:
@@ -220,7 +220,7 @@ async def test_stream_task() -> None:
             await task
         except asyncio.CancelledError:
             pass
-        W.MS_RETRY, W.MS_RETRY_AUTH = saved
+        miniserver.MS_RETRY, miniserver.MS_RETRY_AUTH = saved
         miniserver._close_conn, miniserver._refresh_structure = saved_fn
         return n, attempts, app
 

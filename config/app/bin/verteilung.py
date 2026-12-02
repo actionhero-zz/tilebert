@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 import time
 
 from bausteine import W
@@ -301,7 +302,7 @@ def _diag_stats(app, now: float) -> None:
              "verbunden" if app.ms_up else "GETRENNT", age,
              "?" if first else app._diag_vals, len(app.states),
              app._rt_n, app._rt_sum * 1000, app._rt_max * 1000,
-             W._rss_mb(), cpu_pct, panels)
+             _rss_mb(), cpu_pct, panels)
     app._rt_sum, app._rt_n, app._rt_max = 0.0, 0, 0.0
     app._diag_vals = 0
 
@@ -330,3 +331,20 @@ async def _push(app, msg: dict, panel: str = "", device: str = "") -> int:
                if (not panel or (app.conn_prof.get(ws) or {}).get("id") == panel)
                and (not device or app.conn_dev.get(ws) == device)]
     return await _send_all(app, targets, msg)
+
+
+def _rss_mb() -> str:
+    """Aktueller Speicher des Servers in MB (Linux /proc; sonst Hoechstwert)."""
+    try:
+        with open("/proc/self/status") as f:
+            for ln in f:
+                if ln.startswith("VmRSS:"):
+                    return str(round(int(ln.split()[1]) / 1024))
+    except OSError:
+        pass
+    try:
+        import resource
+        m = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return str(round(m / (1024 * 1024 if sys.platform == "darwin" else 1024)))
+    except Exception:
+        return "?"

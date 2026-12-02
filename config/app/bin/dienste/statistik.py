@@ -3,12 +3,13 @@ Sparklines; Strompreis-Prognose. Aus App verschoben; app = App, W = Modulnamen v
 from __future__ import annotations
 
 import asyncio
+import math
+import struct
 import time
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
 import aiohttp
-
 from bausteine import W
 from gemeinsam import (
     STAT_CACHE_MAX,
@@ -106,7 +107,7 @@ async def _stat2_load(app, key: tuple, ua: str, gid: str, out: str, span: int) -
             rows = []
             log.info("Statistik V2 %s: keine Daten (%s)", path, body[:160].decode("utf-8", "replace"))
         else:
-            rows = await asyncio.get_running_loop().run_in_executor(None, W._parse_stat2_bin, body)
+            rows = await asyncio.get_running_loop().run_in_executor(None, _parse_stat2_bin, body)
             if rows is None:
                 log.info("Statistik V2 %s: unerwartete Antwort, %d Bytes", path, len(body))
     except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError) as err:
@@ -476,3 +477,23 @@ def prognose_bloecke(app, uuid: str, c: dict) -> list:
 
 def _spot_num(app, c, name):
     return app._num(app._state(c, name))
+
+
+def _parse_stat2_bin(body: bytes, nvals: int = 1) -> list | None:
+    """Antwort von jdev/sps/getStatistic/.../raw/... -> [(sekunden, [werte])].
+
+    Binaer, je Eintrag 4 Byte Zeitstempel (uint32, Unix-UTC) und je Wert 8 Byte
+    (float64), little-endian - an der Anlage so gemessen (PV 7,42 kW, Netz
+    -6,26 kW, Eintraege im Abstand der Gruppe). Die Zeit wird wie bei den
+    Monatsdateien in Wanduhr-Sekunden des Miniservers umgerechnet (_ms_wall).
+    Passt die Laenge nicht zum Eintragsformat -> None (unbekannte Antwort)."""
+    size = 4 + 8 * nvals
+    if len(body) % size:
+        return None
+    out = []
+    for off in range(0, len(body), size):
+        ts, *vals = struct.unpack_from("<I" + "d" * nvals, body, off)
+        vals = [v if math.isfinite(v) else None for v in vals]
+        out.append((_ms_wall(ts), vals))
+    out.sort(key=lambda r: r[0])
+    return out
