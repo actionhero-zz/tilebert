@@ -47,7 +47,7 @@ def kachel_presencedetector(app, uuid, c, it, t):
 
 @kachel("WindowMonitor", rang=32)
 def kachel_windowmonitor(app, uuid, c, it, t):
-    wo, wt = app._win_counts(c, uuid)
+    wo, wt = W._win_counts(app, c, uuid)
     it.update(icon="window", on=(wo + wt) > 0, nav={"view": "control", "id": uuid},
               # Gleiches Fenster-Piktogramm wie beim einzelnen Fenster -
               # Sammelmelder ueber mehrere Fenster, daher nur binaer
@@ -105,12 +105,12 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
     # schliesst jemand ein Fenster, springt keine Zeile mehr weg
     reihe = route.get("reihe")
     folge = W._nach_reihe(list(range(len(items))),
-                        reihe if isinstance(reihe, list) else app._fenster_reihe(c))
+                        reihe if isinstance(reihe, list) else W._fenster_reihe(app, c))
     items = [items[i] for i in folge]
     # Sammel-Ueberwachung: ist ein Eintrag selbst eine Fensterueberwachung
     # (gleicher Name, z. B. "Fensterueberwachung OG"), stehen hier deren
     # Fenster mit der Etage dahinter - und nur, was offen oder gekippt ist
-    sammel = app._fenster_sammel(uuid, items)
+    sammel = W._fenster_sammel(app, uuid, items)
     if sammel is not None:
         items = sammel
     # Detail-Schema: grosser Wert, Zeile darunter, Fenster als reine Anzeige-Zeilen

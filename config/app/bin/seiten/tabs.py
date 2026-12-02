@@ -61,7 +61,7 @@ def status_chip(app, uuid: str) -> dict | None:
     lvl, txt, icon, detail = "ok", "", "info", []
     count = 0                                 # Anzahl fuer die Plakette in der Statusleiste
     if t == "WindowMonitor":
-        op, ti = app._win_counts(c, uuid)
+        op, ti = W._win_counts(app, c, uuid)
         n = op + ti
         lvl, icon = ("hint" if n else "ok"), "window"
         count = n

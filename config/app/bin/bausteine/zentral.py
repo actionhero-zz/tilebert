@@ -14,19 +14,19 @@ def kachel_zentral(app, uuid, c, it, t):
     n2 = len(muuids)
     if t == "CentralLightController":
         n = sum(1 for mu in muuids if W.LIGHT.render(app._with_uuid(mu), app.states)["on"])
-        it["sublabel"] = app._central_sum(t, n, n2)
+        it["sublabel"] = W._central_sum(t, n, n2)
     elif t == "CentralAudioZone":
         n = sum(1 for mu in muuids if W._audio_playing(app, app.controls[mu]))
-        it["sublabel"] = app._central_sum(t, n, n2)
+        it["sublabel"] = W._central_sum(t, n, n2)
     elif t in ("CentralGate", "CentralWindow"):
         n = sum(1 for mu in muuids if (app._state(app.controls[mu], "position") or 0) > 0)
-        it["sublabel"] = app._central_sum(t, n, n2)
+        it["sublabel"] = W._central_sum(t, n, n2)
     elif t == "CentralJalousie":
         k = sum(1 for mu in muuids if (app._state(app.controls[mu], "position") or 0) < 0.02)
-        it["sublabel"] = app._central_sum(t, k, n2) or "Zentral"
+        it["sublabel"] = W._central_sum(t, k, n2) or "Zentral"
     elif t == "CentralAlarm":
         k = sum(1 for mu in muuids if app._state(app.controls[mu], "armed"))
-        it["sublabel"] = app._central_sum(t, k, n2)
+        it["sublabel"] = W._central_sum(t, k, n2)
     it.setdefault("sublabel", "Zentral")
     it.update(icon="central", on=(n > 0),
               nav={"view": "group", "kind": "central", "id": uuid})
