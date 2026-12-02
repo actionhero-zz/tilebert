@@ -4,6 +4,8 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import mszeit
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -206,7 +208,7 @@ def _irc_end_dt(end):
         return None
     if e <= 0:
         return None
-    return W._ms_dt(e + W._EPOCH_2009) if W._IRC_BASE == "utc" else W.datetime(2009, 1, 1) + W.timedelta(seconds=e)
+    return W._ms_dt(e + W._EPOCH_2009) if mszeit._IRC_BASE == "utc" else W.datetime(2009, 1, 1) + W.timedelta(seconds=e)
 
 
 def _plan_at(plan: dict, m: int):

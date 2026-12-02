@@ -11,12 +11,13 @@ verbindliche Kurzfassung; die Zeilennummern weiter unten gelten für den Stand v
 
 **Server (`config/app/bin/`), Stand nach Schritt 1.5:**
 ```
-webvisu.py     Start: Logging, Miniserver-Zeit (global), Middleware, main(); füllt W
+webvisu.py     Start: Logging, Middleware, main(); füllt W
 app.py         App: Zustand und die Methoden, die direkt daran hängen (Werte, Profile, Symbole, Alarme, Befehl)
 gemeinsam.py   Konstanten und reine Helfer (ersetzt W in 1.6)
 konfig.py      Pfade an EINER Stelle; Laden und Speichern der Dateien
 pruefen.py     Prüfen vor dem Speichern (_sanitize_*), über gemeinsam und konfig
 miniserver.py  Verbindung, Token, Struktur, Stream, gesicherte Befehle
+mszeit.py      Zeitbasis des Miniservers (_MS_OFF, _IRC_BASE): Zustand NUR dort, Leser nutzen mszeit._X
 verteilung.py  Takt, Rendern und Senden je Verbindung, Drosseln, Push
 zugang.py      Passwortschutz, Admin-Sitzungen, CGI-Token, Herkunftsprüfung
 bausteine/     je Familie: Kachel (@kachel), Detail (@detail), Typ-Helfer fn(app, ...)

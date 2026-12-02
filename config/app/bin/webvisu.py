@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import calendar
 import contextlib
 import copy  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import gzip  # noqa: F401  # routen/ nutzt es ueber W
@@ -31,7 +30,7 @@ import shlex  # noqa: F401  # routen/ nutzt es ueber W
 import shutil  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import struct
 import sys
-import time
+import time  # noqa: F401  # app/, dienste/, routen/ u. a. nutzen es ueber W
 from datetime import date, datetime, timedelta  # noqa: F401  # date nutzen bausteine/, dienste/, seiten/ ueber W
 from pathlib import Path
 
@@ -279,7 +278,6 @@ from miniserver import (  # noqa: E402,F401  # Miniserver
     _LoxClient,
     _auth_rejected,
     _client_uuid,
-    _container_off,
     _getjwt,
     _irc_base_store,
     _make_client,
@@ -288,7 +286,6 @@ from miniserver import (  # noqa: E402,F401  # Miniserver
     _ms_proto_auto,
     _ms_proto_store,
     _ms_reason_code,
-    _ms_state,
     _ms_token_frei,
 )
 from zugang import (  # noqa: E402,F401  # Zugang
@@ -328,6 +325,17 @@ from dienste.geraete import (  # noqa: E402,F401  # Geraete-Dienst
     _launcher_name_of,
     _launcher_ver_of,
 )
+from mszeit import (  # noqa: E402,F401  # Miniserver-Zeit (Zustand nur dort, nicht in W)
+    _container_off,
+    _irc_base_load,
+    _ms_dt,
+    _ms_now_dt,
+    _ms_set_time,
+    _ms_state,
+    _ms_wall,
+    _s2009_irc,
+    _s2009_local,
+)
 from pruefen import (  # noqa: E402,F401  # Pruefen der Konfiguration
     _panels_verworfen,
     _sanitize_categories,
@@ -336,56 +344,6 @@ from pruefen import (  # noqa: E402,F401  # Pruefen der Konfiguration
     _sanitize_panels,
     _sanitize_theme_ui,
 )
-
-
-_MS_OFF: int | None = None        # UTC-Abstand des Miniservers in s (None = unbekannt)
-_IRC_BASE = _IRC_BASE_DEFAULT
-
-
-def _ms_set_time(text) -> int | None:
-    """miniserverTime auswerten -> UTC-Abstand in s (merkt ihn), None wenn unlesbar."""
-    global _MS_OFF
-    m = _MSTIME_RE.search(str(text or ""))
-    if not m:
-        return None
-    off = (int(m.group(2)) * 3600 + int(m.group(3)) * 60 + int(m.group(4) or 0)) * (-1 if m.group(1) == "-" else 1)
-    if not -14 * 3600 <= off <= 14 * 3600:
-        return None
-    if off != _MS_OFF:
-        log.info("Miniserver-Zeitzone: UTC%+.2g h (Container: UTC%+.2g h)", off / 3600, _container_off() / 3600)
-    _MS_OFF = off
-    return off
-
-
-def _ms_wall(ts: float | None = None) -> int:
-    """Unix-Zeit -> Wanduhr-Sekunden des Miniservers (timegm-Form, wie die Statistik).
-    Gleiche Zone wie der Container (Normalfall LoxBerry): Container-Umrechnung, die
-    kennt die Sommerzeit auch fuer vergangene Zeitpunkte. Sonst fester Abstand."""
-    t = time.time() if ts is None else ts
-    if _MS_OFF is None or _container_off() == _MS_OFF:
-        return calendar.timegm(time.localtime(t))
-    return int(t) + _MS_OFF
-
-
-def _ms_now_dt() -> datetime:
-    """Jetzt als naive Wanduhr-Zeit des Miniservers."""
-    return datetime(1970, 1, 1) + timedelta(seconds=_ms_wall())
-
-
-def _ms_dt(ts: float) -> datetime:
-    """Unix-Zeit -> naive Wanduhr-Zeit des Miniservers."""
-    return datetime(1970, 1, 1) + timedelta(seconds=_ms_wall(ts))
-
-
-def _s2009_local(ts: float | None = None) -> int:
-    """Unix-Zeit -> Loxone-Zeit: Sekunden seit 1.1.2009 in Ortszeit des Miniservers
-    (Wanduhr, wie nextEntryTime/oneTimePulseDate; Doku: binstatisticdata "local Miniserver-time")."""
-    return _ms_wall(ts) - _EPOCH_2009
-
-
-def _s2009_irc(ts: float) -> int:
-    """Endzeit fuer IRCv2 override in der (kalibrierten) Basis."""
-    return int(ts) - _EPOCH_2009 if _IRC_BASE == "utc" else _s2009_local(ts)
 
 
 logging.getLogger("loxone_api.client").addFilter(_Expected401())
@@ -748,13 +706,6 @@ from routen.ws import (  # noqa: E402,F401  # WebSocket der Panels
 from app import (  # noqa: E402,F401  # App
     App,
 )
-
-def _irc_base_load(host: str) -> None:
-    """Gemerkte IRCv2-Zeitbasis fuer diesen Miniserver uebernehmen (sonst Startwert)."""
-    global _IRC_BASE
-    b = (_ms_state().get("irc_base") or {}).get(str(host or "")) if host else None
-    _IRC_BASE = b if b in ("utc", "local") else _IRC_BASE_DEFAULT
-
 
 MS_RETRY = (5, 10, 20, 40, 60)   # s: Wartezeiten zwischen Verbindungsversuchen zum Miniserver
 MS_RETRY_OOS = 20                # s: erste Pause nach Out-of-Service/Close 4007 (Neustart, Update)

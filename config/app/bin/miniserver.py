@@ -3,7 +3,6 @@ Fehlertexte). Die Verbindung selbst haelt noch App (Phase 1.5)."""
 from __future__ import annotations
 
 import asyncio
-import calendar
 import contextlib
 import hashlib
 import hmac
@@ -11,8 +10,8 @@ import json
 import logging
 import re
 import ssl as _ssl
-import time
 
+import mszeit
 from bausteine import W
 from gemeinsam import log
 from konfig import CFG_FILE, MS_STATE_FILE, _atomic_write, _load_cfg, _write_cfg
@@ -27,11 +26,7 @@ from loxone_ws import (
     ll_part,
     lock_seconds,
 )
-
-
-def _container_off(ts: float | None = None) -> int:
-    t = time.time() if ts is None else ts
-    return calendar.timegm(time.localtime(t)) - int(t)
+from mszeit import _container_off, _ms_state
 
 
 def _ms_https(port, https=None) -> bool:
@@ -169,14 +164,6 @@ def _make_client(host, user, password, port, verify_tls, https=None) -> LoxoneCl
     if not _ms_https(port, https):
         c.base_url = f"http://{host}:{port}/"
     return c
-
-
-def _ms_state() -> dict:
-    try:
-        d = json.loads(MS_STATE_FILE.read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
 
 
 def _irc_base_store(host: str, base: str) -> None:
@@ -563,7 +550,7 @@ async def _open_ws(app) -> None:
                        hash_alg=app.alg, verify_tls=app.verify_tls,
                        secure=_ms_https(app.port, app.https))
     app.ws.on_token = app._on_token_refreshed     # Token vor Ablauf erneuern (refreshjwt)
-    app.ws.ms_off = lambda: W._MS_OFF
+    app.ws.ms_off = lambda: mszeit._MS_OFF
 
 
 def _set_token(app, jwt: str) -> None:
@@ -760,7 +747,7 @@ async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
 # oder UTC meint. Die Basis wird gemerkt; passte sie beim ersten Mal nicht, wird
 # der Override einmal mit korrigierter Endzeit wiederholt (nicht bei PIN-Bausteinen).
 def _irc_cal_arm(app, uuid: str, mid: int, secs: int, sent_at: float, secured: bool) -> str | None:
-    if W._MS_OFF is None and _container_off() == 0:
+    if mszeit._MS_OFF is None and _container_off() == 0:
         return None         # beide Basen gleich (UTC): nichts zu lernen
     c = W._resolve_control_by_action(app, uuid) or {}
     su = (c.get("states") or {}).get("overrideEntries")
@@ -771,7 +758,6 @@ def _irc_cal_arm(app, uuid: str, mid: int, secs: int, sent_at: float, secured: b
 
 
 def _irc_cal_check(app, su: str, value: object) -> None:
-    global _IRC_BASE
     uuid, mid, secs, sent_at, secured = app._irc_cal.get(su) or (None, 0, 0, 0.0, True)
     if uuid is None:
         return
@@ -793,9 +779,9 @@ def _irc_cal_check(app, su: str, value: object) -> None:
     if min(abs(start - loc), abs(start - utc)) > 600:
         W.log.info("IRCv2-Zeitbasis: overrideEntries.start=%s passt zu keiner Basis - unveraendert", start)
         return
-    if base != _IRC_BASE:
-        W.log.info("IRCv2-Zeitbasis: Miniserver rechnet in %s (bisher %s)", base, _IRC_BASE)
-        _IRC_BASE = base
+    if base != mszeit._IRC_BASE:
+        W.log.info("IRCv2-Zeitbasis: Miniserver rechnet in %s (bisher %s)", base, mszeit._IRC_BASE)
+        mszeit._irc_base_set(base)
         _irc_base_store(app.host, base)
         if not secured:
             rest = int(sent_at + secs - W.time.time())
