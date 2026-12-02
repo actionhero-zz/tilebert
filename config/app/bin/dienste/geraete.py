@@ -962,10 +962,10 @@ def effective_prefs(app, dev: str, pid: str | None, ignore_dev: bool = False) ->
     d = d if isinstance(d, dict) else {}
     p = d.get("prefs") if isinstance(d.get("prefs"), dict) and not ignore_dev else {}
     td = _type_defaults(app, dev, d)
-    dp = app.panel_dpms(pid)
+    dp = W.panel_dpms(app, pid)
     base = {**W.PREF_BASE, **W.FX_BASE}
     if not dev:                                    # Browser ohne Kennung: Panel-Werte wie bisher
-        night, sens = app.panel_night(pid), app.panel_sensors(pid)
+        night, sens = W.panel_night(app, pid), W.panel_sensors(app, pid)
         base.update({"nightDim": night["dim"], "prox": sens["prox"] != "off", "autoBright": sens["auto"],
                      "brightMin": sens["min"], "brightMax": sens["max"]})
     v: dict = {"sound": {}}
@@ -1159,10 +1159,10 @@ def prefs_msg(app, dev: str, pid: str | None) -> dict:
     """Teil der theme-/prefs-Nachricht ans Panel: wirksame Werte."""
     e = effective_prefs(app, dev, pid)
     v = e["v"]
-    sens = app.panel_sensors(pid)
+    sens = W.panel_sensors(app, pid)
     return {"prefs": {"sound": v["sound"], "chg": [k for k, s in e["src"].items() if s == "geändert"],
                       "caps": device_caps(app, dev) if dev else {}},
-            "night": {**app.panel_night(pid), "dim": min(90, v["nightDim"])},
+            "night": {**W.panel_night(app, pid), "dim": min(90, v["nightDim"])},
             "sensors": {**sens, "prox": "wake" if v["prox"] else "off", "auto": bool(v["autoBright"]),
                         "min": v["brightMin"], "max": v["brightMax"], "fix": v["brightFix"]},
             "dpmsOff": v["dpmsOff"], "fx": {k: v[k] for k in W.FX_KEYS}}

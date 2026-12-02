@@ -86,7 +86,7 @@ def _loxone_weather(app) -> dict | None:
     if not actual:
         return None
     forecast = app._lox_wx.get(states.get("forecast")) or []
-    sun = app._sun_block() or {}
+    sun = W._sun_block(app) or {}
     sr, ss = sun.get("rise"), sun.get("set")
     fore = 4                                  # Widgets zeigen 1-4 Tage davon
     try:
@@ -102,7 +102,7 @@ def _front_payload(app, data: dict) -> dict:
     return {"t": "front", "weather": data.get("weather"),
             # Sonnenzeiten ohne Internet (Miniserver bzw. berechnet), unabhaengig
             # vom Wetter: Ambient-Licht braucht sie auch ohne Wetterquelle.
-            "sun": app._sun_block(),
+            "sun": W._sun_block(app),
             "events": data.get("events") or [], "holidays": data.get("holidays") or {},
             "calName": data.get("calName") or "Family",
             # Legende der Kalender (Name + Farbe, ohne die Abo-URLs) und
@@ -300,7 +300,7 @@ async def front_task(app) -> None:
             else:
                 app._front_meta = {}
                 app._wx_source = ""
-                payload = {"t": "front", "weather": None, "sun": app._sun_block(), "events": [],
+                payload = {"t": "front", "weather": None, "sun": W._sun_block(app), "events": [],
                            "holidays": {}, "cals": [], "calColors": True,
                            "svEvents": 3,
                            "calName": (cfg.get("name") or "Family")}

@@ -176,7 +176,7 @@ async def _broadcast_tick(app) -> None:
         # neue/umbenannte Controls erscheinen. Nur bei echter Aenderung gesetzt.
         app._pending_reload = False
         await _send_all(app, app.conn_route, {"t": "reload"})
-    night = app._night_now()
+    night = W._night_now(app)
     if night != app._night_on:
         # Nur beim Wechsel senden — die Panels halten den Zustand selbst.
         app._night_on = night

@@ -70,8 +70,8 @@ async def api_agent_announce(request: W.web.Request) -> W.web.Response:
                       "kiosk": bool(d.get("kiosk")), "ts": now}
     # Panel-spezifische Geraeteeinstellungen an den Agenten zurueckgeben
     # (der wendet sie am Geraet an, z.B. Display-Abschaltung per xset).
-    return W.web.json_response({"ok": True, "dpmsOff": app.panel_dpms(d.get("panel")),
-                              "reloadHours": app.panel_reload(d.get("panel"))})
+    return W.web.json_response({"ok": True, "dpmsOff": W.panel_dpms(app, d.get("panel")),
+                              "reloadHours": W.panel_reload(app, d.get("panel"))})
 
 
 async def api_agent_command(request: W.web.Request) -> W.web.Response:

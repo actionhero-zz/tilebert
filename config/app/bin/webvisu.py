@@ -33,7 +33,7 @@ import shutil  # noqa: F401  # routen/ und dienste/ nutzen es ueber W
 import struct
 import sys
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta  # noqa: F401  # date nutzen bausteine/, dienste/, seiten/ ueber W
 from pathlib import Path
 
 import ssl as _ssl
@@ -520,7 +520,7 @@ from routen.admin import (  # noqa: E402
     api_admin_status,
 )
 import front_info  # noqa: E402,F401  # dienste/, routen/ und seiten/ nutzen es ueber W; Kalender (iCal-Abos) + Wetter (Open-Meteo) fuer die Front
-import loxone_weather  # noqa: E402  # Wetter vom Loxone-Wetterserver (Standardquelle)
+import loxone_weather  # noqa: E402,F401  # dienste/ und seiten/ nutzen es ueber W; Wetter vom Loxone-Wetterserver (Standardquelle)
 import theme_colors  # noqa: E402  # Panel-Theme aus einer Grundfarbe herleiten
 from dienste.statistik import (  # noqa: E402,F401  # Statistik-Dienst
     _prognose_load,
@@ -666,6 +666,19 @@ from seiten.zentral import (  # noqa: E402,F401  # Seiten
     _zentral_mitglieder,
     _zentral_reihe,
     _zentral_stand_da,
+)
+from seiten.modus import (  # noqa: E402,F401  # Seiten
+    _night_now,
+    _opmode_active,
+    _sun_block,
+    _sun_info,
+    _sun_minutes,
+    night_control_options,
+    panel_dpms,
+    panel_night,
+    panel_reload,
+    panel_sensors,
+    switch_mode,
 )
 
 def _irc_base_load(host: str) -> None:
@@ -2002,242 +2015,6 @@ class App:
 
     def sec_alarms_active(self) -> list:
         return [u for su, u in self.sec_map.items() if self.states.get(su)]
-
-    def panel_dpms(self, pid: str | None):
-        """Display-Abschaltzeit (Sek.) fuer ein Panel aus dem Profil (0=nie,
-        None=nicht gesetzt -> Agent nutzt seinen kiosk.conf-Default). Wird dem
-        Panel-Agenten in der Announce-Antwort mitgegeben (er fuehrt xset aus)."""
-        ui = {**self.theme.get("ui", {}),
-              **((self.panels.get(pid or "") or {}).get("ui") or {})}
-        v = ui.get("dpmsOff")
-        return max(0, min(3600, int(v))) if isinstance(v, (int, float)) else None
-
-    def panel_night(self, pid: str | None) -> dict:
-        """Nachtmodus je Panel: `dim` = Abdunklung in Prozent (0 = aus), `wake` =
-        Sekunden, die eine Beruehrung wieder voll aufhellt (0 = nicht aufhellen).
-        Wie panel_dpms(): Theme-Vorgabe, vom Panel-Profil ueberschreibbar."""
-        ui = {**self.theme.get("ui", {}),
-              **((self.panels.get(pid or "") or {}).get("ui") or {})}
-
-        def _num(key, lo, hi, default):
-            v = ui.get(key)
-            return max(lo, min(hi, int(v))) if isinstance(v, (int, float)) else default
-
-        return {"dim": _num("nightDim", 0, 90, 0), "wake": _num("nightWake", 0, 300, 20)}
-
-    def panel_sensors(self, pid: str | None) -> dict:
-        """Sensoren der Kiosk-App (TbView) je Panel: `prox` = Annaeherung (wake: Display an,
-        open: Display an + Dashboard schliessen, off: aus), `auto` = Helligkeit aus dem
-        Lichtsensor, `min`/`max` = Helligkeitsbereich in Prozent. Theme-Vorgabe, Profil ueberschreibt."""
-        ui = {**self.theme.get("ui", {}),
-              **((self.panels.get(pid or "") or {}).get("ui") or {})}
-        lo = ui.get("brightMin")
-        hi = ui.get("brightMax")
-        lo = max(1, min(100, int(lo))) if isinstance(lo, (int, float)) else 10
-        hi = max(lo, min(100, int(hi))) if isinstance(hi, (int, float)) else 100
-        return {"prox": ui.get("prox") if ui.get("prox") in ("wake", "open", "off") else "wake",
-                "auto": ui.get("autoBright") is not False, "min": lo, "max": hi,
-                "nightCam": ui.get("nightCam") is not False}      # nachts Kamera nur bei Annaeherung
-
-    def night_control_options(self) -> list:
-        """Bausteine, die als Nacht-Ausloeser taugen: alles mit einem `active`-State
-        (Switch, InfoOnlyDigital, PresenceDetector ...). Damit laesst sich auch ein
-        Loxone-Betriebsmodus nutzen, sobald er in der Visu auf so einem Baustein
-        liegt — der Modus selbst steht nicht in der Struktur (s. ARCHITEKTUR.md)."""
-        out = []
-        # Loxone-Betriebsmodi der Anlage (Struktur `operatingModes`): Nacht, solange
-        # der gewaehlte Modus laeuft. Ausloeser-Kennung "opmode:<Id>".
-        for mid, mname in sorted((self.op_modes or {}).items(), key=lambda kv: str(kv[1]).lower()):
-            nm = _clean(mname)
-            if nm:
-                out.append({"uuid": f"opmode:{mid}", "name": f"Betriebsmodus: {nm}",
-                            "type": "", "room": "", "mode": True})
-        # Nur Betriebsmodi anbieten (Nutzerwunsch). Ein frueher gewaehlter Baustein bleibt
-        # sichtbar und gueltig, damit eine bestehende Einstellung nicht still verschwindet.
-        cur = str((self.night_cfg or {}).get("control") or "") if isinstance(getattr(self, "night_cfg", None), dict) else ""
-        if cur and not cur.startswith("opmode:") and cur in self.controls:
-            c = self.controls[cur]
-            out.append({"uuid": cur, "name": _clean(c.get("name")) + " (bisheriger Baustein)", "type": c.get("type"),
-                        "room": _clean((self.rooms.get(c.get("room")) or {}).get("name"))})
-        return out
-
-    def _opmode_active(self, mid: str) -> bool | None:
-        """Laeuft der Loxone-Betriebsmodus `mid` gerade? Quelle: globaler State
-        `operatingMode` (Wert = Id des aktiven Modus). None, wenn nicht bekannt."""
-        u = (self.global_states or {}).get("operatingMode")
-        v = self.states.get(u) if isinstance(u, str) else None
-        if isinstance(v, bool) or not isinstance(v, (int, float, str)) or v == "":
-            return None
-        # Mehrere gleichzeitig aktive Modi kommen ggf. als Liste ("1,6") - dann Mitgliedschaft
-        teile = [t for t in re.split(r"[\s,;|]+", str(v).strip()) if t]
-        try:
-            return any(int(float(t)) == int(mid) for t in teile)
-        except (TypeError, ValueError):
-            return str(mid) in teile
-
-    def _sun_info(self) -> tuple[int, int, str] | None:
-        """Sonnenauf-/-untergang heute als Minuten seit Mitternacht plus Herkunft.
-
-        Ohne Internet. Rangfolge: 1) eingetragener Standort (Config, Uebersteuerung)
-        -> berechnet ("standort"); 2) Miniserver-States `sunrise`/`sunset`
-        ("miniserver"); 3) Standort des Miniservers -> berechnet ("berechnet");
-        4) Sonnenzeiten im Wetterblock ("wetter"). None ohne jede Quelle.
-        Berechnet wird mit loxone_weather.sun_times (NOAA, Zeitzone des Servers)."""
-        def _calc(lat, lon):
-            try:
-                st = loxone_weather.sun_times(date.today(), float(lat), float(lon))
-            except (TypeError, ValueError):
-                return None
-            if not st:
-                return None
-            a, b = loxone_weather._hm_min(st[0]), loxone_weather._hm_min(st[1])
-            return (a, b) if a is not None and b is not None and a < b else None
-        ov = _wx_override_coords(self.calendar_cfg)
-        if ov:
-            r = _calc(*ov)
-            if r:
-                return r[0], r[1], "standort"
-        gs = self.global_states or {}
-        ms = []
-        for key in ("sunrise", "sunset"):
-            u = gs.get(key)
-            v = self.states.get(u) if isinstance(u, str) else None
-            ms.append(int(v) if isinstance(v, (int, float)) and 0 <= v < 1440 else None)
-        if ms[0] is not None and ms[1] is not None:
-            return ms[0], ms[1], "miniserver"
-        if self.ms_lat is not None and self.ms_lon is not None:
-            r = _calc(self.ms_lat, self.ms_lon)
-            if r:
-                return r[0], r[1], "berechnet"
-        w = (self._front or {}).get("weather") or {}
-        out = []
-        for key in ("sunrise", "sunset"):
-            hm = w.get(key)
-            if not (isinstance(hm, str) and ":" in hm):
-                return None
-            h, _, m = hm.partition(":")
-            try:
-                out.append(int(h) * 60 + int(m))
-            except ValueError:
-                return None
-        return out[0], out[1], "wetter"
-
-    def _sun_minutes(self) -> tuple[int, int] | None:
-        """Sonnenauf-/-untergang als Minuten seit Mitternacht (Ortszeit), siehe
-        _sun_info(). None, wenn keine Quelle brauchbare Werte hat."""
-        r = self._sun_info()
-        return (r[0], r[1]) if r else None
-
-    def _sun_block(self) -> dict | None:
-        """Sonnenzeiten fuer Panel und Config: {rise, set, src} als "HH:MM"."""
-        r = self._sun_info()
-        if not r:
-            return None
-        hm = lambda v: f"{v // 60:02d}:{v % 60:02d}"
-        return {"rise": hm(r[0]), "set": hm(r[1]), "src": r[2]}
-
-    def _night_now(self) -> bool:
-        """Ist gerade Nacht?
-
-        Quelle nach night.source (_night_source): "loxone" = gewaehlter Betriebsmodus
-        ("opmode:<Id>", Nacht = Modus laeuft) oder Baustein (`active`-State),
-        "clock" = feste Uhrzeit von-bis (night.from/to, auch ueber Mitternacht),
-        "sun" = Sonnenzeiten nach _sun_minutes() (Miniserver vor Wetterdienst),
-        zuletzt NIGHT_FROM..NIGHT_TO. Ein gewaehlter, aber nicht (mehr)
-        vorhandener Baustein faellt still auf die Sonnenzeiten zurueck."""
-        cfg = self.night_cfg if isinstance(self.night_cfg, dict) else {}
-        src = _night_source(cfg)
-        now = datetime.now()
-        if src == "clock":
-            frm = _hhmm_clean(cfg.get("from"), NIGHT_FROM) or NIGHT_FROM
-            to = _hhmm_clean(cfg.get("to"), NIGHT_TO) or NIGHT_TO
-            return _clock_night(now.hour * 60 + now.minute, frm, to)
-        u = cfg.get("control") if src == "loxone" else None
-        if u and str(u).startswith("opmode:"):
-            r = self._opmode_active(str(u)[7:])
-            if r is not None and str(u)[7:] in (self.op_modes or {}):
-                return r
-        elif u:
-            c = self.controls.get(u)
-            if c:
-                return bool(self._state(c, "active"))
-        sun = self._sun_minutes()
-        if sun:
-            cur = now.hour * 60 + now.minute
-            return cur >= sun[1] or cur < sun[0]
-        hm = now.strftime("%H:%M")
-        return hm >= NIGHT_FROM or hm < NIGHT_TO
-
-    def panel_reload(self, pid: str | None):
-        """Auto-Neustart-Intervall (Stunden) fuer ein Panel aus dem Profil
-        (0/None = aus). Gegen Einfrieren; der Agent startet Chromium periodisch
-        neu. Wird in der Announce-Antwort mitgegeben."""
-        ui = {**self.theme.get("ui", {}),
-              **((self.panels.get(pid or "") or {}).get("ui") or {})}
-        v = ui.get("reloadHours")
-        return max(0, min(168, float(v))) if isinstance(v, (int, float)) else None
-
-    async def switch_mode(self, mode: str) -> list:
-        """Betriebsmodus-Wechsel (von Loxone via /api/mode): jedes Panel mit
-        aktiver Automatik und einer Zuordnung fuer diesen Modus auf sein Profil
-        umschalten. Zwei Wege je Panel (adressiert ueber seinen Namen):
-        1. geraeteunabhaengig: offene Browser-Verbindung mit `?device=<name>`
-           bekommt per WS ein `{t:'switch'}` -> laedt sich mit neuem Profil neu
-           (funktioniert auf jedem Browser/Kiosk, kein Agent noetig);
-        2. Fallback: Linux-Panel-Agent per Fernstart (`?device=` nicht gesetzt).
-        """
-        mode = (mode or "").strip()
-        results: list = []
-        if not mode:
-            return results
-        changed = bool(self.last_mode) and mode != self.last_mode   # echter Wechsel (nicht Erstmeldung/Wiederholung)
-        self.last_mode = mode   # merken -> frisch verbundene Geraete ziehen darauf nach
-        now = time.time()
-        by_name = {a["name"]: a for a in self.agents.values() if (now - a["ts"]) < 600}
-        for name, cfg in list(self.devices.items()):
-            if not cfg.get("auto", True):
-                continue
-            profile = (cfg.get("modes") or {}).get(mode)
-            if not profile:
-                continue
-            # Panel-Wahl aus der Config gilt fest (alte Moduszuordnung wirkt dann nicht).
-            # Wahl am Geraet gilt nur bis zum naechsten Moduswechsel: danach uebernimmt wieder
-            # die Zuordnung (Wahl wird verworfen); gleiche Meldung aendert nichts
-            pp = (cfg.get("prefs") or {})
-            if pp.get("panel"):
-                if pp.get("panelSrc") != "device" or not changed:
-                    continue
-                try:
-                    pr = {k: v for k, v in cfg["prefs"].items() if k not in ("panel", "panelSrc")}
-                    ent = {k: v for k, v in cfg.items() if k != "prefs"}
-                    if pr:
-                        ent["prefs"] = pr
-                    devs = dict(self.devices)
-                    devs[name] = ent
-                    _write_devices(self, devs)
-                except Exception as err:
-                    log.warning("Panel-Wahl von %s nicht zurueckgesetzt: %s", name, err)
-            ws_targets = [ws for ws, dev in self.conn_dev.items() if dev == name]
-            if ws_targets:
-                sent = 0
-                for ws in ws_targets:
-                    if (self.conn_prof.get(ws) or {}).get("id") == profile:
-                        sent += 1            # zeigt bereits das richtige Profil
-                        continue
-                    if await _send_or_drop(self, ws, {"t": "switch", "panel": profile}):
-                        sent += 1
-                results.append({"panel": name, "profile": profile,
-                                "ok": sent > 0, "via": "ws"})
-                continue
-            agent = by_name.get(name)
-            if agent:
-                ok = await _agent_start(self, agent, profile)
-                results.append({"panel": name, "profile": profile,
-                                "ok": ok, "via": "agent"})
-            else:
-                results.append({"panel": name, "profile": profile,
-                                "ok": False, "error": "Gerät nicht online"})
-        return results
 
     def _room_ok(self, uuid: str, prof: dict | None) -> bool:
         ar = prof.get("rooms") if prof else None
@@ -4313,7 +4090,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                             "lite": bool((DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("shelly")),
                             "dpmsOff": _pm["dpmsOff"],
                             "prefs": _pm["prefs"],
-                            "reloadHours": app.panel_reload(prof["id"]),
+                            "reloadHours": panel_reload(app, prof["id"]),
                             "reloadAt": NEULADEN_STUNDE,   # nachts neu laden, wenn reloadHours fehlt
                             "night": {**_pm["night"], "on": app._night_on},
                             # Gerätetyp (leer = unbekannt): Handys regeln Helligkeit selbst, nachts kein Abdunkeln

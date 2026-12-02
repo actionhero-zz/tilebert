@@ -21,7 +21,7 @@ async def api_mode(request: W.web.Request) -> W.web.Response:
     if not mode:
         return W.web.json_response({"ok": False, "error": "kein Modus angegeben"},
                                  status=400)
-    results = await app.switch_mode(mode)
+    results = await W.switch_mode(app, mode)
     W.log.info("Betriebsmodus '%s' -> %d Panel(s) umgeschaltet", mode, len(results))
     return W.web.json_response({"ok": True, "mode": mode, "switched": results})
 

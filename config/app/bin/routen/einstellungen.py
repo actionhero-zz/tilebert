@@ -194,7 +194,7 @@ async def api_settings(request: W.web.Request) -> W.web.Response:
             "weather_om": cal.get("weather_om") is True,
             "wx_active": app._wx_source,
             "wx_fields": _wx_fields((app._front or {}).get("weather")),
-            "sun": app._sun_block(),
+            "sun": W._sun_block(app),
             # Screensaver-Kamera ("Fenster zur Aussenwelt"): nur relevant/anzeigbar,
             # wenn kein iCal genutzt wird - die UI blendet das Feld sonst aus.
             "screensaverIntercom": cal.get("screensaverIntercom") or "",
@@ -206,7 +206,7 @@ async def api_settings(request: W.web.Request) -> W.web.Response:
                   "source": W._night_source(app.night_cfg),
                   "from": W._hhmm_clean((app.night_cfg or {}).get("from"), W.NIGHT_FROM) or W.NIGHT_FROM,
                   "to": W._hhmm_clean((app.night_cfg or {}).get("to"), W.NIGHT_TO) or W.NIGHT_TO,
-                  "options": app.night_control_options()},
+                  "options": W.night_control_options(app)},
         "connected": app.client is not None,
         "nControls": len(app.controls),
         "cmdWatch": app.cmd_watch,
