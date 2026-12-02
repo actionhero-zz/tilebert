@@ -38,7 +38,7 @@ async def api_meta(request: W.web.Request) -> W.web.Response:
             "stat": bool(c.get("statistic") or c.get("statisticV2")),
             # Art der Reihe, die die Kachel zeigt (line/digital/counter): die
             # Tagesspanne gibt es nur fuer Linien.
-            "statKind": (app._stat_primary(c) or (None, None))[1],
+            "statKind": (W._stat_primary(app, c) or (None, None))[1],
         })
     return W.web.json_response({
         "rooms": rooms, "cats": cats, "controls": controls,

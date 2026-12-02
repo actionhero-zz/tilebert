@@ -16,7 +16,7 @@ def kachel_fronius(app, uuid, c, it, t):
 
 @kachel("SpotPriceOptimizer", rang=36)
 def kachel_spotpriceoptimizer(app, uuid, c, it, t):
-    preis = app._fmt_num(app._spot_num(c, "current"), (c.get("details") or {}).get("format"))
+    preis = app._fmt_num(W._spot_num(app, c, "current"), (c.get("details") or {}).get("format"))
     an = bool(app._state(c, "active"))
     it.update(icon="central", on=an, nav={"view": "control", "id": uuid},
               sublabel=" · ".join(x for x in ("Ein" if an else "", preis) if x) or "Aus")
@@ -202,7 +202,7 @@ def _spot_naechster_einsatz(app, uuid: str, c: dict) -> str:
     bis 05:00"; leer ohne eingeplante Zeit, die noch nicht vorbei ist."""
     jetzt = W.time.time()
     von = bis = None
-    for s, e, _, geplant in app.strompreis_prognose(uuid, c)[0] or []:
+    for s, e, _, geplant in W.strompreis_prognose(app, uuid, c)[0] or []:
         if von is None:
             if geplant and e > jetzt:
                 von, bis = s, e
@@ -228,7 +228,7 @@ def _spot_view(app, uuid, c, route):
     ua = c.get("uuidAction")
     det = c.get("details") or {}
     an = bool(app._state(c, "active"))
-    preis = app._fmt_num(app._spot_num(c, "current"), det.get("format"))
+    preis = app._fmt_num(W._spot_num(app, c, "current"), det.get("format"))
     blocks = [{"k": "hero", "icon": "central"},
               {"k": "big", "text": preis or "–", **({"tone": "good"} if an else {})},
               {"k": "status", "text": "Ausgang ein" if an else "Ausgang aus"}]
@@ -242,9 +242,9 @@ def _spot_view(app, uuid, c, route):
     # gibt die Logik einen vor, steht sein Wert fest darin (beim Bedarf 0)
     stufen, vorlage = [], {}
     for name, label, wert, logik, schritt, minimum in (
-            ("bedarf", "Bedarf", app._spot_num(c, "demand"), det.get("demandByLogic"), 0.25,
+            ("bedarf", "Bedarf", W._spot_num(app, c, "demand"), det.get("demandByLogic"), 0.25,
              0.25),
-            ("zeitraum", "Zeitraum", app._spot_num(c, "period"), det.get("periodByLogic"),
+            ("zeitraum", "Zeitraum", W._spot_num(app, c, "period"), det.get("periodByLogic"),
              1, 1)):
         if wert is None:
             continue
@@ -257,7 +257,7 @@ def _spot_view(app, uuid, c, route):
             b.update(name=name, value=max(wert, minimum), step=schritt, min=minimum)
             vorlage[name] = "{" + name + "}"
         stufen.append(b)
-    mrt = app._spot_num(c, "minRuntime")
+    mrt = W._spot_num(app, c, "minRuntime")
     if mrt is not None:
         stufen.append({"k": "stepper", "label": "Mindestlaufzeit", "value": mrt, "unit": "h",
                        **({"sub": "von der Logik vorgegeben"} if det.get("minRuntimeByLogic") else {})})
