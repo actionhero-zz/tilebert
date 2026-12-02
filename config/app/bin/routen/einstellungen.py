@@ -142,7 +142,7 @@ async def api_settings(request: W.web.Request) -> W.web.Response:
                 # ploetzlich unaufgefordert piepen.
                 "sound": bool(e.get("sound")),
                 "ringTargets": e.get("ringTargets") if isinstance(e.get("ringTargets"), list) else "walls",
-                "reconnect": app._cam_reconnect_h(uuid),
+                "reconnect": W._cam_reconnect_h(app, uuid),
                 "crop": W._clean_crop(e.get("crop")),
                 # Eigener hochgeladener Klingelton (MP3/OGG/WAV/M4A/AAC) statt
                 # des generischen Weckertons - nur der Vorhanden-Status, die
@@ -568,7 +568,7 @@ async def api_settings_intercom(request: W.web.Request) -> W.web.Response:
         return W.web.json_response({"ok": False, "error": str(err)}, status=500)
     app.intercom_cfg = W._intercom_config()
     W.log.info("Intercom-Settings gespeichert (%d Einträge)", len(ic))
-    _cm = {"t": "camcrop", "map": app.cam_crops()}
+    _cm = {"t": "camcrop", "map": W.cam_crops(app)}
     for _ws in list(app.conn_route):
         app._spawn(W._send_or_drop(app, _ws, _cm))     # Ausschnitt sofort an alle Panels
     return W.web.json_response({"ok": True})

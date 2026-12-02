@@ -241,7 +241,7 @@ async def _push_conn(app, ws, route) -> None:
         sk = ("saver", (prof or {}).get("id"), bool((prof or {}).get("bigValues")))
         saver_msg = memo.get(sk)
         if saver_msg is None:
-            saver_msg = memo[sk] = app.saver_data(prof or {})
+            saver_msg = memo[sk] = W.saver_data(app, prof or {})
     except Exception:
         W._log_exc_limited(("saver", str(None)), "saver_data fehlgeschlagen")
     # Nur senden, was sich seit der letzten Zustellung an DIESE

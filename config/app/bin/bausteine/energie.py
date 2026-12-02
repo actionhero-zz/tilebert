@@ -104,7 +104,7 @@ def detail_efm(app, uuid, c, t, route, tab, reihe):
     if vals:
         rows.append({"k": "head", "text": "Verbraucher und Quellen"})
         rows += [{"k": "status", "text": f"{label}: {app._fmt_num(v, fmt)}"} for label, v in vals]
-    eb = app.energy_blocks(uuid)   # Radial auch beim Antippen (4"-Panel ohne Split)
+    eb = W.energy_blocks(app, uuid)   # Radial auch beim Antippen (4"-Panel ohne Split)
     if eb:
         # Radial gross, darunter bis zu drei Kennzahlen als kleine Kacheln
         kp = []
@@ -336,7 +336,7 @@ def _em2_view_old(app, uuid: str, c: dict, route: dict) -> dict:
         mn = app._state(c, "MinSoc")
         kp.append({"l": "Ladestand" + (f" · Reserve {app._fmt_num(mn, '%.0f')} %" if mn is not None else ""),
                    "v": app._fmt_num(soc, "%.0f %%")})
-    eb = app.energy_blocks(uuid)
+    eb = W.energy_blocks(app, uuid)
     head = ([{"k": "eflow", "e": eb}] if eb else
             [{"k": "big", "text": (app._fmt_num(p, "%.2f kW") if p is not None else "–")},
              {"k": "status", "text": "Aktuelle Erzeugung"}])

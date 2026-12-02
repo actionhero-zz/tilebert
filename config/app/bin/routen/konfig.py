@@ -129,7 +129,7 @@ async def api_types(request: W.web.Request) -> W.web.Response:
                 "unsupportedControls": [],
                 "hint": "Keine Struktur geladen. Miniserver unter /config verbinden."}
     else:
-        data = app.types_overview()
+        data = W.types_overview(app)
     if request.query.get("format") == "text":
         lines = [f"tilebert Bausteintypen: {data['controls']} Controls, {data['typeCount']} Typen "
                  f"(voll {data['typesByStatus']['full']}, teilweise {data['typesByStatus']['partial']}, "
@@ -203,4 +203,4 @@ async def api_tab_layout(request: W.web.Request) -> W.web.Response:
     raw = d.get("profile")
     raw = (W._sanitize_panels({"x": raw}).get("x") or {}) if isinstance(raw, dict) else None
     prof = app.resolve_profile(str(d.get("panel") or ""), raw)
-    return W.web.json_response({"ok": True, "items": app._tab_layout(tab, prof)})
+    return W.web.json_response({"ok": True, "items": W._tab_layout(app, tab, prof)})
