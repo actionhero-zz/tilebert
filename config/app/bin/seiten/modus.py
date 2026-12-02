@@ -2,7 +2,22 @@
 Display-Abschaltung, Sensoren, Neu laden. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import re
+import time
+from datetime import date, datetime
+
+import loxone_weather
 from bausteine import W
+from gemeinsam import (
+    NIGHT_FROM,
+    NIGHT_TO,
+    _clean,
+    _clock_night,
+    _hhmm_clean,
+    _night_source,
+    _wx_override_coords,
+    log,
+)
 
 
 def panel_dpms(app, pid: str | None):
@@ -53,7 +68,7 @@ def night_control_options(app) -> list:
     # Loxone-Betriebsmodi der Anlage (Struktur `operatingModes`): Nacht, solange
     # der gewaehlte Modus laeuft. Ausloeser-Kennung "opmode:<Id>".
     for mid, mname in sorted((app.op_modes or {}).items(), key=lambda kv: str(kv[1]).lower()):
-        nm = W._clean(mname)
+        nm = _clean(mname)
         if nm:
             out.append({"uuid": f"opmode:{mid}", "name": f"Betriebsmodus: {nm}",
                         "type": "", "room": "", "mode": True})
@@ -62,8 +77,8 @@ def night_control_options(app) -> list:
     cur = str((app.night_cfg or {}).get("control") or "") if isinstance(getattr(app, "night_cfg", None), dict) else ""
     if cur and not cur.startswith("opmode:") and cur in app.controls:
         c = app.controls[cur]
-        out.append({"uuid": cur, "name": W._clean(c.get("name")) + " (bisheriger Baustein)", "type": c.get("type"),
-                    "room": W._clean((app.rooms.get(c.get("room")) or {}).get("name"))})
+        out.append({"uuid": cur, "name": _clean(c.get("name")) + " (bisheriger Baustein)", "type": c.get("type"),
+                    "room": _clean((app.rooms.get(c.get("room")) or {}).get("name"))})
     return out
 
 
@@ -75,7 +90,7 @@ def _opmode_active(app, mid: str) -> bool | None:
     if isinstance(v, bool) or not isinstance(v, (int, float, str)) or v == "":
         return None
     # Mehrere gleichzeitig aktive Modi kommen ggf. als Liste ("1,6") - dann Mitgliedschaft
-    teile = [t for t in W.re.split(r"[\s,;|]+", str(v).strip()) if t]
+    teile = [t for t in re.split(r"[\s,;|]+", str(v).strip()) if t]
     try:
         return any(int(float(t)) == int(mid) for t in teile)
     except (TypeError, ValueError):
@@ -92,14 +107,14 @@ def _sun_info(app) -> tuple[int, int, str] | None:
     Berechnet wird mit loxone_weather.sun_times (NOAA, Zeitzone des Servers)."""
     def _calc(lat, lon):
         try:
-            st = W.loxone_weather.sun_times(W.date.today(), float(lat), float(lon))
+            st = loxone_weather.sun_times(date.today(), float(lat), float(lon))
         except (TypeError, ValueError):
             return None
         if not st:
             return None
-        a, b = W.loxone_weather._hm_min(st[0]), W.loxone_weather._hm_min(st[1])
+        a, b = loxone_weather._hm_min(st[0]), loxone_weather._hm_min(st[1])
         return (a, b) if a is not None and b is not None and a < b else None
-    ov = W._wx_override_coords(app.calendar_cfg)
+    ov = _wx_override_coords(app.calendar_cfg)
     if ov:
         r = _calc(*ov)
         if r:
@@ -156,12 +171,12 @@ def _night_now(app) -> bool:
     zuletzt NIGHT_FROM..NIGHT_TO. Ein gewaehlter, aber nicht (mehr)
     vorhandener Baustein faellt still auf die Sonnenzeiten zurueck."""
     cfg = app.night_cfg if isinstance(app.night_cfg, dict) else {}
-    src = W._night_source(cfg)
-    now = W.datetime.now()
+    src = _night_source(cfg)
+    now = datetime.now()
     if src == "clock":
-        frm = W._hhmm_clean(cfg.get("from"), W.NIGHT_FROM) or W.NIGHT_FROM
-        to = W._hhmm_clean(cfg.get("to"), W.NIGHT_TO) or W.NIGHT_TO
-        return W._clock_night(now.hour * 60 + now.minute, frm, to)
+        frm = _hhmm_clean(cfg.get("from"), NIGHT_FROM) or NIGHT_FROM
+        to = _hhmm_clean(cfg.get("to"), NIGHT_TO) or NIGHT_TO
+        return _clock_night(now.hour * 60 + now.minute, frm, to)
     u = cfg.get("control") if src == "loxone" else None
     if u and str(u).startswith("opmode:"):
         r = _opmode_active(app, str(u)[7:])
@@ -176,7 +191,7 @@ def _night_now(app) -> bool:
         cur = now.hour * 60 + now.minute
         return cur >= sun[1] or cur < sun[0]
     hm = now.strftime("%H:%M")
-    return hm >= W.NIGHT_FROM or hm < W.NIGHT_TO
+    return hm >= NIGHT_FROM or hm < NIGHT_TO
 
 
 def panel_reload(app, pid: str | None):
@@ -204,7 +219,7 @@ async def switch_mode(app, mode: str) -> list:
         return results
     changed = bool(app.last_mode) and mode != app.last_mode   # echter Wechsel (nicht Erstmeldung/Wiederholung)
     app.last_mode = mode   # merken -> frisch verbundene Geraete ziehen darauf nach
-    now = W.time.time()
+    now = time.time()
     by_name = {a["name"]: a for a in app.agents.values() if (now - a["ts"]) < 600}
     for name, cfg in list(app.devices.items()):
         if not cfg.get("auto", True):
@@ -228,7 +243,7 @@ async def switch_mode(app, mode: str) -> list:
                 devs[name] = ent
                 W._write_devices(app, devs)
             except Exception as err:
-                W.log.warning("Panel-Wahl von %s nicht zurueckgesetzt: %s", name, err)
+                log.warning("Panel-Wahl von %s nicht zurueckgesetzt: %s", name, err)
         ws_targets = [ws for ws, dev in app.conn_dev.items() if dev == name]
         if ws_targets:
             sent = 0

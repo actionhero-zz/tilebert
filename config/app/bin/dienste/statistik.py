@@ -2,7 +2,36 @@
 Sparklines; Strompreis-Prognose. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import asyncio
+import time
+from datetime import datetime, timedelta
+from urllib.parse import quote
+
+import aiohttp
+
 from bausteine import W
+from gemeinsam import (
+    STAT_CACHE_MAX,
+    STAT_DEFAULT_RANGE,
+    STAT_KIND,
+    STAT_MAX_POINTS,
+    STAT_RANGES,
+    STAT_REFRESH,
+    STAT_RETRY,
+    STAT_ROWS_MAX,
+    STAT_WEEKDAYS,
+    _clean,
+    _parse_stat_xml,
+    _prognose_lesen,
+    _rows_total,
+    _stat_bars,
+    _stat_buckets,
+    _stat_day_range,
+    _stat_fmt,
+    _stat_thin,
+    log,
+)
+from mszeit import _ms_now_dt, _ms_wall
 
 
 async def _stat_load(app, ua: str, ym: str) -> None:
@@ -27,7 +56,7 @@ async def _stat_load(app, ua: str, ym: str) -> None:
                 app._stat_doc_path_tried = True   # ein funktionierender Weg ist bekannt
                 if i:
                     app._stat_doc_path = not app._stat_doc_path
-                    W.log.info("Statistik: Abruf ueber %s", path.split("/")[1])
+                    log.info("Statistik: Abruf ueber %s", path.split("/")[1])
                 break
             if status == 404:
                 seen404 = True
@@ -39,18 +68,18 @@ async def _stat_load(app, ua: str, ym: str) -> None:
             rows = []
         elif status == 200:
             # Monatsdatei kann MB gross sein: im Hilfsthread zerlegen, Live-Updates laufen weiter
-            rows = await W.asyncio.get_running_loop().run_in_executor(
-                None, W._parse_stat_xml, body.decode("utf-8", "replace"))
+            rows = await asyncio.get_running_loop().run_in_executor(
+                None, _parse_stat_xml, body.decode("utf-8", "replace"))
         else:
-            W.log.info("Statistik %s.%s: HTTP %s", ua, ym, status)
-    except (W.aiohttp.ClientError, W.asyncio.TimeoutError, ConnectionError) as err:
-        W.log.info("Statistik %s.%s nicht abrufbar: %s", ua, ym, err)
+            log.info("Statistik %s.%s: HTTP %s", ua, ym, status)
+    except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError) as err:
+        log.info("Statistik %s.%s nicht abrufbar: %s", ua, ym, err)
     finally:
         app.stat_pending.discard(key)
     app.stat_cache.pop(key, None)          # neu einsortieren = zuletzt benutzt
-    app.stat_cache[key] = (W.time.monotonic(), W._ms_now_dt().strftime("%Y%m"), rows)
-    while len(app.stat_cache) > W.STAT_CACHE_MAX or (
-            len(app.stat_cache) > 1 and W._rows_total(app.stat_cache.values(), 2) > W.STAT_ROWS_MAX):
+    app.stat_cache[key] = (time.monotonic(), _ms_now_dt().strftime("%Y%m"), rows)
+    while len(app.stat_cache) > STAT_CACHE_MAX or (
+            len(app.stat_cache) > 1 and _rows_total(app.stat_cache.values(), 2) > STAT_ROWS_MAX):
         app.stat_cache.pop(next(iter(app.stat_cache)))
     app.stat_gen += 1
     app.stat_memo = {}
@@ -64,30 +93,30 @@ async def _stat2_load(app, key: tuple, ua: str, gid: str, out: str, span: int) -
     dem ersten Balken. Leere Antwort oder JSON statt Binaerdaten heisst: keine
     Aufzeichnung (leere Liste); andere Fehler legen None ab."""
     rows: list | None = None
-    now = int(W.time.time())
-    path = f"jdev/sps/getStatistic/{ua}/raw/{now - span - 3600}/{now}/all/{W.quote(gid)}/{W.quote(out)}"
+    now = int(time.time())
+    path = f"jdev/sps/getStatistic/{ua}/raw/{now - span - 3600}/{now}/all/{quote(gid)}/{quote(out)}"
     try:
         async with app.stat2_sem:
             status, body, _ = await W._ms_http(app, path, 30)
         if status != 200:
-            W.log.info("Statistik V2 %s: HTTP %s", path, status)
+            log.info("Statistik V2 %s: HTTP %s", path, status)
         elif not body:
             rows = []
         elif body[:1] == b"{":
             rows = []
-            W.log.info("Statistik V2 %s: keine Daten (%s)", path, body[:160].decode("utf-8", "replace"))
+            log.info("Statistik V2 %s: keine Daten (%s)", path, body[:160].decode("utf-8", "replace"))
         else:
-            rows = await W.asyncio.get_running_loop().run_in_executor(None, W._parse_stat2_bin, body)
+            rows = await asyncio.get_running_loop().run_in_executor(None, W._parse_stat2_bin, body)
             if rows is None:
-                W.log.info("Statistik V2 %s: unerwartete Antwort, %d Bytes", path, len(body))
-    except (W.aiohttp.ClientError, W.asyncio.TimeoutError, ConnectionError) as err:
-        W.log.info("Statistik V2 %s nicht abrufbar: %s", path, err)
+                log.info("Statistik V2 %s: unerwartete Antwort, %d Bytes", path, len(body))
+    except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError) as err:
+        log.info("Statistik V2 %s nicht abrufbar: %s", path, err)
     finally:
         app.stat_pending.discard(key)
     app.stat2_cache.pop(key, None)
-    app.stat2_cache[key] = (W.time.monotonic(), rows)
-    while len(app.stat2_cache) > W.STAT_CACHE_MAX or (
-            len(app.stat2_cache) > 1 and W._rows_total(app.stat2_cache.values(), 1) > W.STAT_ROWS_MAX):
+    app.stat2_cache[key] = (time.monotonic(), rows)
+    while len(app.stat2_cache) > STAT_CACHE_MAX or (
+            len(app.stat2_cache) > 1 and _rows_total(app.stat2_cache.values(), 1) > STAT_ROWS_MAX):
         app.stat2_cache.pop(next(iter(app.stat2_cache)))
     app.stat_gen += 1
     app.stat_memo = {}
@@ -96,8 +125,8 @@ async def _stat2_load(app, key: tuple, ua: str, gid: str, out: str, span: int) -
 
 def _stat_months(t0: int, t1: int) -> list[str]:
     """Monatsschluessel JJJJMM, die das Fenster [t0, t1] (Wanduhr-Sekunden) beruehrt."""
-    a = W.datetime(1970, 1, 1) + W.timedelta(seconds=t0)
-    b = W.datetime(1970, 1, 1) + W.timedelta(seconds=t1)
+    a = datetime(1970, 1, 1) + timedelta(seconds=t0)
+    b = datetime(1970, 1, 1) + timedelta(seconds=t1)
     y, m, out = a.year, a.month, []
     while (y, m) <= (b.year, b.month):
         out.append(f"{y:04d}{m:02d}")
@@ -111,7 +140,7 @@ def _stat_edges(rng: str, t1: int) -> list[int]:
     if rng == "24h":
         step, n = 3600, 24
     else:
-        step, n = 86400, W.STAT_RANGES[rng][1] // 86400
+        step, n = 86400, STAT_RANGES[rng][1] // 86400
     start = t1 - t1 % step - (n - 1) * step
     return [start + k * step for k in range(n)] + [t1 + 1]
 
@@ -121,16 +150,16 @@ def _stat_rows(app, ua: str, t0: int, t1: int) -> tuple[list, bool, bool]:
     bekannt). Fehlende oder noch wachsende Monate werden im Hintergrund
     nachgeladen. -> (zeilen, laedt_noch, abruffehler)"""
     allrows, loading, error = [], False, False
-    now = W.time.monotonic()
+    now = time.monotonic()
     for ym in _stat_months(t0, t1):
         key = (ua, ym)
         ent = app.stat_cache.get(key)
         if ent is None:
             want = True
         elif ent[2] is None:
-            want = now - ent[0] >= W.STAT_RETRY
+            want = now - ent[0] >= STAT_RETRY
         else:
-            want = ent[1] <= ym and now - ent[0] >= W.STAT_REFRESH
+            want = ent[1] <= ym and now - ent[0] >= STAT_REFRESH
         if want and key not in app.stat_pending:
             app.stat_pending.add(key)
             app._spawn(_stat_load(app, ua, ym))
@@ -151,11 +180,11 @@ def _stat2_rows(app, ua: str, gid: str, out: str, rng: str, t0: int, t1: int) ->
     Hintergrund neu holen. -> (zeilen, laedt_noch, abruffehler)"""
     key = (ua, gid, out, rng)
     ent = app.stat2_cache.get(key)
-    age = W.time.monotonic() - ent[0] if ent else 0.0
-    if ent is None or age >= (W.STAT_RETRY if ent[1] is None else W.STAT_REFRESH):
+    age = time.monotonic() - ent[0] if ent else 0.0
+    if ent is None or age >= (STAT_RETRY if ent[1] is None else STAT_REFRESH):
         if key not in app.stat_pending:
             app.stat_pending.add(key)
-            app._spawn(_stat2_load(app, key, ua, gid, out, W.STAT_RANGES[rng][1]))
+            app._spawn(_stat2_load(app, key, ua, gid, out, STAT_RANGES[rng][1]))
     if ent is None:
         return [], True, False
     if ent[1] is None:
@@ -174,17 +203,17 @@ def _stat_series_defs(c: dict) -> list:
     defs = []
     for i, o in enumerate((c.get("statistic") or {}).get("outputs") or []):
         if isinstance(o, dict):
-            dec, unit = W._stat_fmt(o.get("format"))
-            defs.append((W._clean(o.get("name")) or f"Wert {i + 1}",
-                         W.STAT_KIND.get(o.get("visuType"), "line"), dec, unit, ("v1", i)))
+            dec, unit = _stat_fmt(o.get("format"))
+            defs.append((_clean(o.get("name")) or f"Wert {i + 1}",
+                         STAT_KIND.get(o.get("visuType"), "line"), dec, unit, ("v1", i)))
     for g in (c.get("statisticV2") or {}).get("groups") or []:
         if not isinstance(g, dict):
             continue
         dps = [d for d in (g.get("dataPoints") or []) if isinstance(d, dict) and d.get("output")]
         titles = [d.get("title") for d in dps]
         for d in dps:
-            dec, unit = W._stat_fmt(d.get("format"))
-            name = W._clean(d.get("title")) or d["output"]
+            dec, unit = _stat_fmt(d.get("format"))
+            name = _clean(d.get("title")) or d["output"]
             if titles.count(d.get("title")) > 1:
                 name = f"{name} · {d['output']}"
             defs.append((name, "counter" if g.get("accumulated") else "line", dec, unit,
@@ -201,12 +230,12 @@ def _stat_blocks(app, c: dict, rng: str) -> list:
     ua = c.get("uuidAction")
     if not (ua and defs):
         return []
-    now = W._ms_wall()                       # Wanduhr des Miniservers (wie die Statistik)
+    now = _ms_wall()                       # Wanduhr des Miniservers (wie die Statistik)
     t1 = now - now % 60                    # Fenster rueckt je Minute vor
     mkey = (ua, rng, t1, app.stat_gen)
     if mkey in app.stat_memo:
         return app.stat_memo[mkey]
-    t0 = t1 - W.STAT_RANGES[rng][1]
+    t0 = t1 - STAT_RANGES[rng][1]
     v1 = None                              # Monatsdateien: eine Abfrage fuer alle Ausgaenge
     groups: dict[tuple[str, str], list] = {}
     for d in defs:
@@ -227,11 +256,11 @@ def _stat_blocks(app, c: dict, rng: str) -> list:
                 pts = [(r[0], r[1][0]) for r in rows if r[1] and r[1][0] is not None]
             any_rows, loading, error = any_rows or bool(rows), loading or ld, error or er
             if kind == "counter":
-                pts = W._stat_bars(pts, edges)
+                pts = _stat_bars(pts, edges)
             else:
                 if pts and pts[0][0] < t0:
                     pts[0] = (t0, pts[0][1])   # letzter Stand vor dem Fenster = Startwert
-                pts = W._stat_thin(pts, t0, t1, W.STAT_MAX_POINTS, kind == "digital")
+                pts = _stat_thin(pts, t0, t1, STAT_MAX_POINTS, kind == "digital")
             series.append({"name": name, "dec": dec,
                            "pts": [[int(t), round(v, dec + 2)] for t, v in pts]})
         has = any_rows if kind == "counter" else any(s["pts"] for s in series)
@@ -239,7 +268,7 @@ def _stat_blocks(app, c: dict, rng: str) -> list:
                "t0": edges[0] if edges else t0, "t1": t1,
                "state": "ok" if has else ("loading" if loading else ("error" if error else "empty"))}
         if not blocks:                     # Zeitraum-Wahl nur am ersten Diagramm der Seite
-            blk.update(range=rng, ranges=[[k, v[0]] for k, v in W.STAT_RANGES.items()])
+            blk.update(range=rng, ranges=[[k, v[0]] for k, v in STAT_RANGES.items()])
         blocks.append(blk)
     if len(app.stat_memo) > 64:
         app.stat_memo = {}
@@ -255,10 +284,10 @@ def chart_blocks(app, uuid: str, rng: str | None = None) -> dict | None:
     c = app.controls.get(uuid)
     if not c or not (c.get("statistic") or c.get("statisticV2")):
         return None
-    rng = rng if rng in W.STAT_RANGES else W.STAT_DEFAULT_RANGE
+    rng = rng if rng in STAT_RANGES else STAT_DEFAULT_RANGE
     v = W._view_control_inner(app, uuid)
     big = next((b.get("text") or "" for b in v.get("blocks") or [] if b.get("k") in ("big", "ist")), "")
-    return {"control": uuid, "name": W._clean(c.get("name")), "value": big,
+    return {"control": uuid, "name": _clean(c.get("name")), "value": big,
             "range": rng, "blocks": _stat_blocks(app, c, rng)}
 
 
@@ -305,7 +334,7 @@ def _stat_spark(app, c: dict, rng: str, style: str = "trend") -> dict | None:
     name, kind, dec, unit, src = d
     if style == "span" and kind != "line":
         style = "trend"
-    now = W._ms_wall()
+    now = _ms_wall()
     t1 = now - now % 60
     mkey = ("spark", ua, rng, style, t1, app.stat_gen)
     if mkey in app.stat_memo:
@@ -327,7 +356,7 @@ def _stat_spark(app, c: dict, rng: str, style: str = "trend") -> dict | None:
                 out["badge"] = "Σ " + app._fmt_num(sum(v for _, v in full), fmt)
         else:
             out["pts"] = [[int(t), round(v, dec + 2)]
-                          for t, v in W._stat_thin(full, b["t0"], b["t1"], 48, kind == "digital")]
+                          for t, v in _stat_thin(full, b["t0"], b["t1"], 48, kind == "digital")]
             if full and kind == "line":
                 lo, hi = min(full, key=lambda p: p[1]), max(full, key=lambda p: p[1])
                 out["lo"], out["hi"] = [int(lo[0]), lo[1]], [int(hi[0]), hi[1]]
@@ -340,21 +369,21 @@ def _stat_spark(app, c: dict, rng: str, style: str = "trend") -> dict | None:
             elif full:
                 t0 = b["t0"]
                 raw, _ld, _er = _stat_raw(app, c, d, rng, t0, t1)
-                share = W._stat_buckets(raw, [t0, t1], t1)[0]
+                share = _stat_buckets(raw, [t0, t1], t1)[0]
                 if share is not None:
                     out["badge"] = "Ein " + _stat_dur(share * (t1 - t0))
     else:
         start = t1 - t1 % 86400 - 6 * 86400        # Mitternacht vor 6 Tagen
         raw, loading, error = _stat_raw(app, c, d, "7d", start, t1)
-        days = [W.STAT_WEEKDAYS[((start // 86400) + i + 3) % 7] for i in range(7)]   # 1.1.1970 = Do
+        days = [STAT_WEEKDAYS[((start // 86400) + i + 3) % 7] for i in range(7)]   # 1.1.1970 = Do
         state = "ok" if raw else ("loading" if loading else ("error" if error else "empty"))
         out = {"style": style, "kind": kind, "state": state, "dec": dec, "days": days}
         if style == "pattern":
             edges = [start + h * 3600 for h in range(7 * 24 + 1)]
             if kind == "counter":
-                cells = [None if a >= t1 else v for (a, v) in W._stat_bars(raw, edges)]
+                cells = [None if a >= t1 else v for (a, v) in _stat_bars(raw, edges)]
             else:
-                cells = W._stat_buckets(raw, edges, t1)
+                cells = _stat_buckets(raw, edges, t1)
             out["cells"] = [None if v is None else round(v, dec + 2) for v in cells]
             vals = [v for v in cells if v is not None]
             if vals and kind == "counter":
@@ -365,8 +394,8 @@ def _stat_spark(app, c: dict, rng: str, style: str = "trend") -> dict | None:
                 out["badge"] = "7 Tage"
         else:
             edges = [start + i * 86400 for i in range(8)]
-            rngs = W._stat_day_range(raw, edges, t1)
-            avgs = W._stat_buckets(raw, edges, t1)
+            rngs = _stat_day_range(raw, edges, t1)
+            avgs = _stat_buckets(raw, edges, t1)
             out["spans"] = [None if r is None else [round(r[0], dec + 2), round(r[1], dec + 2),
                                                     None if a is None else round(a, dec + 2)]
                             for r, a in zip(rngs, avgs)]
@@ -387,16 +416,16 @@ async def _prognose_load(app, uuid: str, ua: str, stand) -> None:
     try:
         code, wert = await W._ms_jdev(app, f"sps/io/{ua}/getForecasts")
         if code == "200":
-            eintraege = W._prognose_lesen(wert)
+            eintraege = _prognose_lesen(wert)
             if eintraege is None:
-                W.log.info("Strompreis-Prognose %s: unbekannte Antwort %.200r", uuid, wert)
+                log.info("Strompreis-Prognose %s: unbekannte Antwort %.200r", uuid, wert)
         else:
-            W.log.info("Strompreis-Prognose %s: Code %s", uuid, code)
-    except (W.aiohttp.ClientError, W.asyncio.TimeoutError, ConnectionError) as err:
-        W.log.info("Strompreis-Prognose %s nicht abrufbar: %s", uuid, err)
+            log.info("Strompreis-Prognose %s: Code %s", uuid, code)
+    except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError) as err:
+        log.info("Strompreis-Prognose %s nicht abrufbar: %s", uuid, err)
     finally:
         app.prognose_pending.discard(uuid)
-    app.prognose_cache[uuid] = (stand, W.time.monotonic(), eintraege)
+    app.prognose_cache[uuid] = (stand, time.monotonic(), eintraege)
     app._dirty = True
 
 
@@ -413,7 +442,7 @@ def strompreis_prognose(app, uuid: str, c: dict) -> tuple[list | None, bool]:
     stand = tuple(app._num(app._state(c, s)) for s in ("forecastsTimestamp", "cycleFrom", "cycleUntil", "demand", "period"))
     ent = app.prognose_cache.get(uuid)
     want = (ent is None or ent[0] != stand
-            or (ent[2] is None and W.time.monotonic() - ent[1] >= W.STAT_RETRY))
+            or (ent[2] is None and time.monotonic() - ent[1] >= STAT_RETRY))
     if want and uuid not in app.prognose_pending and c.get("uuidAction"):
         app.prognose_pending.add(uuid)
         app._spawn(_prognose_load(app, uuid, c["uuidAction"], stand))
@@ -430,10 +459,10 @@ def prognose_bloecke(app, uuid: str, c: dict) -> list:
     if not eintraege:
         return [{"k": "status", "text": "Prognose wird geladen …" if laedt else
                  "Prognose nicht abrufbar" if eintraege is None else "Keine Prognose"}]
-    dec, unit = W._stat_fmt((c.get("details") or {}).get("format"))
+    dec, unit = _stat_fmt((c.get("details") or {}).get("format"))
 
     def uhr(t: int) -> int:
-        return W._ms_wall(t)
+        return _ms_wall(t)
     t0, t1 = uhr(eintraege[0][0]), uhr(eintraege[-1][1])
     preis = [p for s, e, v, _ in eintraege for p in ([uhr(s), round(v, dec + 2)], [uhr(e), round(v, dec + 2)])]
     bloecke = [{"k": "chart", "kind": "analog", "unit": unit, "t0": t0, "t1": t1, "state": "ok",

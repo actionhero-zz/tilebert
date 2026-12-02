@@ -2,7 +2,15 @@
 Backend je Zone, laufende Wiedergabe. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
 from __future__ import annotations
 
-from bausteine import W
+import asyncio
+import json
+import re
+from urllib.parse import unquote
+
+from audioserver import AudioBackend, make_backend
+from audioserver_events import AudioEventClient
+from gemeinsam import _audiometa_config, _audiometa_sekunden, log
+from konfig import _load_cfg, _write_cfg
 
 
 def _song(app, control: dict) -> str:
@@ -27,7 +35,7 @@ def _audio_favs(app, c: dict) -> list:
     if not raw:
         return []
     try:
-        data = W.json.loads(raw)
+        data = json.loads(raw)
     except (ValueError, TypeError):
         return []
     buckets = []
@@ -51,7 +59,7 @@ def _audio_favs(app, c: dict) -> list:
             seen.add(slot)
             out.append({"slot": slot, "cover": it.get("coverurl") or "",
                         "type": (it.get("type") or "").lower(),
-                        "name": W.unquote(str(it.get("name") or it.get("title") or f"Favorit {slot}"))})
+                        "name": unquote(str(it.get("name") or it.get("title") or f"Favorit {slot}"))})
     out.sort(key=lambda f: f["slot"])
     return out
 
@@ -104,29 +112,29 @@ async def audio_events_task(app) -> None:
         for host in want:
             if host not in app.audio_clients:
                 am = app.audiometa_cfg or {}
-                cl = W.AudioEventClient(host, 7091, user=app.user,
+                cl = AudioEventClient(host, 7091, user=app.user,
                                       token_provider=lambda: app.jwt,
-                                      neu_versuch_s=W._audiometa_sekunden(
-                                          am, "retry_interval", W.AudioEventClient.NEU_VERSUCH_S),
-                                      pruef_zeitlimit_s=W._audiometa_sekunden(
-                                          am, "response_timeout", W.AudioEventClient.PRUEF_ZEITLIMIT_S))
+                                      neu_versuch_s=_audiometa_sekunden(
+                                          am, "retry_interval", AudioEventClient.NEU_VERSUCH_S),
+                                      pruef_zeitlimit_s=_audiometa_sekunden(
+                                          am, "response_timeout", AudioEventClient.PRUEF_ZEITLIMIT_S))
                 app.audio_clients[host] = cl
                 app._spawn(_run_audio_client(app, host, cl))
-                W.log.info("Audioserver-Event-Client gestartet: %s", host)
+                log.info("Audioserver-Event-Client gestartet: %s", host)
         for host in list(app.audio_clients):
             if host not in want:
                 cl = app.audio_clients.pop(host, None)
                 if cl:
                     await cl.close()
-                    W.log.info("Audioserver-Event-Client gestoppt: %s", host)
-        await W.asyncio.sleep(10)
+                    log.info("Audioserver-Event-Client gestoppt: %s", host)
+        await asyncio.sleep(10)
 
 
-async def _run_audio_client(app, host: str, cl: W.AudioEventClient) -> None:
+async def _run_audio_client(app, host: str, cl: AudioEventClient) -> None:
     try:
         await cl.run(app._mark_dirty)
     except Exception as err:
-        W.log.debug("audio client %s: %s", host, err)
+        log.debug("audio client %s: %s", host, err)
     finally:
         if app.audio_clients.get(host) is cl:
             app.audio_clients.pop(host, None)
@@ -144,16 +152,16 @@ def _audiometa_migrate(app) -> None:
     if am.get("enabled") is False and not hosts:
         return
     try:
-        cfg = W._load_cfg()
+        cfg = _load_cfg()
         cur = dict(cfg.get("audiometa", {}) if isinstance(cfg.get("audiometa"), dict) else {})
         if cur.pop("enabled", True) is False:
             cur["off"] = sorted(set(cur.get("off") or []) | hosts)
         cfg["audiometa"] = cur
-        W._write_cfg(cfg)
-        app.audiometa_cfg = W._audiometa_config()
-        W.log.info("Audioserver-Schalter migriert: aus bei %s", ", ".join(sorted(cur.get("off") or [])) or "keinem")
+        _write_cfg(cfg)
+        app.audiometa_cfg = _audiometa_config()
+        log.info("Audioserver-Schalter migriert: aus bei %s", ", ".join(sorted(cur.get("off") or [])) or "keinem")
     except Exception:
-        W.log.exception("Audioserver-Migration fehlgeschlagen")
+        log.exception("Audioserver-Migration fehlgeschlagen")
 
 
 def _audio_server_info(app, hp: str) -> dict:
@@ -205,13 +213,13 @@ def _detect_audio_host(app) -> str | None:
         for key in ("cover", "sourceList"):
             v = app.states.get(s.get(key))
             if isinstance(v, str):
-                m = W.re.search(r"https?://(\d{1,3}(?:\.\d{1,3}){3}):\d+/", v)
+                m = re.search(r"https?://(\d{1,3}(?:\.\d{1,3}){3}):\d+/", v)
                 if m:
                     return m.group(1)
     return None
 
 
-def _audio_backend_for(app, uuid: str) -> W.AudioBackend | None:
+def _audio_backend_for(app, uuid: str) -> AudioBackend | None:
     """Liefert das Steuer-Backend fuer eine AudioZone (uuidAction).
 
     Host-Reihenfolge: manuell konfiguriert (audio_cfg) -> mediaServer-Host
@@ -225,8 +233,8 @@ def _audio_backend_for(app, uuid: str) -> W.AudioBackend | None:
         return None
     be = app.audio_backends.get(host)
     if be is None:
-        be = W.make_backend({"host": host, "port": app.audio_cfg.get("port", 7091)})
+        be = make_backend({"host": host, "port": app.audio_cfg.get("port", 7091)})
         if be is not None:
             app.audio_backends[host] = be
-            W.log.info("Audioserver-Backend fuer %s", host)
+            log.info("Audioserver-Backend fuer %s", host)
     return be

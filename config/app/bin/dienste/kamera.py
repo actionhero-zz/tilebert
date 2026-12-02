@@ -2,7 +2,16 @@
 Panels (mjpeg_handler). Aus webvisu verschoben; W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import re
+import time
+
+import aiohttp
+from aiohttp import web
+
 from bausteine import W
+from gemeinsam import SINGLE_WAIT_S, log
 
 
 class CamHub:
@@ -26,10 +35,10 @@ class CamHub:
 
     def __init__(self, uuid: str, url: str, auth):
         self.uuid, self.url, self.auth = uuid, url, auth
-        self.subs: set[W.asyncio.Queue] = set()
+        self.subs: set[asyncio.Queue] = set()
         self.last: bytes | None = None          # letztes Bild -> neuer Betrachter sieht sofort etwas
         self.seq = 0                             # Nummer von `last` (?single=1&after=: nur neue Bilder)
-        self.task: W.asyncio.Task | None = None
+        self.task: asyncio.Task | None = None
         self.ok = False                          # Kamera liefert gerade
         self._idle = None                         # Nachlauf-Timer ohne Betrachter
 
@@ -38,8 +47,8 @@ class CamHub:
 
     IDLE_KEEP_S = 60.0                           # nach dem letzten Betrachter noch so lange verbunden bleiben
 
-    def subscribe(self) -> W.asyncio.Queue:
-        q: W.asyncio.Queue = W.asyncio.Queue(maxsize=3)
+    def subscribe(self) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue(maxsize=3)
         if self.last:
             q.put_nowait(self.last)
         self.subs.add(q)
@@ -47,15 +56,15 @@ class CamHub:
             self._idle.cancel()
             self._idle = None
         if not self.task or self.task.done():
-            self.task = W.asyncio.create_task(self._run())
+            self.task = asyncio.create_task(self._run())
         return q
 
-    def unsubscribe(self, q: W.asyncio.Queue) -> None:
+    def unsubscribe(self, q: asyncio.Queue) -> None:
         self.subs.discard(q)
         if not self.subs and self.task and not self.task.done() and not self._idle:
             # Erst nach einer Weile ohne Betrachter trennen: beim Umschalten zwischen
             # Kameras (Pillen) ist die Verbindung dann sofort wieder da.
-            self._idle = W.asyncio.get_running_loop().call_later(self.IDLE_KEEP_S, self._idle_stop)
+            self._idle = asyncio.get_running_loop().call_later(self.IDLE_KEEP_S, self._idle_stop)
 
     def _idle_stop(self) -> None:
         self._idle = None
@@ -76,26 +85,26 @@ class CamHub:
         self.seq += 1
         for q in list(self.subs):
             if q.full():                         # langsamer Betrachter: aeltestes Bild verwerfen
-                with W.contextlib.suppress(W.asyncio.QueueEmpty):
+                with contextlib.suppress(asyncio.QueueEmpty):
                     q.get_nowait()
-            with W.contextlib.suppress(W.asyncio.QueueFull):
+            with contextlib.suppress(asyncio.QueueFull):
                 q.put_nowait(frame)
 
     async def _run(self) -> None:
         fails = 0                                # Fehlversuche in Folge -> wachsende Pause
         while self.subs or self._idle:
-            sess = W.aiohttp.ClientSession(timeout=W.aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=30))
+            sess = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=30))
             try:
                 async with sess.get(self.url, auth=self.auth) as up:
                     if up.status != 200:
-                        raise W.aiohttp.ClientError(f"camera status {up.status}")
+                        raise aiohttp.ClientError(f"camera status {up.status}")
                     ct = up.headers.get("Content-Type", "")
-                    m = W.re.search(r'boundary="?([^";]+)"?', ct)
+                    m = re.search(r'boundary="?([^";]+)"?', ct)
                     mark = (b"--" + m.group(1).lstrip("-").encode()) if m else None
                     buf = b""
                     async for chunk in up.content.iter_any():
                         if not self.ok and fails:
-                            W.log.info("Kamera %s liefert wieder", self.uuid[:8])
+                            log.info("Kamera %s liefert wieder", self.uuid[:8])
                         self.ok = True
                         fails = 0
                         buf += chunk
@@ -104,20 +113,20 @@ class CamHub:
                             buf = b""
                     if buf and not mark:                  # Einzelbild statt Stream
                         self._push(buf)
-            except W.asyncio.CancelledError:
+            except asyncio.CancelledError:
                 await sess.close()
                 raise
             except Exception as e:                       # jeder Fehler -> neuer Versuch, nie still enden
                 fails += 1
                 # Einmal sichtbar, danach leise (Kamera offline -> sonst alle 3 s eine Zeile)
-                (W.log.info if fails == 1 else W.log.debug)("Kamera %s: %s - neuer Versuch in %.0f s",
+                (log.info if fails == 1 else log.debug)("Kamera %s: %s - neuer Versuch in %.0f s",
                                                         self.uuid[:8], e, self._wait(fails))
             finally:
                 self.ok = False
                 if not sess.closed:
                     await sess.close()
             if self.subs or self._idle:
-                await W.asyncio.sleep(self._wait(fails))
+                await asyncio.sleep(self._wait(fails))
 
     def _wait(self, fails: int) -> float:
         """Pause vor dem naechsten Versuch: 3 s, dann wachsend bis 30 s bei Dauerausfall."""
@@ -153,7 +162,7 @@ class CamHub:
             buf = buf[e0 + 2:]
 
 
-async def mjpeg_handler(request: W.web.Request) -> W.web.StreamResponse:
+async def mjpeg_handler(request: web.Request) -> web.StreamResponse:
     """MJPEG der Tuerstation (mit Auth) an den Browser - ueber den CamHub, damit
     alle Betrachter dieselbe EINE Kamera-Verbindung teilen (siehe CamHub).
 
@@ -164,10 +173,10 @@ async def mjpeg_handler(request: W.web.Request) -> W.web.StreamResponse:
     ent = app.intercom_cfg.get(uuid)
     url = ent.get("url") if isinstance(ent, dict) else ent
     if not url:
-        return W.web.Response(status=404)
+        return web.Response(status=404)
     auth = None
     if isinstance(ent, dict) and ent.get("user"):
-        auth = W.aiohttp.BasicAuth(ent.get("user", ""), ent.get("pass", ""))
+        auth = aiohttp.BasicAuth(ent.get("user", ""), ent.get("pass", ""))
 
     # Bildrate je Betrachter begrenzen (?fps=): das Dashboard-Widget braucht keine
     # 15 Bilder/s - schwache Panels (Shelly) muessten jedes Bild dekodieren.
@@ -188,10 +197,10 @@ async def mjpeg_handler(request: W.web.Request) -> W.web.StreamResponse:
     # Erstes Bild abwarten: kommt binnen 12 s keins, Fehler melden (das Panel
     # versucht es dann nach 8 s erneut und zeigt "Kamera nicht erreichbar")
     try:
-        first = await W.asyncio.wait_for(q.get(), timeout=12)
-    except W.asyncio.TimeoutError:
+        first = await asyncio.wait_for(q.get(), timeout=12)
+    except asyncio.TimeoutError:
         hub.unsubscribe(q)
-        return W.web.Response(status=502, text="camera unreachable")
+        return web.Response(status=502, text="camera unreachable")
     except BaseException:
         hub.unsubscribe(q)                       # Anfrage abgebrochen: Betrachter abmelden (sonst bleibt die Kamera verbunden)
         raise
@@ -208,18 +217,18 @@ async def mjpeg_handler(request: W.web.Request) -> W.web.StreamResponse:
                 first = q.get_nowait()
             if hub.last is not None and request.query.get("after") == str(hub.seq):
                 try:
-                    await W.asyncio.wait_for(q.get(), timeout=W.SINGLE_WAIT_S)
-                except W.asyncio.TimeoutError:
-                    return W.web.Response(status=204, headers={"Cache-Control": "no-cache, no-store", "X-Seq": str(hub.seq)})
+                    await asyncio.wait_for(q.get(), timeout=SINGLE_WAIT_S)
+                except asyncio.TimeoutError:
+                    return web.Response(status=204, headers={"Cache-Control": "no-cache, no-store", "X-Seq": str(hub.seq)})
         finally:
             hub.unsubscribe(q)                   # auch bei abgebrochener Anfrage (Panel bricht beim Umschalten ab)
         if hub.last is not None:
             first = hub.last                     # neuestes Bild, passend zu hub.seq
-        return W.web.Response(body=first, content_type="image/jpeg",
+        return web.Response(body=first, content_type="image/jpeg",
                             headers={"Cache-Control": "no-cache, no-store", "X-Seq": str(hub.seq)})
 
     bnd = CamHub.BOUNDARY
-    resp = W.web.StreamResponse(status=200, headers={
+    resp = web.StreamResponse(status=200, headers={
         "Content-Type": f"multipart/x-mixed-replace; boundary={bnd}",
         "Cache-Control": "no-cache, no-store"})
     try:
@@ -229,25 +238,25 @@ async def mjpeg_handler(request: W.web.Request) -> W.web.StreamResponse:
             head = (f"--{bnd}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(frame)}\r\n\r\n").encode()
             # Timeout auf das Schreiben: liest ein eingefrorener Browser nicht mehr
             # mit, wird er abgehaengt statt die Verteilung aufzuhalten.
-            await W.asyncio.wait_for(resp.write(head + frame + b"\r\n"), timeout=15)
-            sent = W.time.monotonic()
+            await asyncio.wait_for(resp.write(head + frame + b"\r\n"), timeout=15)
+            sent = time.monotonic()
             # Kommt lange kein Bild (Kamera still), regelmaessig pruefen, ob der
             # Browser noch da ist - sonst haelt ein verwaister Betrachter die Kamera ewig.
             while True:
                 try:
-                    frame = await W.asyncio.wait_for(q.get(), timeout=20)
+                    frame = await asyncio.wait_for(q.get(), timeout=20)
                     break
-                except W.asyncio.TimeoutError:
+                except asyncio.TimeoutError:
                     if request.transport is None or request.transport.is_closing():
                         raise ConnectionError("Betrachter weg")
             if gap:
                 # Bis zum naechsten erlaubten Zeitpunkt warten, dann das NEUESTE Bild nehmen
-                wait = gap - (W.time.monotonic() - sent)
+                wait = gap - (time.monotonic() - sent)
                 if wait > 0:
-                    await W.asyncio.sleep(wait)
+                    await asyncio.sleep(wait)
                 while not q.empty():
                     frame = q.get_nowait()
-    except (W.aiohttp.ClientError, ConnectionError, W.asyncio.CancelledError, W.asyncio.TimeoutError):
+    except (aiohttp.ClientError, ConnectionError, asyncio.CancelledError, asyncio.TimeoutError):
         pass                                     # Betrachter weg (Seite zu, WLAN) - kein Fehler
     finally:
         hub.unsubscribe(q)

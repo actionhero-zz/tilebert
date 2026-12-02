@@ -3,6 +3,7 @@ Sammelbefehle, Fenster-Sammelansicht. Aus App verschoben; app = App, W = Modulna
 from __future__ import annotations
 
 from bausteine import W
+from gemeinsam import LIGHT, _clean, _nach_reihe
 
 
 def _win_counts(app, c: dict, uuid: str | None = None) -> tuple[int, int]:
@@ -13,7 +14,7 @@ def _win_counts(app, c: dict, uuid: str | None = None) -> tuple[int, int]:
     Ueberwachung die Fenster der enthaltenen Ueberwachungen (wie die Seite)."""
     if uuid:
         wins = (c.get("details") or {}).get("windows") or []
-        top = [{"label": W._clean(w.get("name")), "on": bool(b & 6), "val": "offen" if b & 4 else "gekippt" if b & 2 else ""}
+        top = [{"label": _clean(w.get("name")), "on": bool(b & 6), "val": "offen" if b & 4 else "gekippt" if b & 2 else ""}
                for w, b in zip(wins, _fenster_bits(app, c))]
         sm = _fenster_sammel(app, uuid, top)
         if sm is not None:
@@ -71,7 +72,7 @@ def _zentral_mitglied_an(app, t: str, mu: str) -> bool:
     scharf. Zentralen ausserhalb _ZENTRAL_STATE: nie."""
     mc = app.controls.get(mu) or {}
     if t == "CentralLightController":
-        return bool(W.LIGHT.render(app._with_uuid(mu), app.states)["on"])
+        return bool(LIGHT.render(app._with_uuid(mu), app.states)["on"])
     if t == "CentralAudioZone":
         return W._audio_playing(app, mc)
     if t in ("CentralGate", "CentralWindow"):
@@ -127,9 +128,9 @@ def _fenster_sammel(app, uuid: str, items: list[dict]) -> list[dict] | None:
     WindowMonitor-Kachel sind (gleicher Name), werden durch deren Fenster
     ersetzt (Raum · Etage); zurueck kommen nur offene und gekippte, offene
     zuerst. None = kein Eintrag ist eine Ueberwachung (normale Liste)."""
-    namen = [W._clean(x.get("name")) for x in app.controls.values() if x.get("type") == "WindowMonitor"]
-    unter = {W._clean(x.get("name")): (u, x) for u, x in app.controls.items()
-             if x.get("type") == "WindowMonitor" and u != uuid and namen.count(W._clean(x.get("name"))) == 1}
+    namen = [_clean(x.get("name")) for x in app.controls.values() if x.get("type") == "WindowMonitor"]
+    unter = {_clean(x.get("name")): (u, x) for u, x in app.controls.items()
+             if x.get("type") == "WindowMonitor" and u != uuid and namen.count(_clean(x.get("name"))) == 1}
     if not any(it["label"] in unter for it in items):
         return None
     out = []
@@ -142,10 +143,10 @@ def _fenster_sammel(app, uuid: str, items: list[dict]) -> list[dict] | None:
         kurz = it["label"].replace("Fensterüberwachung", "").replace("Fenster- und Türüberwachung", "").strip() \
             or it["label"]
         for j, (w, b) in enumerate(zip((c2.get("details") or {}).get("windows") or [], _fenster_bits(app, c2))):
-            room = (W._clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
-                or W._clean(w.get("installPlace"))
+            room = (_clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
+                or _clean(w.get("installPlace"))
             out.append({"id": f"{uuid}:{u2}:{j}", "icon": "blind", "on": bool(b & 6),
-                        "label": W._clean(w.get("name") or f"Fenster {j + 1}"),
+                        "label": _clean(w.get("name") or f"Fenster {j + 1}"),
                         "val": "offen" if b & 4 else "gekippt" if b & 2 else "zu",
                         "room": " · ".join(x for x in (room, kurz) if x)})
     out = [x for x in out if x["on"]]
@@ -181,7 +182,7 @@ def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dic
     # tippt, sieht keine Zeile springen. Ohne gemerkte Folge ordnet die
     # Seite selbst (Jalousie ohne "an" bleibt in Strukturfolge).
     reihe = route.get("reihe") if isinstance(route, dict) else None
-    uuids = W._nach_reihe(uuids, reihe if isinstance(reihe, list) else _zentral_reihe(app, c))
+    uuids = _nach_reihe(uuids, reihe if isinstance(reihe, list) else _zentral_reihe(app, c))
     items, on = [], 0
     its = [W._control_item(app, u, prof, show_room=True) for u in uuids]
     rooms = [it.get("room") or "" for it in its]
@@ -228,11 +229,11 @@ def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dic
             x.pop("_o", None)
     # Licht/Audio/Tor/Fenster/Alarm: die Folge ist oben schon "aktive
     # zuerst" (gemerkt beim Aufruf), hier nicht mehr live sortieren.
-    blocks = [{"k": "dhead", "room": "Zentral", "name": W._clean(c.get("name"))},
+    blocks = [{"k": "dhead", "room": "Zentral", "name": _clean(c.get("name"))},
               {"k": "big", "text": summary},
               {"k": "scenes", "items": items},
               {"k": "row", "act": True, "cells": cells}]
-    return {"t": "view", "title": W._clean(c.get("name")), "tab": "zentral", "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "tab": "zentral", "route": route,
             "anchor": "bottom", "blocks": blocks}
 
 
@@ -296,11 +297,11 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
         cells = [{"label": "Alle auf", "cmd": {"uuid": ua, "cmd": "fullopen"}},
                  {"label": "Stopp", "cmd": {"uuid": ua, "cmd": "stop"}},
                  {"label": "Alle zu", "cmd": {"uuid": ua, "cmd": "fullclose"}}]
-    blocks = [{"k": "dhead", "room": "Zentral", "name": W._clean(c.get("name"))},
+    blocks = [{"k": "dhead", "room": "Zentral", "name": _clean(c.get("name"))},
               {"k": "big", "text": summary, "line": True, "extra": f"{len(rows)} {word}" if rows else ""}]
     if rows:   # ohne Mitglieder keine Liste und keine Sammeltasten
         blocks += [{"k": "mlist", "rows": rows, "fade": len(rows) > 3}, {"k": "row", "act": True, "cells": cells}]
-    v = {"t": "view", "title": W._clean(c.get("name")), "tab": "zentral", "route": route,
+    v = {"t": "view", "title": _clean(c.get("name")), "tab": "zentral", "route": route,
          "anchor": "bottom", "blocks": blocks}
     if gid in W.sec_uuids(app):
         v["secured"] = True

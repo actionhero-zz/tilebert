@@ -2,7 +2,26 @@
 puffern; Loxone-Wetter und Open-Meteo-Umschaltung. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import asyncio
+import copy
+import json
+import math
+import time
+from datetime import date
+
+import aiohttp
+
+import front_info
+import loxone_weather
 from bausteine import W
+from gemeinsam import (
+    FRONT_INTERVAL,
+    _calendar_config,
+    _log_exc_limited,
+    _wx_override_coords,
+    log,
+)
+from konfig import _load_cfg, _write_cfg
 
 
 def _weather_diag(app) -> dict:
@@ -17,7 +36,7 @@ def _weather_diag(app) -> dict:
     akt = (app._lox_wx.get(states.get("actual")) or [None])[0]
     if isinstance(akt, dict):
         # NaN/Inf wuerde ungueltiges JSON ergeben — die Tabelle kann beides fuehren.
-        akt = {k: (v if isinstance(v, int) or (isinstance(v, float) and W.math.isfinite(v)) else None)
+        akt = {k: (v if isinstance(v, int) or (isinstance(v, float) and math.isfinite(v)) else None)
                for k, v in akt.items()}
     return {
         "vorhanden": bool(cfg),
@@ -25,7 +44,7 @@ def _weather_diag(app) -> dict:
         "states": states,
         "eintraege": eintraege,
         "aktuellerEintrag": akt,      # Rohwerte: zeigt Einheiten und Groessenordnung
-        "wetterlagen": W.loxone_weather.weather_texts(cfg),
+        "wetterlagen": loxone_weather.weather_texts(cfg),
         "format": cfg.get("format"),
         "feldtypen": cfg.get("weatherFieldTypes"),
     }
@@ -47,14 +66,14 @@ def _wx_migrate(app) -> None:
     Miniserver, kein Standort eingetragen) bleiben bei "nur Loxone". Bei
     einer Bestandsanlage mit Miniserver wartet die Entscheidung auf die
     Struktur, erst dann steht fest, ob es einen Wetterdienst gibt."""
-    raw = W._load_cfg()
+    raw = _load_cfg()
     if not isinstance(raw, dict):
         return
     rc = raw.get("calendar") if isinstance(raw.get("calendar"), dict) else {}
     if rc.get("wx_migrated"):
         return
     has_host = bool((raw.get("miniserver") or {}).get("host")) if isinstance(raw.get("miniserver"), dict) else False
-    manual = W._wx_override_coords(rc) is not None
+    manual = _wx_override_coords(rc) is not None
     bestand = has_host or manual or rc.get("weather_ms") is False
     if bestand and has_host and not app._struct_loaded:
         return
@@ -66,12 +85,12 @@ def _wx_migrate(app) -> None:
         cal["weather_om"] = True
     raw["calendar"] = cal
     try:
-        W._write_cfg(raw)
+        _write_cfg(raw)
     except OSError:
-        W.log.exception("Wetter-Umstellung nicht gespeichert")
+        log.exception("Wetter-Umstellung nicht gespeichert")
         return
-    app.calendar_cfg = W._calendar_config()
-    W.log.info("Wetterquelle umgestellt: %s", "Open-Meteo bleibt eingeschaltet (kein Loxone-Wetterdienst)"
+    app.calendar_cfg = _calendar_config()
+    log.info("Wetterquelle umgestellt: %s", "Open-Meteo bleibt eingeschaltet (kein Loxone-Wetterdienst)"
              if om else "Loxone-Wetterdienst (Standard)")
 
 
@@ -90,11 +109,11 @@ def _loxone_weather(app) -> dict | None:
     sr, ss = sun.get("rise"), sun.get("set")
     fore = 4                                  # Widgets zeigen 1-4 Tage davon
     try:
-        return W.loxone_weather.build(app.weather_cfg, actual, forecast,
+        return loxone_weather.build(app.weather_cfg, actual, forecast,
                                     sunrise=sr, sunset=ss, fore_days=fore,
                                     lat=app.ms_lat, lon=app.ms_lon)
     except Exception:
-        W.log.exception("Wetterserver: Aufbereitung fehlgeschlagen — kein Wetter")
+        log.exception("Wetterserver: Aufbereitung fehlgeschlagen — kein Wetter")
         return None
 
 
@@ -120,16 +139,16 @@ def _front_cached_events(app, events: list) -> list:
     vergangene Tage stehen noch in der Liste. Beides hier richtigstellen,
     statt einen falschen Tag aufs Panel zu schicken.
     """
-    heute = W.date.today()
+    heute = date.today()
     raus = []
     for e in events:
         try:
-            d = W.date.fromisoformat(e.get("date") or "")
+            d = date.fromisoformat(e.get("date") or "")
         except (ValueError, TypeError):
             continue
         if d < heute:
             continue
-        label = W.front_info.day_label(d, heute)
+        label = front_info.day_label(d, heute)
         raus.append(e if e.get("day") == label else dict(e, day=label))
     return raus
 
@@ -174,7 +193,7 @@ def _front_nur_wetter(app, wx: dict | None) -> dict | None:
     """
     if app._front_last is None:
         return None
-    data = W.copy.deepcopy(app._front_last)
+    data = copy.deepcopy(app._front_last)
     # Liefert der Wetterserver gerade nichts Brauchbares, bleibt der letzte
     # Stand samt seiner Quelle stehen (kein Rueckfall auf Open-Meteo).
     if wx is not None:
@@ -218,9 +237,9 @@ def _front_keep(app, data: dict) -> dict:
                 ev = frisch.get(k, [])
                 zusammen.extend(ev)
                 if not q.get("error"):
-                    app._front_good_cal[k] = {"events": ev, "zeit": W.time.strftime("%H:%M")}
+                    app._front_good_cal[k] = {"events": ev, "zeit": time.strftime("%H:%M")}
         # Quellen einzeln sortiert -> zusammengefuehrt neu ordnen.
-        zusammen.sort(key=W.front_info.event_sort_key)
+        zusammen.sort(key=front_info.event_sort_key)
         data["events"] = zusammen
         meta["cal_count"] = len(zusammen)
         if stale:
@@ -238,7 +257,7 @@ def _front_keep(app, data: dict) -> dict:
             meta[f"{feld}_stale"] = app._front_good.get("_zeit")
         elif not meta.get(fehler) and data.get(feld):
             app._front_good[feld] = data[feld]
-            app._front_good["_zeit"] = W.time.strftime("%H:%M")
+            app._front_good["_zeit"] = time.strftime("%H:%M")
     return data
 
 
@@ -252,8 +271,8 @@ async def front_task(app) -> None:
     # Grenze je Host: mehrere Abos liegen oft beim selben Anbieter (iCloud,
     # Google). Acht gleichzeitige Verbindungen dorthin sehen nach einem
     # Ansturm aus — genau das beantwortet iCloud gern mit 503.
-    app._front_session = W.aiohttp.ClientSession(
-        connector=W.aiohttp.TCPConnector(limit_per_host=3))
+    app._front_session = aiohttp.ClientSession(
+        connector=aiohttp.TCPConnector(limit_per_host=3))
     try:
         while True:
             _wx_migrate(app)                   # einmalig, ohne Miniserver sofort
@@ -262,40 +281,40 @@ async def front_task(app) -> None:
             # bewusst gewaehlte Option. Ist sie aus, bleiben die Koordinaten
             # leer und load_front fragt Open-Meteo nicht an.
             om = _wx_om_active(app, cfg)
-            geo = W._wx_override_coords(cfg) or (
+            geo = _wx_override_coords(cfg) or (
                 (app.ms_lat, app.ms_lon) if app.ms_lat is not None and app.ms_lon is not None else None)
             cfg["lat"], cfg["lon"] = geo if (om and geo) else (None, None)
             cfg["fore_days"] = 4                 # Vorschau-Tage waehlt jedes Wetter-Widget selbst (max. 4)
             try:
                 wx = _loxone_weather(app) if app.weather_cfg else None
-                configured = (bool(W.front_info.calendar_sources(cfg)) or bool(app.weather_cfg)
+                configured = (bool(front_info.calendar_sources(cfg)) or bool(app.weather_cfg)
                               or cfg.get("lat") is not None)
             except Exception:
                 # Ungewoehnliche Wetterdaten duerfen Kalender/Wetter nicht bis zum
                 # Neustart lahmlegen: diesen Durchgang auslassen, spaeter neu.
-                W._log_exc_limited(("front", "cfg"), "front_task: Wetter/Quellen nicht lesbar")
+                _log_exc_limited(("front", "cfg"), "front_task: Wetter/Quellen nicht lesbar")
                 wx, configured = None, False
-                await W.asyncio.sleep(30)
+                await asyncio.sleep(30)
                 continue
             if configured:
                 try:
-                    if W.time.monotonic() < app._front_cal_due:
+                    if time.monotonic() < app._front_cal_due:
                         # Geweckt vom Wetter-Push, der Kalender ist noch nicht
                         # wieder faellig: nur das Wetter tauschen.
                         payload = _front_nur_wetter(app, wx)
                     else:
                         # Vor dem Abruf vormerken: auch ein unerwarteter Fehler
                         # darf keinen Abruf nach dem anderen nach sich ziehen.
-                        app._front_cal_due = W.time.monotonic() + W.FRONT_INTERVAL
-                        data = await W.front_info.load_front(app._front_session, cfg,
+                        app._front_cal_due = time.monotonic() + FRONT_INTERVAL
+                        data = await front_info.load_front(app._front_session, cfg,
                                                            skip_weather=not om)
                         _front_wetter(app, data, wx)
                         data = _front_keep(app, data)   # Aussetzer loescht nichts
-                        app._front_last = W.copy.deepcopy(data)
+                        app._front_last = copy.deepcopy(data)
                         app._front_meta = data.get("meta", {})
                         payload = _front_payload(app, data)
                 except Exception:
-                    W.log.exception("front_task: Laden fehlgeschlagen")
+                    log.exception("front_task: Laden fehlgeschlagen")
                     payload = None
             else:
                 app._front_meta = {}
@@ -306,7 +325,7 @@ async def front_task(app) -> None:
                            "calName": (cfg.get("name") or "Family")}
             # Nur bei echter Aenderung senden (spart Broadcasts bei gleichem Stand).
             if payload is not None:
-                key = W.json.dumps(payload, sort_keys=True, ensure_ascii=False)
+                key = json.dumps(payload, sort_keys=True, ensure_ascii=False)
                 if key != app._front_key:
                     app._front = payload
                     app._front_key = key
@@ -315,12 +334,12 @@ async def front_task(app) -> None:
             # bis ein Speichern oder neues Wetter vom Miniserver weckt. Nach einem
             # Wetter-Push nur die RESTzeit warten, sonst schoebe jeder Push den
             # naechsten Kalenderabruf weiter hinaus.
-            warte = W.FRONT_INTERVAL
+            warte = FRONT_INTERVAL
             if configured:
-                warte = min(W.FRONT_INTERVAL, max(1.0, app._front_cal_due - W.time.monotonic()))
+                warte = min(FRONT_INTERVAL, max(1.0, app._front_cal_due - time.monotonic()))
             try:
-                await W.asyncio.wait_for(app._front_refresh.wait(), timeout=warte)
-            except W.asyncio.TimeoutError:
+                await asyncio.wait_for(app._front_refresh.wait(), timeout=warte)
+            except asyncio.TimeoutError:
                 pass
             app._front_refresh.clear()
     finally:

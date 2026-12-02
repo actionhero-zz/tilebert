@@ -4,6 +4,19 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import re
+from urllib.parse import quote, unquote
+
+from gemeinsam import (
+    _TS_RE,
+    _WIN_CLOSED,
+    _WIN_OPEN,
+    _clean,
+    _parse_ts,
+    _short_ts,
+    _trk_text,
+)
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -21,9 +34,9 @@ def kachel_infoonlydigital(app, uuid, c, it, t):
     # "zu" in "Zuluft"). Eindeutig nur, wenn genau eine Seite passt -
     # sonst bleibt es beim normalen Icon statt falsch zu raten.
     if "window" in (it.get("iconUrl") or "").lower():
-        words = set(W.re.findall(r"\w+", (lbl_on if on else lbl_off).lower()))
-        shut = bool(words & W._WIN_CLOSED)
-        open_ = bool(words & W._WIN_OPEN)
+        words = set(re.findall(r"\w+", (lbl_on if on else lbl_off).lower()))
+        shut = bool(words & _WIN_CLOSED)
+        open_ = bool(words & _WIN_OPEN)
         if shut != open_ and not (words & {"nicht", "not", "kein", "no"}):
             it["winpos"] = 100 if shut else 0
 
@@ -66,9 +79,9 @@ def kachel_hourcounter(app, uuid, c, it, t):
 def kachel_tracker(app, uuid, c, it, t):
     lines = _tracker_lines(app, c)
     ts, last = _split_ts(lines[0]) if lines else (None, "")
-    last, on = W._trk_text(last)
+    last, on = _trk_text(last)
     if on is not None and ts:
-        last = f"{last} seit {W._short_ts(ts)}"   # Digitalwert: Zustand + Zeit
+        last = f"{last} seit {_short_ts(ts)}"   # Digitalwert: Zustand + Zeit
     it.update(icon="list", nav={"view": "control", "id": uuid},
               sublabel=(last or "Keine Einträge"))
     if on is not None:
@@ -87,14 +100,14 @@ def detail_tracker(app, uuid, c, t, route, tab, reihe):
     lines = _tracker_lines(app, c)
     if not lines:
         # Hinweis statt Riesenschrift: dezente Zustandsflaeche
-        return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+        return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",
                 "blocks": [{"k": "state", "icon": "list", "tone": "idle", "text": "Keine Einträge",
                             "sub": "Hier erscheinen die Meldungen des Bausteins"}]}
     rows = []
     for ln in lines:
         ts, txt = _split_ts(ln)
-        rows.append({"t": W._short_ts(ts), "text": W._trk_text(txt)[0]})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+        rows.append({"t": _short_ts(ts), "text": _trk_text(txt)[0]})
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",
             "blocks": [{"k": "log", "rows": rows}]}
 
 
@@ -153,7 +166,7 @@ def _tracker_lines(app, control: dict) -> list[str]:
     raw = app._state(control, "entries")
     if raw in (None, ""):
         return []
-    txt = W.unquote(str(raw))
+    txt = unquote(str(raw))
     for sep in ("\r\n", "\\r\\n", "\\n", "\\r", "\r"):
         txt = txt.replace(sep, "\n")
     # Loxone-Standard: Eintraege im State "entries" mit "|" getrennt
@@ -162,8 +175,8 @@ def _tracker_lines(app, control: dict) -> list[str]:
     # Reihenfolge ist nicht dokumentiert (echte Anlage: aelteste zuerst) ->
     # an den Zeitstempeln ausrichten, neueste zuerst.
     if len(lines) > 1:
-        a = W._parse_ts(_split_ts(lines[0])[0])
-        b = W._parse_ts(_split_ts(lines[-1])[0])
+        a = _parse_ts(_split_ts(lines[0])[0])
+        b = _parse_ts(_split_ts(lines[-1])[0])
         if a and b and a < b:
             lines.reverse()
     return lines
@@ -171,7 +184,7 @@ def _tracker_lines(app, control: dict) -> list[str]:
 
 def _split_ts(line: str) -> tuple[str | None, str]:
     """Fuehrenden Zeitstempel abtrennen -> (zeitstempel|None, text)."""
-    m = W._TS_RE.match(line or "")
+    m = _TS_RE.match(line or "")
     return (m.group(1), m.group(2)) if m else (None, line or "")
 
 
@@ -216,7 +229,7 @@ def _view_scheme(app, uuid: str, c: dict, route: dict) -> dict:
     # per Pfad gehalten – aendert sich das Bild im Config, ggf. Server neu laden.
     src = None
     if img:
-        src = "/icon?p=" + W.quote(img, safe="")
+        src = "/icon?p=" + quote(img, safe="")
         if det.get("imageVersion"):
             src += "&v=" + str(det["imageVersion"])
     items = []
@@ -239,7 +252,7 @@ def _view_scheme(app, uuid: str, c: dict, route: dict) -> dict:
         if ref.get("actionsVisible") and ru in app.controls:
             entry["nav"] = {"view": "control", "id": ru}
         items.append(entry)
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "layout": "scheme", "image": src,
             "sw": sz.get("width") or 1300, "sh": sz.get("height") or 866,
             "items": items}
@@ -277,4 +290,4 @@ def _hours_view(app, uuid: str, c: dict, route: dict) -> dict:
     if line:
         blocks.append({"k": "status", "text": line})
     blocks.append({"k": "kpis", "items": kp})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}

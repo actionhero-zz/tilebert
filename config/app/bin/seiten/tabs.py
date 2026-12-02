@@ -2,7 +2,36 @@
 Status-Chips, Energie-, Intercom- und Player-Bloecke, Bildschirmschoner, Kameras, Bausteintyp-Uebersicht. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import re
+from urllib.parse import quote
+
+import front_info
 from bausteine import W
+from gemeinsam import (
+    _FREE_TAB,
+    _MULTI_TAB,
+    CAM_RECONNECT_HOURS,
+    FOLDER_TYPES,
+    JAL,
+    LIGHT,
+    PARTIAL_TYPES,
+    QUICK_KINDS,
+    SAVER_UUID_TYPES,
+    STAT_DEFAULT_RANGE,
+    TAB_MAX_ROWS,
+    WIDGET_CAM_FPS,
+    _apply_order,
+    _clean,
+    _clean_crop,
+    _grid,
+    _icon_path_ok,
+    _is_layout_tab,
+    _is_sentinel,
+    _log_exc_limited,
+    _tab_base,
+    _tab_cells,
+    log,
+)
 
 
 def player_blocks(app, uuid: str):
@@ -15,12 +44,12 @@ def player_blocks(app, uuid: str):
     try:
         v = W._view_control_inner(app, uuid)
     except Exception:
-        W.log.exception("player_blocks fehlgeschlagen (%s)", uuid)
+        log.exception("player_blocks fehlgeschlagen (%s)", uuid)
         return None
     out = [b for b in (v.get("blocks") or []) if b.get("k") not in ("more", "dhead")]
     # Kopf wie in der Detailansicht (Raum + Zone)
-    room = W._clean((app.rooms.get(c.get("room")) or {}).get("name"))
-    name = W._clean(c.get("name"))
+    room = _clean((app.rooms.get(c.get("room")) or {}).get("name"))
+    name = _clean(c.get("name"))
     if room and room.casefold() in ((name or "").casefold(), "nicht zugeordnet", "unassigned"):
         room = ""
     return [{"k": "dhead", "room": room, "name": name}] + out
@@ -48,7 +77,7 @@ def saver_data(app, prof: dict) -> dict | None:
                         ch.pop(k, None)
                     ch.update(ref)
         except Exception:
-            W.log.exception("Dashboard-Statusleiste fehlgeschlagen")
+            log.exception("Dashboard-Statusleiste fehlgeschlagen")
     return out
 
 
@@ -57,7 +86,7 @@ def status_chip(app, uuid: str) -> dict | None:
     if not c:
         return None
     t = c.get("type") or ""
-    name = W._clean(c.get("name")) or t
+    name = _clean(c.get("name")) or t
     lvl, txt, icon, detail = "ok", "", "info", []
     count = 0                                 # Anzahl fuer die Plakette in der Statusleiste
     if t == "WindowMonitor":
@@ -76,12 +105,12 @@ def status_chip(app, uuid: str) -> dict | None:
                 continue
             if bits & 6 and i < len(wins):
                 w = wins[i] or {}
-                wloc = (W._clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
-                    or W._clean(w.get("installPlace"))
+                wloc = (_clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
+                    or _clean(w.get("installPlace"))
                 # "Raum<TAB>Fenster": das Panel setzt den Raum fett davor.
                 # "offen" steht schon rechts ("n offen"), nur "gekippt" dazu.
                 detail.append((f"{wloc}\t" if wloc else "")
-                              + (W._clean(w.get('name')) or 'Fenster')
+                              + (_clean(w.get('name')) or 'Fenster')
                               + ("" if bits & 4 else " gekippt"))
         detail.sort(key=lambda d: (d.endswith(" gekippt"), d))   # offene vor gekippten, dann nach Raum
     elif t == "Alarm":
@@ -124,8 +153,8 @@ def status_chip(app, uuid: str) -> dict | None:
         ic = ic if isinstance(ic, dict) else {}
         col = str(ic.get("color") or "")
         chip["stext"] = txt[:120]
-        chip["sicon"] = app._icon_url(ic["icon"]) if isinstance(ic.get("icon"), str) and W._icon_path_ok(ic["icon"]) else None
-        chip["scolor"] = col if W.re.match(r"^#[0-9a-fA-F]{6}$", col) else None
+        chip["sicon"] = app._icon_url(ic["icon"]) if isinstance(ic.get("icon"), str) and _icon_path_ok(ic["icon"]) else None
+        chip["scolor"] = col if re.match(r"^#[0-9a-fA-F]{6}$", col) else None
     return chip
 
 
@@ -137,7 +166,7 @@ def cam_crops(app) -> dict:
     """Bildausschnitte je Kamera-ID (Intercom-UUID) fuer die Panels."""
     out = {}
     for k, e in app.intercom_cfg.items():
-        cr = W._clean_crop(e.get("crop")) if isinstance(e, dict) else None
+        cr = _clean_crop(e.get("crop")) if isinstance(e, dict) else None
         if cr:
             out[k] = cr
     return out
@@ -150,11 +179,11 @@ def _panel_cells(app, prof: dict | None, memo: dict | None = None) -> list:
         return memo[key]
     cells: list = []
     for tab in (prof or {}).get("tabs") or []:
-        if W._is_layout_tab(tab):
+        if _is_layout_tab(tab):
             try:
                 cells += _tab_layout(app, tab, prof)
             except Exception:
-                W.log.exception("Kachelliste fuer Tab %s fehlgeschlagen", tab)
+                log.exception("Kachelliste fuer Tab %s fehlgeschlagen", tab)
     if memo is not None:
         memo[key] = cells
     return cells
@@ -204,13 +233,13 @@ def quick_row(app, uuid: str) -> dict | None:
     (b: [{k, cmd, on, stop}]) - nur fuer erlaubte Typen (QUICK_KINDS), sonst None.
     Befehle wie in Kachel und Detailansicht; PIN fragt der Client (secured/{t:'sec'})."""
     c = app.controls.get(uuid)
-    kind = W.QUICK_KINDS.get((c or {}).get("type"))
+    kind = QUICK_KINDS.get((c or {}).get("type"))
     if not kind:
         return None
     t, ua = c.get("type"), c.get("uuidAction") or uuid
     st = c.get("states") or {}
-    row: dict = {"id": uuid, "name": W._clean(c.get("name")), "kind": kind,
-                 "room": W._clean((app.rooms.get(c.get("room")) or {}).get("name"))}
+    row: dict = {"id": uuid, "name": _clean(c.get("name")), "kind": kind,
+                 "room": _clean((app.rooms.get(c.get("room")) or {}).get("name"))}
     if c.get("isSecured"):
         row["secured"] = True
 
@@ -222,7 +251,7 @@ def quick_row(app, uuid: str) -> dict | None:
             d["stop"] = True
         return d
     if kind == "shade":
-        r = W.JAL.render(app._with_uuid(uuid), app.states)
+        r = JAL.render(app._with_uuid(uuid), app.states)
         up = bool(app.states.get(st.get("up")))
         dn = bool(app.states.get(st.get("down")))
         pct = r.get("pct")
@@ -254,10 +283,10 @@ def quick_row(app, uuid: str) -> dict | None:
     elif kind == "light":
         if t == "LightControllerV2":
             cu = app._with_uuid(uuid)
-            r = W.LIGHT.render(cu, app.states)
-            off = W.LIGHT._off_ids(cu, app.states)
-            ids = [m.get("id") for m in W.LIGHT.moods(cu, app.states) if m.get("id") not in off]
-            act = W.LIGHT.active_moods(cu, app.states)
+            r = LIGHT.render(cu, app.states)
+            off = LIGHT._off_ids(cu, app.states)
+            ids = [m.get("id") for m in LIGHT.moods(cu, app.states) if m.get("id") not in off]
+            act = LIGHT.active_moods(cu, app.states)
             cur = next((i for i, m in enumerate(ids) if m in act), None)
             row["on"], row["state"] = bool(r["on"]), r["label"] or "Aus"
             mk = lambda m: f"changeTo/{m}"
@@ -277,7 +306,7 @@ def quick_row(app, uuid: str) -> dict | None:
         outs = det.get("outputs") or {}
         ao = int(app._state(c, "activeOutput") or 0)
         seq = ([0] if det.get("allOff") else []) + sorted((int(k) for k in outs if str(k).isdigit()))
-        row["state"] = outs.get(str(ao)) or (W._clean(det.get("allOff")) or "–" if ao == 0 else f"Ausgang {ao}")
+        row["state"] = outs.get(str(ao)) or (_clean(det.get("allOff")) or "–" if ao == 0 else f"Ausgang {ao}")
         if seq:
             i = seq.index(ao) if ao in seq else None
             pv = seq[-1 if i is None else (i - 1) % len(seq)]
@@ -325,12 +354,12 @@ def camera_list(app) -> list:
         if c.get("type") == "Intercom":
             e = app.intercom_cfg.get(u)
             if (e.get("url") if isinstance(e, dict) else e):
-                out.append({"id": u, "name": W._clean(c.get("name")) or "Intercom",
-                            "src": f"/mjpeg?id={W.quote(u)}&fps={W.WIDGET_CAM_FPS}", "reconnectH": _cam_reconnect_h(app, u)})
+                out.append({"id": u, "name": _clean(c.get("name")) or "Intercom",
+                            "src": f"/mjpeg?id={quote(u)}&fps={WIDGET_CAM_FPS}", "reconnectH": _cam_reconnect_h(app, u)})
     for k, e in app.intercom_cfg.items():
         if k.startswith("cam_") and isinstance(e, dict) and e.get("url"):
             out.append({"id": k, "name": str(e.get("name") or "Kamera")[:40],
-                        "src": f"/mjpeg?id={W.quote(k)}&fps={W.WIDGET_CAM_FPS}", "reconnectH": 0})
+                        "src": f"/mjpeg?id={quote(k)}&fps={WIDGET_CAM_FPS}", "reconnectH": 0})
     return out
 
 
@@ -348,7 +377,7 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
                     try:
                         r = quick_row(app, u)
                     except Exception:
-                        W._log_exc_limited(("quick", u), "Schnellstart-Zeile %s fehlgeschlagen", u)
+                        _log_exc_limited(("quick", u), "Schnellstart-Zeile %s fehlgeschlagen", u)
                         r = None
                     if r:
                         quick[u] = r
@@ -358,9 +387,9 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
                 try:
                     statuses[key] = status_data(app, it.get("ctls") or [], it.get("trk"))
                 except Exception:
-                    W.log.exception("Status-Widget fehlgeschlagen")
+                    log.exception("Status-Widget fehlgeschlagen")
     for it in items:
-        if it.get("type") in W.FOLDER_TYPES:
+        if it.get("type") in FOLDER_TYPES:
             f = _folder_item(app, it["type"], it.get("uuid"))
             if f:
                 # eigenes Aussehen je Raum-/Kategorie-Kachel (Designer im Raster-Editor)
@@ -377,8 +406,8 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
             elif it["type"] == "intercom":
                 # Widget wie das Kamera-Widget gebremst (&fps -> LITE 2 Abrufe/s statt bis 4);
                 # die Klingel-/Detailansicht (control-View) bleibt ungebremst
-                cams[u] = {"name": W._clean(app.controls[u].get("name")),
-                           "blocks": [({**b, "src": b["src"] + f"&fps={W.WIDGET_CAM_FPS}"}
+                cams[u] = {"name": _clean(app.controls[u].get("name")),
+                           "blocks": [({**b, "src": b["src"] + f"&fps={WIDGET_CAM_FPS}"}
                                       if b.get("k") == "video" and "fps=" not in str(b.get("src", "")) else b)
                                       for b in (intercom_blocks(app, u) or [])]}
             elif it["type"] == "energy":
@@ -386,7 +415,7 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
                 if eb is not None:
                     energy[u] = eb
             elif it["type"] == "chart":
-                rng = it.get("range") or W.STAT_DEFAULT_RANGE
+                rng = it.get("range") or STAT_DEFAULT_RANGE
                 cb = W.chart_blocks(app, u, rng)   # aus dem Cache, Abruf laeuft im Hintergrund
                 if cb is not None:
                     charts[u + "|" + rng] = cb
@@ -396,7 +425,7 @@ def _widgets_data(app, items: list, prof: dict | None, show_room: bool = True) -
                     players[u] = pb
         except Exception:
             # Ein fehlerhaftes Widget darf den Rest des Screensavers nicht mitreissen.
-            W.log.exception("Screensaver-Widget %s (%s) fehlgeschlagen", it["type"], u)
+            log.exception("Screensaver-Widget %s (%s) fehlgeschlagen", it["type"], u)
     return {"tiles": tiles, "intercoms": cams, "cameras": cameras, "statuses": statuses,
             "energy": energy, "charts": charts, "players": players, "quick": quick}
 
@@ -406,12 +435,12 @@ def _folder_item(app, kind: str, fid) -> dict | None:
     oeffnet den Raum/die Kategorie."""
     if kind == "room" and fid in app.rooms:
         r = app.rooms[fid]
-        return {"id": fid, "label": W._clean(r.get("name")), "icon": "folder",
+        return {"id": fid, "label": _clean(r.get("name")), "icon": "folder",
                 "iconUrl": app._icon_url(r.get("image")),
                 "on": False, "nav": {"view": "group", "kind": "room", "id": fid}}
     if kind == "cat" and fid in app.cats:
         c = app.cats[fid]
-        return {"id": fid, "label": W._clean(c.get("name")), "icon": "folder",
+        return {"id": fid, "label": _clean(c.get("name")), "icon": "folder",
                 "iconUrl": app._icon_url(c.get("image")), "color": app._cat_color(fid),
                 "on": False, "nav": {"view": "group", "kind": "cat", "id": fid}}
     return None
@@ -425,7 +454,7 @@ def _tab_seed(app, tab: str, prof: dict | None) -> list:
     to = ((prof or {}).get("tileOrder") or {})
     lay = (((prof or {}).get("layouts") or {}).get(tab) or {})
     pick = lay.get("pick") or None          # eigene Auswahl je Uebersichts-Tab
-    tab = W._tab_base(tab)
+    tab = _tab_base(tab)
     if tab == "favoriten":
         fav = prof.get("favorites") if prof else None
         if fav is not None:
@@ -435,17 +464,17 @@ def _tab_seed(app, tab: str, prof: dict | None) -> list:
     if tab == "zentral":
         uu = [u for u, c in app.controls.items()
               if (c.get("type") or "").startswith("Central") and W._shown(app, u, prof)]
-        return W._apply_order(uu, to.get("tab:zentral"))
+        return _apply_order(uu, to.get("tab:zentral"))
     if tab.startswith("cat:"):
         cu = tab[4:]
         uu = [u for u, c in app.controls.items()
               if c.get("cat") == cu and W._room_ok(app, u, prof) and W._shown(app, u, prof)]
-        return W._apply_order(uu, to.get(f"cat:{cu}"))
+        return _apply_order(uu, to.get(f"cat:{cu}"))
     ar = prof.get("rooms") if prof else None
     if tab == "raeume":
         if pick:
             return [ru for ru in pick if ru in app.rooms]
-        return W._apply_order([ru for ru in app.rooms_with if ar is None or ru in ar], to.get("tab:raeume"))
+        return _apply_order([ru for ru in app.rooms_with if ar is None or ru in ar], to.get("tab:raeume"))
     if tab == "kategorien":
         if pick:
             return [cu for cu in pick if cu in app.cats]
@@ -457,12 +486,12 @@ def _tab_seed(app, tab: str, prof: dict | None) -> list:
             cats = [cu for cu in app.cats_with if cu in present]
         else:
             cats = list(app.cats_with)
-        return W._apply_order(cats, to.get("tab:kategorien"))
+        return _apply_order(cats, to.get("tab:kategorien"))
     if tab.startswith("room:"):
         ru = tab[5:]
         uu = [u for u, c in app.controls.items()
               if c.get("room") == ru and W._cat_ok(app, u, prof) and W._shown(app, u, prof)]
-        uu = W._apply_order(uu, to.get(f"room:{ru}"))
+        uu = _apply_order(uu, to.get(f"room:{ru}"))
         # Loxone-Standard: im Raum nach Kategorie gruppiert
         rank = {cu: i for i, cu in enumerate(app.cats_with)}
         return sorted(uu, key=lambda u: rank.get(app.controls[u].get("cat"), len(rank)))
@@ -475,33 +504,33 @@ def _tab_layout(app, tab: str, prof: dict | None) -> list:
     platziert noch bewusst entfernt sind, als 1x1-Kacheln hinten angehaengt
     (so erscheinen auch spaeter in Loxone angelegte Bausteine)."""
     lay = ((prof or {}).get("layouts") or {}).get(tab) or {}
-    g = W._grid(lay.get("grid"), (prof or {}).get("grid", 3))
+    g = _grid(lay.get("grid"), (prof or {}).get("grid", 3))
     removed = set(lay.get("removed") or [])
     items, taken, placed = [], set(), set()
-    seed_type = {"raeume": "room", "kategorien": "cat"}.get(W._tab_base(tab), "tile")
+    seed_type = {"raeume": "room", "kategorien": "cat"}.get(_tab_base(tab), "tile")
     seeds = _tab_seed(app, tab, prof)
     seed_set = set(seeds)
     for it in lay.get("items") or []:
         u = it.get("uuid")
-        if it["type"] in W.SAVER_UUID_TYPES and (u not in app.controls or
+        if it["type"] in SAVER_UUID_TYPES and (u not in app.controls or
                                                (it["type"] == "tile" and not W._shown(app, u, prof))):
             continue
         # Raum-/Kategorie-Kachel nur, solange Raum/Kategorie existiert und
         # (in der Uebersicht) ausgewaehlt ist
-        if it["type"] in W.FOLDER_TYPES and (u not in (app.rooms if it["type"] == "room" else app.cats)
+        if it["type"] in FOLDER_TYPES and (u not in (app.rooms if it["type"] == "room" else app.cats)
                                            or (it["type"] == seed_type and u not in seed_set)):
             continue
         items.append(dict(it))
-        taken |= W._tab_cells(it["x"], it["y"], it["w"], it["h"], g)
+        taken |= _tab_cells(it["x"], it["y"], it["w"], it["h"], g)
         if it["type"] == seed_type:
             placed.add(u)
     pos = (max(cy * g + cx for cx, cy in taken) + 1) if taken else 0
     for u in seeds:
         if u in placed or u in removed:
             continue
-        while pos < g * W.TAB_MAX_ROWS and (pos % g, pos // g) in taken:
+        while pos < g * TAB_MAX_ROWS and (pos % g, pos // g) in taken:
             pos += 1
-        if pos >= g * W.TAB_MAX_ROWS:
+        if pos >= g * TAB_MAX_ROWS:
             break
         x, y = pos % g, pos // g
         items.append({"type": seed_type, "uuid": u, "x": x, "y": y, "w": 1, "h": 1, "auto": True})
@@ -514,7 +543,7 @@ def _tab_title(app, tab: str, prof: dict | None) -> str:
     lbl = (((prof or {}).get("layouts") or {}).get(tab) or {}).get("label")
     if lbl:
         return lbl
-    base = W._tab_base(tab)
+    base = _tab_base(tab)
     if base == "favoriten":
         return "Favoriten"
     if base == "zentral":
@@ -522,9 +551,9 @@ def _tab_title(app, tab: str, prof: dict | None) -> str:
     if base in ("raeume", "kategorien"):
         return "Räume" if base == "raeume" else "Kategorien"
     if tab.startswith("cat:"):
-        return W._clean(app.cats.get(tab[4:], {}).get("name")) or "Kategorie"
+        return _clean(app.cats.get(tab[4:], {}).get("name")) or "Kategorie"
     if tab.startswith("room:"):
-        return W._clean(app.rooms.get(tab[5:], {}).get("name")) or "Raum"
+        return _clean(app.rooms.get(tab[5:], {}).get("name")) or "Raum"
     return "Tab"
 
 
@@ -537,7 +566,7 @@ def _cam_reconnect_h(app, uuid: str) -> int:
         h = int(ent.get("reconnect") or 0) if isinstance(ent, dict) else 0
     except (TypeError, ValueError):
         return 0
-    return h if h in W.CAM_RECONNECT_HOURS else 0
+    return h if h in CAM_RECONNECT_HOURS else 0
 
 
 def intercom_blocks(app, uuid: str):
@@ -551,7 +580,7 @@ def intercom_blocks(app, uuid: str):
     try:
         v = W._view_control_inner(app, uuid)
     except Exception:
-        W.log.exception("intercom_blocks fehlgeschlagen (%s)", uuid)
+        log.exception("intercom_blocks fehlgeschlagen (%s)", uuid)
         return None
     return [b for b in (v.get("blocks") or []) if b.get("k") != "more"]
 
@@ -561,7 +590,7 @@ def _screensaver_cam(app) -> dict | None:
     nur wenn kein iCal-Kalender genutzt wird (Settings -> Kalender & Wetter)
     UND dort eine Intercom mit gesetzter Video-URL dafuer ausgewaehlt ist.
     None = aus (das Panel zeigt dann wie bisher nur Uhr/Wetter/Kalender)."""
-    if W.front_info.calendar_sources(app.calendar_cfg or {}):
+    if front_info.calendar_sources(app.calendar_cfg or {}):
         return None
     uuid = (app.calendar_cfg or {}).get("screensaverIntercom") or ""
     if not uuid:
@@ -573,7 +602,7 @@ def _screensaver_cam(app) -> dict | None:
     has_url = bool(ent.get("url") if isinstance(ent, dict) else ent)
     if not has_url:
         return None
-    return {"uuid": uuid, "name": W._clean(c.get("name")), "reconnectH": _cam_reconnect_h(app, uuid)}
+    return {"uuid": uuid, "name": _clean(c.get("name")), "reconnectH": _cam_reconnect_h(app, uuid)}
 
 
 def energy_blocks(app, uuid: str, max_cons: int = 6):
@@ -605,7 +634,7 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
             v = float(v)
         except (TypeError, ValueError):
             return None
-        if W._is_sentinel(v):   # Sentinel/Int-Ueberlauf aus Loxone -> Fehlwert (Panel zeigt "–")
+        if _is_sentinel(v):   # Sentinel/Int-Ueberlauf aus Loxone -> Fehlwert (Panel zeigt "–")
             return None
         return v * to_w
 
@@ -635,7 +664,7 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
     sp = watt("Spwr")                       # Speicher: >0 entlaedt (rein), <0 laedt (raus)
     try:
         soc = float(app._state(c, "Ssoc"))
-        if W._is_sentinel(soc):
+        if _is_sentinel(soc):
             soc = None
     except (TypeError, ValueError):
         soc = None
@@ -720,7 +749,7 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
         nodes = agg_nodes()   # EM2 oder EFM ohne eigene Knoten
         prod_total = abs(pv) if pv else 0.0
         cons_total = bilanz()
-    return {"control": uuid, "name": W._clean(c.get("name")) or "Energiefluss",
+    return {"control": uuid, "name": _clean(c.get("name")) or "Energiefluss",
             "nodes": nodes,
             "totals": {"prod": prod_total, "cons": cons_total, "grid": g or 0.0}}
 
@@ -734,7 +763,7 @@ def _icon_ref(app, ic) -> dict:
         u = app._icon_url(ic["p"])
         return {"iconUrl": u} if u else {}
     if s == "loxlib" and ic.get("name"):
-        return {"iconUrl": "/loxlib?n=" + W.quote(str(ic["name"]))}
+        return {"iconUrl": "/loxlib?n=" + quote(str(ic["name"]))}
     return {}
 
 
@@ -748,7 +777,7 @@ def _tab_meta(app, tab_keys, prof: dict | None = None) -> dict:
         if t in own:
             ref = _icon_ref(app, own[t])
             if ref:
-                m = meta.setdefault(t, {"label": _tab_title(app, t, prof) if W._is_layout_tab(t) else ""})
+                m = meta.setdefault(t, {"label": _tab_title(app, t, prof) if _is_layout_tab(t) else ""})
                 m.pop("iconUrl", None)
                 m.update(ref)
     return meta
@@ -758,15 +787,15 @@ def _tab_meta_one(app, t, prof: dict | None) -> dict:
     """Standard-Label/-Symbol eines Tabs (freier Tab, Kategorie, Raum)."""
     if not isinstance(t, str):
         return {}
-    if W._FREE_TAB.match(t) or W._MULTI_TAB.match(t):
+    if _FREE_TAB.match(t) or _MULTI_TAB.match(t):
         return {t: {"label": _tab_title(app, t, prof), "iconUrl": ""}}
     if t.startswith("cat:"):
         cat = app.cats.get(t[4:], {})
-        return {t: {"label": W._clean(cat.get("name")) or "Kategorie",
+        return {t: {"label": _clean(cat.get("name")) or "Kategorie",
                     "iconUrl": app._icon_url(cat.get("image")) or ""}}
     if t.startswith("room:"):
         room = app.rooms.get(t[5:], {})
-        return {t: {"label": W._clean(room.get("name")) or "Raum",
+        return {t: {"label": _clean(room.get("name")) or "Raum",
                     "iconUrl": app._icon_url(room.get("image")) or ""}}
     return {}
 
@@ -784,25 +813,25 @@ def types_overview(app) -> dict:
         e = types.setdefault(t, {"type": t, "count": 0, "examples": [], "states": set(),
                                  "details": set(), "supported": False, "controls": []})
         e["count"] += 1
-        name = W._clean(c.get("name"))
+        name = _clean(c.get("name"))
         if name and len(e["examples"]) < 3:
             e["examples"].append(name)
         e["states"].update(k for k in (c.get("states") or {}) if isinstance(k, str))
         e["details"].update(k for k in (c.get("details") or {}) if isinstance(k, str))
-        room = W._clean((app.rooms.get(c.get("room")) or {}).get("name"))
+        room = _clean((app.rooms.get(c.get("room")) or {}).get("name"))
         e["controls"].append({"uuid": uuid, "name": name, "room": room})
         if not e["supported"]:
             try:
                 it = W._control_item_build(app, uuid)   # ungeschuetzt: Ersatzkachel zaehlt nicht als Unterstuetzung
             except Exception as err:  # Diagnose darf nie an einem Baustein scheitern
-                W.log.warning("types_overview: %s (%s): %s", name, t, err)
+                log.warning("types_overview: %s (%s): %s", name, t, err)
                 it = {}
             if not it.get("unbekannt") and any(k in it for k in ("nav", "cmd", "controls", "sublabel")):
                 e["supported"] = True
     out, dead = [], []
     for t in sorted(types, key=str.lower):
         e = types[t]
-        status = "none" if not e["supported"] else ("partial" if t in W.PARTIAL_TYPES else "full")
+        status = "none" if not e["supported"] else ("partial" if t in PARTIAL_TYPES else "full")
         if status == "none":
             dead.extend({**ctl, "type": t} for ctl in e["controls"])
         out.append({"type": t, "status": status, "count": e["count"], "examples": e["examples"],
@@ -815,7 +844,7 @@ def types_overview(app) -> dict:
         if c.get("type") in ("EFM", "EnergyManager2"):
             det = c.get("details") or {}
             energy.append({
-                "uuid": uuid, "name": W._clean(c.get("name")), "type": c.get("type"),
+                "uuid": uuid, "name": _clean(c.get("name")), "type": c.get("type"),
                 "actualFormat": det.get("actualFormat"), "storageFormat": det.get("storageFormat"),
                 "Ppwr": app._state(c, "Ppwr"), "Gpwr": app._state(c, "Gpwr"),
                 "Spwr": app._state(c, "Spwr"), "Ssoc": app._state(c, "Ssoc"),

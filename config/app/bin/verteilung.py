@@ -2,7 +2,20 @@
 langsame Verbindungen drosseln/trennen, Push einzelner Werte, naechtliche Neustarts. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import asyncio
+import json
+import time
+
 from bausteine import W
+from gemeinsam import (
+    DEVICE_MODELS,
+    NEULADEN_STUNDE,
+    PUSHLOG_KEEP,
+    _json_sicher,
+    _log_exc_limited,
+    log,
+)
+from konfig import PUSHLOG_FILE, _atomic_write
 
 
 def push_uuid(app, uuid: str) -> str | None:
@@ -18,13 +31,13 @@ def push_uuid(app, uuid: str) -> str | None:
 
 def push_record(app, cu: str, ok: bool, src: str) -> None:
     """Ausloesung eintragen (neueste zuerst, max. PUSHLOG_KEEP) und speichern."""
-    lst = [{"ts": round(W.time.time(), 1), "ok": bool(ok), "src": (src or "")[:40]}] + (app.push_hist.get(cu) or [])
-    app.push_hist[cu] = lst[:W.PUSHLOG_KEEP]
+    lst = [{"ts": round(time.time(), 1), "ok": bool(ok), "src": (src or "")[:40]}] + (app.push_hist.get(cu) or [])
+    app.push_hist[cu] = lst[:PUSHLOG_KEEP]
     app._dirty = True
     try:
-        W._atomic_write(W.PUSHLOG_FILE, W.json.dumps(app.push_hist, ensure_ascii=False))
+        _atomic_write(PUSHLOG_FILE, json.dumps(app.push_hist, ensure_ascii=False))
     except OSError as err:
-        W.log.debug("Taster-Historie nicht gespeichert: %s", err)
+        log.debug("Taster-Historie nicht gespeichert: %s", err)
 
 
 async def _send_or_drop(app, ws, payload, raw: str | None = None) -> bool:
@@ -38,20 +51,20 @@ async def _send_or_drop(app, ws, payload, raw: str | None = None) -> bool:
         return False
     lock = app._ws_locks.get(ws)
     if lock is None:
-        lock = W.asyncio.Lock()
+        lock = asyncio.Lock()
         if ws in app.conn_prof:                # nur fuer angemeldete Verbindungen merken (sonst Leck)
             app._ws_locks[ws] = lock
 
     async def _do():
         async with lock:
-            await ws.send_str(raw if raw is not None else W._json_sicher(payload))
+            await ws.send_str(raw if raw is not None else _json_sicher(payload))
     try:
         # Zeitlimit gilt fuer Warten auf die Sperre UND das Senden
-        await W.asyncio.wait_for(_do(), timeout=5)
+        await asyncio.wait_for(_do(), timeout=5)
         return True
     except Exception as err:
         if ws in app.conn_route:
-            W.log.info("Panel '%s' getrennt: Senden fehlgeschlagen (%s)",
+            log.info("Panel '%s' getrennt: Senden fehlgeschlagen (%s)",
                      app.conn_dev.get(ws) or (app.conn_info.get(ws) or {}).get("ip") or "?",
                      type(err).__name__ + (f": {err}" if str(err) else ""))
         app.drop_conn(ws)
@@ -70,10 +83,10 @@ async def _send_all(app, targets, payload) -> int:
     if not targets:
         return 0
     try:
-        raw = W._json_sicher(payload)               # einmal serialisieren statt je Panel
+        raw = _json_sicher(payload)               # einmal serialisieren statt je Panel
     except Exception:
         raw = None                                # Fehlerfall wie bisher je Verbindung
-    res = await W.asyncio.gather(*(_send_or_drop(app, ws, payload, raw) for ws in targets))
+    res = await asyncio.gather(*(_send_or_drop(app, ws, payload, raw) for ws in targets))
     return sum(1 for r in res if r)
 
 
@@ -81,7 +94,7 @@ def _nrestart_on(app, name: str) -> bool:
     """Fully auf diesem Geraet nachts neu starten? Eigene Wahl, sonst Vorgabe
     des Geraetetyps (Shelly: ja - dort waechst der Speicher von Fully ueber Tage)."""
     cfg = app.devices.get(name) if isinstance(app.devices.get(name), dict) else {}
-    mdl = W.DEVICE_MODELS.get(cfg.get("model") or "") or {}
+    mdl = DEVICE_MODELS.get(cfg.get("model") or "") or {}
     if mdl.get("os") != "android" or not cfg.get("fully"):
         return False
     if app.kiosk_last.get(name) != "fully":   # nur wenn das Geraet wirklich mit Fully laeuft
@@ -97,16 +110,16 @@ async def _nightly_restarts(app) -> None:
     for name in [n for n in app.devices if _nrestart_on(app, n)]:
         try:
             r = await W.kiosk_restart(app, name, "app")
-            W.log.info("Nächtlicher Neustart von Fully auf %s: %s", name,
+            log.info("Nächtlicher Neustart von Fully auf %s: %s", name,
                      "ok" if r.get("ok") else r.get("error", "Fehler"))
         except Exception as e:                # ein Geraet darf die anderen nicht aufhalten
-            W.log.warning("Nächtlicher Neustart %s fehlgeschlagen: %s", name, e)
+            log.warning("Nächtlicher Neustart %s fehlgeschlagen: %s", name, e)
 
 
 async def _broadcast_tick(app) -> None:
-    now = W.time.time()
-    lt = W.time.localtime(now)
-    if lt.tm_hour == W.NEULADEN_STUNDE and lt.tm_min >= 5 and app._nr_day != lt.tm_yday:
+    now = time.time()
+    lt = time.localtime(now)
+    if lt.tm_hour == NEULADEN_STUNDE and lt.tm_min >= 5 and app._nr_day != lt.tm_yday:
         app._nr_day = lt.tm_yday          # 3:05 - nach dem Neuladen der Seiten um 3:00
         app._spawn(_nightly_restarts(app))
     if app.diag and now >= app._diag_next:
@@ -115,7 +128,7 @@ async def _broadcast_tick(app) -> None:
     if ok != app.ms_sent:
         app.ms_sent = ok
         if not ok:
-            W.log.warning("Miniserver seit %ds nicht erreichbar -> Panels melden", int(now - app.ms_down_since))
+            log.warning("Miniserver seit %ds nicht erreichbar -> Panels melden", int(now - app.ms_down_since))
         await _send_all(app, app.conn_route, {"t": "ms", "ok": ok, "since": int(app.ms_down_since * 1000),
                                                "why": "" if ok else (app.ms_reason or "")})
     if now >= app._sl_next:
@@ -126,7 +139,7 @@ async def _broadcast_tick(app) -> None:
         app._spawn(app._irr_check(now))
     while app._pending_ring:
         ev = app._pending_ring.pop(0)
-        W.log.info("Klingel → %s: %s%s", "an" if ev["on"] else "aus", ev["id"],
+        log.info("Klingel → %s: %s%s", "an" if ev["on"] else "aus", ev["id"],
                  (" (eigener Ton: %s)" % ev["soundUrl"]) if ev.get("soundUrl")
                  else (" (Standardton)" if ev.get("sound") else ""))
         if ev["on"]:
@@ -139,9 +152,9 @@ async def _broadcast_tick(app) -> None:
     while app._pending_alarm:
         ev = app._pending_alarm.pop(0)
         tg = app.event_targets("wake", ev["id"]) if ev["on"] else list(app.conn_route)   # "aus" an alle
-        W.log.info("Wecker %s → %s (%d Geräte)", "an" if ev["on"] else "aus", ev["id"], len(tg))
+        log.info("Wecker %s → %s (%d Geräte)", "an" if ev["on"] else "aus", ev["id"], len(tg))
         if ev["on"] and not tg:
-            W.log.info("Wecker %s klingelt nirgends: keine Kachel in einem verbundenen Panel", ev["id"])
+            log.info("Wecker %s klingelt nirgends: keine Kachel in einem verbundenen Panel", ev["id"])
         if ev["on"] and tg:
             app._spawn(W.display_drivers(app, True))
         await _send_all(app, tg, {"t": "alarm", "id": ev["id"], "on": ev["on"]})
@@ -150,11 +163,11 @@ async def _broadcast_tick(app) -> None:
         msg = app.sec_alarm_msg(ev["id"], ev["on"])
         # "aus" geht an alle Verbundenen (wie Klingel/Wecker), damit nichts stehen bleibt
         targets = app.event_targets("alarm", ev["id"]) if ev["on"] else list(app.conn_route)
-        W.log.info("Sicherheits-Alarm %s → %s (%d Panels)", "an" if ev["on"] else "aus", ev["id"], len(targets))
+        log.info("Sicherheits-Alarm %s → %s (%d Panels)", "an" if ev["on"] else "aus", ev["id"], len(targets))
         if ev["on"] and targets:
             app._spawn(W.display_drivers(app, True))
         # Ton je Panel (Profil -> Alarm-Vollbild -> "Ton am Panel"), alle gleichzeitig
-        await W.asyncio.gather(*(_send_or_drop(app, ws, {**msg, "sound": bool((app.conn_prof.get(ws) or {}).get("alarmTone"))})
+        await asyncio.gather(*(_send_or_drop(app, ws, {**msg, "sound": bool((app.conn_prof.get(ws) or {}).get("alarmTone"))})
                                for ws in targets))
     if app._front_dirty:
         # Front (Kalender/Wetter) an alle Panels. Neu verbundene bekommen den
@@ -180,7 +193,7 @@ async def _broadcast_tick(app) -> None:
     if night != app._night_on:
         # Nur beim Wechsel senden — die Panels halten den Zustand selbst.
         app._night_on = night
-        W.log.info("Nachtmodus %s", "an" if night else "aus")
+        log.info("Nachtmodus %s", "an" if night else "aus")
         await _send_all(app, app.conn_route, {"t": "night", "on": night})
     if app._dirty and app.conn_route:
         app._dirty = False
@@ -196,7 +209,7 @@ async def _broadcast_tick(app) -> None:
                     app.conn_route[_ws] = _nach
         # Jedes Panel einzeln und GLEICHZEITIG beliefern (siehe _send_all):
         # ein haengendes Panel verzoegert nur sich selbst, nicht das ganze Haus.
-        await W.asyncio.gather(*(_push_conn(app, ws, route) for ws, route in list(app.conn_route.items())))
+        await asyncio.gather(*(_push_conn(app, ws, route) for ws, route in list(app.conn_route.items())))
 
 
 def _memo_json(memo: dict, key: tuple, obj) -> str | None:
@@ -206,7 +219,7 @@ def _memo_json(memo: dict, key: tuple, obj) -> str | None:
     raw = memo.get(jk)
     if raw is None or memo.get(("obj",) + key) is not obj:
         try:
-            raw = W._json_sicher(obj)
+            raw = _json_sicher(obj)
         except Exception:
             return None                           # Fehlerfall wie bisher in _send_or_drop
         memo[jk], memo[("obj",) + key] = raw, obj
@@ -220,21 +233,21 @@ async def _push_conn(app, ws, route) -> None:
         return
     prof = app.conn_prof.get(ws)
     memo = app._tick_memo
-    t0 = W.time.perf_counter()
+    t0 = time.perf_counter()
     try:
         # Profil-Id statt Objekt: jede Verbindung haelt ihr eigenes (inhaltsgleiches) Profil-dict
-        rk = ("view", W.json.dumps(route, sort_keys=True, default=str), (prof or {}).get("id"), bool((prof or {}).get("bigValues")))
+        rk = ("view", json.dumps(route, sort_keys=True, default=str), (prof or {}).get("id"), bool((prof or {}).get("bigValues")))
         msg = memo.get(rk)
         if msg is None:
             msg = memo[rk] = app.render(route, prof)
-            dt = W.time.perf_counter() - t0          # Diagnose: Renderzeit je Minute
+            dt = time.perf_counter() - t0          # Diagnose: Renderzeit je Minute
             app._rt_sum += dt
             app._rt_n += 1
             app._rt_max = max(app._rt_max, dt)
     except Exception:
         # EINE fehlerhafte Kachel/Route darf NIEMALS die Live-Update-
         # Schleife killen. Fehler loggen, diese Verbindung ueberspringen.
-        W._log_exc_limited(("render", str(route)), "render() fehlgeschlagen (route=%s) — uebersprungen", route)
+        _log_exc_limited(("render", str(route)), "render() fehlgeschlagen (route=%s) — uebersprungen", route)
         return
     saver_msg = None
     try:
@@ -243,7 +256,7 @@ async def _push_conn(app, ws, route) -> None:
         if saver_msg is None:
             saver_msg = memo[sk] = W.saver_data(app, prof or {})
     except Exception:
-        W._log_exc_limited(("saver", str(None)), "saver_data fehlgeschlagen")
+        _log_exc_limited(("saver", str(None)), "saver_data fehlgeschlagen")
     # Nur senden, was sich seit der letzten Zustellung an DIESE
     # Verbindung geaendert hat. Der Tick laeuft, sobald sich
     # irgendein Wert im Haus bewegt — meist betrifft das die
@@ -273,17 +286,17 @@ def _diag_stats(app, now: float) -> None:
     first = not app._diag_next
     app._diag_next = now + 60
     rx = getattr(app.ws, "_last_rx", 0) if app.ws else 0
-    age = f"{W.time.monotonic() - rx:.0f}s" if rx else "-"
+    age = f"{time.monotonic() - rx:.0f}s" if rx else "-"
     panels = ", ".join(f"{app.conn_dev.get(w) or (app.conn_info.get(w) or {}).get('ip') or '?'}"
                        f"[{(r or {}).get('view')}:{(r or {}).get('tab') or (r or {}).get('id') or ''}]"
                        for w, r in list(app.conn_route.items())) or "keine"
     # Server selbst: Speicher (RSS) und CPU-Anteil seit der letzten Zeile - zeigt, ob
     # der Dienst ueber Tage waechst oder den LoxBerry belastet.
-    cpu_now, wall_now = W.time.process_time(), W.time.monotonic()
+    cpu_now, wall_now = time.process_time(), time.monotonic()
     cpu_pct = (100.0 * (cpu_now - app._diag_cpu[0]) / max(1e-6, wall_now - app._diag_cpu[1])
                if app._diag_cpu else 0.0)
     app._diag_cpu = (cpu_now, wall_now)
-    W.log.info("Diagnose: Miniserver %s, letzte Nachricht vor %s, %s Werte/min, %d States, "
+    log.info("Diagnose: Miniserver %s, letzte Nachricht vor %s, %s Werte/min, %d States, "
              "Render %d× / %.0f ms (max %.0f ms), Server %s MB / %.1f %% CPU, Panels: %s",
              "verbunden" if app.ms_up else "GETRENNT", age,
              "?" if first else app._diag_vals, len(app.states),
@@ -298,13 +311,13 @@ async def broadcaster(app) -> None:
     # Live-Updates mehr (Symptom: Aktion wird ausgefuehrt, aber erst nach
     # Weg-/Zurueck-Navigieren angezeigt). Der ganze Tick ist deshalb gekapselt.
     while True:
-        await W.asyncio.sleep(0.3)
+        await asyncio.sleep(0.3)
         try:
             await _broadcast_tick(app)
-        except W.asyncio.CancelledError:
+        except asyncio.CancelledError:
             raise
         except Exception:
-            W.log.exception("broadcaster-Tick fehlgeschlagen — Schleife laeuft weiter")
+            log.exception("broadcaster-Tick fehlgeschlagen — Schleife laeuft weiter")
 
 
 async def _push(app, msg: dict, panel: str = "", device: str = "") -> int:

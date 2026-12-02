@@ -1,7 +1,49 @@
 """HTTP: System-Einstellungen (Miniserver, Diagnose, Nacht, Audio, Intercom, Wetter, Kalender). Aus webvisu.py verschoben; W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import asyncio
+import os
+import re
+import ssl as _ssl
+import time
+from datetime import datetime
+from urllib.parse import quote, unquote, urlsplit
+
+import aiohttp
+from aiohttp import web
+from loxone_api.client import LoxoneAuthError
+
+import front_info
 from bausteine import W
+from gemeinsam import (
+    _NOCACHE,
+    _SOUND_EXT_BY_MIME,
+    _SOUND_MAX_BYTES,
+    _SOUND_MIME_BY_EXT,
+    _URL_HOST_RE,
+    _URL_PW_NAME_RE,
+    _URL_Q_RE,
+    _URL_SCHEME_RE,
+    APP_VERSION,
+    CAM_RECONNECT_HOURS,
+    DIAG_KEEP,
+    DIAG_MAX,
+    NIGHT_FROM,
+    NIGHT_TO,
+    URL_MASK,
+    _audiometa_config,
+    _calendar_config,
+    _clean,
+    _clean_crop,
+    _cmd_watch_config,
+    _hhmm_clean,
+    _intercom_config,
+    _night_config,
+    _night_source,
+    _sound_file_for,
+    log,
+)
+from konfig import DIAG_FILE, SOUNDS_DIR, _load_cfg, _write_cfg
 
 
 def _ms_proto_mode(ms: dict) -> str:
@@ -14,10 +56,10 @@ def _ms_proto_mode(ms: dict) -> str:
 def _url_pw_name(name: str) -> bool:
     """Ist ein Query-Parametername ein Passwort/Schluessel?"""
     try:
-        name = W.unquote(name)
+        name = unquote(name)
     except (ValueError, TypeError):
         pass
-    return bool(W._URL_PW_NAME_RE.fullmatch(name.strip()))
+    return bool(_URL_PW_NAME_RE.fullmatch(name.strip()))
 
 
 def _url_split_ui(u: str):
@@ -26,7 +68,7 @@ def _url_split_ui(u: str):
     dem ersten '@' ein Passwort (user:...), endet die Userinfo am LETZTEN '@', auf das ein
     plausibler host[:port] folgt; passt kein Host, am letzten '@' der Authority (sonst der
     ganzen URL) - lieber zu viel maskieren als ein Passwortstueck zeigen."""
-    m = W._URL_SCHEME_RE.match(u or "")
+    m = _URL_SCHEME_RE.match(u or "")
     if not m:
         return None
     pre, a = m.group(0), u[m.end():]
@@ -39,10 +81,10 @@ def _url_split_ui(u: str):
 
     def host_ok(j: int) -> bool:
         rest = a[j + 1:]
-        hm = W._URL_HOST_RE.match(rest)
+        hm = _URL_HOST_RE.match(rest)
         return bool(hm and hm.group(0) and (hm.end() == len(rest) or rest[hm.end()] in "/?#"))
 
-    if "@" not in auth and W._URL_HOST_RE.fullmatch(auth):   # host[:port] ohne Userinfo
+    if "@" not in auth and _URL_HOST_RE.fullmatch(auth):   # host[:port] ohne Userinfo
         return None
     f = a.find("@")
     if f < 0:
@@ -67,17 +109,17 @@ def _url_origin(u: str):
     if sp:
         u = sp[0] + sp[2]
     try:
-        p = W.urlsplit(u)
+        p = urlsplit(u)
         return (p.scheme.lower(), (p.hostname or "").lower(), p.port)
     except ValueError:
-        m = W._URL_SCHEME_RE.match(u)
+        m = _URL_SCHEME_RE.match(u)
         if not m:
             return None
-        return ("raw", W.re.split(r"[/?#]", u[m.end():], 1)[0].lower(), u[:m.end()].lower())
+        return ("raw", re.split(r"[/?#]", u[m.end():], 1)[0].lower(), u[:m.end()].lower())
 
 
 def _url_mask_q(rest: str) -> str:
-    return W._URL_Q_RE.sub(lambda m: m.group(1) + m.group(2) + "=" + (W.URL_MASK if m.group(3) else "")
+    return _URL_Q_RE.sub(lambda m: m.group(1) + m.group(2) + "=" + (URL_MASK if m.group(3) else "")
                          if _url_pw_name(m.group(2)) else m.group(0), rest)
 
 
@@ -90,45 +132,45 @@ def _mask_url(u: str) -> str:
         return _url_mask_q(u)
     pre, ui, rest = sp
     user, sep, _pw = ui.partition(":")
-    return pre + (user + ":" + W.URL_MASK if sep else ui) + "@" + _url_mask_q(rest)
+    return pre + (user + ":" + URL_MASK if sep else ui) + "@" + _url_mask_q(rest)
 
 
 def _unmask_url(new: str, old: str) -> str:
     """Platzhalter in einer aus der Config zurueckkommenden URL durch die alten Werte ersetzen -
     nur wenn Schema, Host und Port unveraendert sind (sonst bleibt die Maske stehen)."""
-    if not new or W.URL_MASK not in new or not old:
+    if not new or URL_MASK not in new or not old:
         return new
     o1, o2 = _url_origin(old), _url_origin(new)
     if o1 is None or o1 != o2:
         return new
     so, sn = _url_split_ui(old), _url_split_ui(new)
     orest = so[2] if so else old
-    olds = {m.group(2).lower(): m.group(3) for m in W._URL_Q_RE.finditer(orest) if _url_pw_name(m.group(2))}
+    olds = {m.group(2).lower(): m.group(3) for m in _URL_Q_RE.finditer(orest) if _url_pw_name(m.group(2))}
 
     def q(rest: str) -> str:
-        return W._URL_Q_RE.sub(lambda m: m.group(1) + m.group(2) + "=" + olds.get(m.group(2).lower(), "")
-                             if m.group(3) == W.URL_MASK and _url_pw_name(m.group(2)) else m.group(0), rest)
+        return _URL_Q_RE.sub(lambda m: m.group(1) + m.group(2) + "=" + olds.get(m.group(2).lower(), "")
+                             if m.group(3) == URL_MASK and _url_pw_name(m.group(2)) else m.group(0), rest)
     if not sn:
         return q(new)
     pre, ui, rest = sn
     user, sep, pw = ui.partition(":")
-    if sep and pw == W.URL_MASK and so and ":" in so[1]:
+    if sep and pw == URL_MASK and so and ":" in so[1]:
         ui = user + ":" + so[1].partition(":")[2]
     return pre + ui + "@" + q(rest)
 
 
 def _diag_files() -> list:
     """Vorhandene Log-Dateien, aelteste zuerst (diag.log.2, .1, diag.log)."""
-    fs = [W.DIAG_FILE.with_name(f"diag.log.{i}") for i in range(W.DIAG_KEEP, 0, -1)] + [W.DIAG_FILE]
+    fs = [DIAG_FILE.with_name(f"diag.log.{i}") for i in range(DIAG_KEEP, 0, -1)] + [DIAG_FILE]
     return [f for f in fs if f.is_file()]
 
 
-async def api_settings(request: W.web.Request) -> W.web.Response:
+async def api_settings(request: web.Request) -> web.Response:
     app: W.App = request.app["app"]
-    cfg = W._load_cfg()
+    cfg = _load_cfg()
     ms = cfg.get("miniserver", {})
     ic = cfg.get("intercom", {})
-    env_ms = bool(W.os.environ.get("LOXPANEL_MS_HOST"))
+    env_ms = bool(os.environ.get("LOXPANEL_MS_HOST"))
 
     def icv(uuid):
         e = ic.get(uuid) or {}
@@ -143,22 +185,22 @@ async def api_settings(request: W.web.Request) -> W.web.Response:
                 "sound": bool(e.get("sound")),
                 "ringTargets": e.get("ringTargets") if isinstance(e.get("ringTargets"), list) else "walls",
                 "reconnect": W._cam_reconnect_h(app, uuid),
-                "crop": W._clean_crop(e.get("crop")),
+                "crop": _clean_crop(e.get("crop")),
                 # Eigener hochgeladener Klingelton (MP3/OGG/WAV/M4A/AAC) statt
                 # des generischen Weckertons - nur der Vorhanden-Status, die
                 # Datei selbst liefert /api/sound?id=<uuid>.
-                "hasCustomSound": W._sound_file_for(uuid) is not None}
+                "hasCustomSound": _sound_file_for(uuid) is not None}
 
-    intercoms = [{"uuid": u, "name": W._clean(c.get("name")), **icv(u)}
+    intercoms = [{"uuid": u, "name": _clean(c.get("name")), **icv(u)}
                  for u, c in app.controls.items() if c.get("type") == "Intercom"]
     cameras = [{"id": k, "name": str(e.get("name") or ""), "url": _mask_url((e.get("url") or "").strip()),
-                "user": e.get("user", ""), "hasPass": bool(e.get("pass")), "crop": W._clean_crop(e.get("crop"))}
+                "user": e.get("user", ""), "hasPass": bool(e.get("pass")), "crop": _clean_crop(e.get("crop"))}
                for k, e in ic.items() if k.startswith("cam_") and isinstance(e, dict)]
     cal = cfg.get("calendar", {}) if isinstance(cfg.get("calendar"), dict) else {}
-    return W.web.json_response({
+    return web.json_response({
         "miniserver": {
-            "host": ms.get("host") or W.os.environ.get("LOXPANEL_MS_HOST", ""),
-            "user": ms.get("user") or W.os.environ.get("LOXPANEL_MS_USER", ""),
+            "host": ms.get("host") or os.environ.get("LOXPANEL_MS_HOST", ""),
+            "user": ms.get("user") or os.environ.get("LOXPANEL_MS_USER", ""),
             "port": ms.get("port", 443),
             # wirksames Schema (gespeichert/erkannt oder alt aus dem Port) und Auswahl auto|https|http
             "https": W._ms_https(ms.get("port", 443), ms.get("https")),
@@ -175,13 +217,13 @@ async def api_settings(request: W.web.Request) -> W.web.Response:
             # Server auch arbeitet.
             "sources": [{"name": q["name"], "url": q["url"], "color": q["color"],
                          "key": q["key"]}
-                        for q in W.front_info.calendar_sources(cal)],
+                        for q in front_info.calendar_sources(cal)],
             "holiday_url": (cal.get("holiday_url") or "").strip(),
             "name": cal.get("name") or "Family",
             "colors": bool(cal.get("colors", True)),
             "sv_events": cal.get("sv_events", 3),
-            "palette": W.front_info.CAL_COLORS,
-            "max_sources": W.front_info.MAX_SOURCES,
+            "palette": front_info.CAL_COLORS,
+            "max_sources": front_info.MAX_SOURCES,
             "lat": cal.get("lat"),
             "lon": cal.get("lon"),
             "days": cal.get("days", 14),
@@ -203,9 +245,9 @@ async def api_settings(request: W.web.Request) -> W.web.Response:
             "ms_lat": app.ms_lat, "ms_lon": app.ms_lon, "ms_location": app.ms_location,
         },
         "night": {"control": (app.night_cfg or {}).get("control") or "",
-                  "source": W._night_source(app.night_cfg),
-                  "from": W._hhmm_clean((app.night_cfg or {}).get("from"), W.NIGHT_FROM) or W.NIGHT_FROM,
-                  "to": W._hhmm_clean((app.night_cfg or {}).get("to"), W.NIGHT_TO) or W.NIGHT_TO,
+                  "source": _night_source(app.night_cfg),
+                  "from": _hhmm_clean((app.night_cfg or {}).get("from"), NIGHT_FROM) or NIGHT_FROM,
+                  "to": _hhmm_clean((app.night_cfg or {}).get("to"), NIGHT_TO) or NIGHT_TO,
                   "options": W.night_control_options(app)},
         "connected": app.client is not None,
         "nControls": len(app.controls),
@@ -213,34 +255,34 @@ async def api_settings(request: W.web.Request) -> W.web.Response:
     })
 
 
-async def api_msstatus(request: W.web.Request) -> W.web.Response:
+async def api_msstatus(request: web.Request) -> web.Response:
     """Verbindung zum Miniserver fuer die Startseite: up = Stream laeuft,
     since = Beginn des aktuellen Zustands (ms), lastRx = Sekunden seit der
     letzten Nachricht des Miniservers (None ohne Stream)."""
     app: W.App = request.app["app"]
     rx = getattr(app.ws, "_last_rx", 0) if app.ws else 0
-    return W.web.json_response({
+    return web.json_response({
         "configured": bool(app.host), "up": app.ms_up, "ok": W.ms_ok(app),
         "since": int((app.ms_up_since if app.ms_up else app.ms_down_since) * 1000),
-        "lastRx": round(W.time.monotonic() - rx, 1) if (app.ms_up and rx) else None,
+        "lastRx": round(time.monotonic() - rx, 1) if (app.ms_up and rx) else None,
         # Nur bei Trennung: Grund-Code + Sekunden bis zum naechsten Versuch (None = laeuft gerade)
         "reason": None if app.ms_up else (app.ms_reason or None),
-        "retryIn": (max(0, int(app.ms_next_retry - W.time.time()))
+        "retryIn": (max(0, int(app.ms_next_retry - time.time()))
                     if (not app.ms_up and app.ms_next_retry) else None),
         "sys": await W.ms_sysinfo(app),
-    }, headers=W._NOCACHE)
+    }, headers=_NOCACHE)
 
 
-async def api_settings_ms(request: W.web.Request) -> W.web.Response:
+async def api_settings_ms(request: web.Request) -> web.Response:
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
     host = str(data.get("host", "")).strip()
     if not host:
-        return W.web.json_response({"ok": False, "error": "Adresse fehlt."}, status=400)
-    cfg = W._load_cfg()
+        return web.json_response({"ok": False, "error": "Adresse fehlt."}, status=400)
+    cfg = _load_cfg()
     ms = dict(cfg.get("miniserver", {}))
     user = str(data.get("user", "")).strip()
     # Gespeichertes Passwort nur fuer DENSELBEN Host/Benutzer weiterverwenden.
@@ -275,30 +317,30 @@ async def api_settings_ms(request: W.web.Request) -> W.web.Response:
     if data.get("pass"):                       # leer = altes Passwort behalten
         ms["pass"] = str(data["pass"])
     if not ms.get("pass"):
-        return W.web.json_response({"ok": False, "error": "Passwort fehlt. Gib es bei geänderter Adresse oder geändertem Benutzer neu ein."},
+        return web.json_response({"ok": False, "error": "Passwort fehlt. Gib es bei geänderter Adresse oder geändertem Benutzer neu ein."},
                                  status=400)
     force = bool(data.get("force"))            # "trotzdem speichern"
     # Erst pruefen, dann speichern: falsches Kennwort/unerreichbarer Miniserver
     # darf die funktionierende Konfiguration nicht ueberschreiben.
     problem = await _ms_pruefen(ms)
     if problem and not force:
-        return W.web.json_response({"ok": False, "saved": False, "kind": problem[0], "error": problem[1],
+        return web.json_response({"ok": False, "saved": False, "kind": problem[0], "error": problem[1],
                                   "canForce": True, "proto": proto})
     cfg["miniserver"] = ms
     try:
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
     try:
         n = await W.reconnect(app)
-        W.log.info("Miniserver-Settings gespeichert, verbunden (%d Controls)", n)
-        return W.web.json_response({"ok": True, "connected": True, "nControls": n, "proto": proto})
+        log.info("Miniserver-Settings gespeichert, verbunden (%d Controls)", n)
+        return web.json_response({"ok": True, "connected": True, "nControls": n, "proto": proto})
     except Exception as err:
         if problem and force:
-            W.log.warning("Miniserver-Zugang trotz Fehler gespeichert: %s", problem[1])
-            return W.web.json_response({"ok": True, "connected": False, "saved": True, "warning": problem[1],
+            log.warning("Miniserver-Zugang trotz Fehler gespeichert: %s", problem[1])
+            return web.json_response({"ok": True, "connected": False, "saved": True, "warning": problem[1],
                                       "nControls": 0, "proto": proto})
-        return W.web.json_response({"ok": False, "saved": True, "error": f"Verbindung fehlgeschlagen: {err}",
+        return web.json_response({"ok": False, "saved": True, "error": f"Verbindung fehlgeschlagen: {err}",
                                   "proto": proto})
 
 
@@ -308,21 +350,21 @@ async def _ms_pruefen(ms: dict) -> tuple[str, str] | None:
     c = W._make_client(ms["host"], ms["user"], ms["pass"], ms.get("port", 443), ms.get("verify_tls", False),
                      ms.get("https"))
     try:
-        async with W.asyncio.timeout(20):
+        async with asyncio.timeout(20):
             await c.__aenter__()
             k2 = await c.getkey2()
             jwt = await W._getjwt(c, probe=True)
             await W._ms_token_frei(c, jwt, ms["user"], getattr(k2, "hashAlg", "SHA1"))
-    except W.LoxoneAuthError:
+    except LoxoneAuthError:
         return ("auth", "Anmeldung abgelehnt: Benutzer oder Kennwort falsch.")
-    except (W._ssl.SSLCertVerificationError, W.aiohttp.ClientConnectorCertificateError):
+    except (_ssl.SSLCertVerificationError, aiohttp.ClientConnectorCertificateError):
         return ("cert", "Zertifikat des Miniservers nicht vertrauenswürdig (Zertifikat prüfen abschalten oder CA hinterlegen).")
-    except (W.asyncio.TimeoutError, TimeoutError):
+    except (asyncio.TimeoutError, TimeoutError):
         return ("unreachable", "Miniserver antwortet nicht (Zeitüberschreitung). Adresse und Port prüfen.")
-    except (W.aiohttp.ClientConnectionError, OSError) as err:
+    except (aiohttp.ClientConnectionError, OSError) as err:
         if "CERTIFICATE_VERIFY_FAILED" in str(err):
             return ("cert", "Zertifikat des Miniservers nicht vertrauenswürdig (Zertifikat prüfen abschalten oder CA hinterlegen).")
-        W.log.info("Miniserver-Pruefung: %s", err)
+        log.info("Miniserver-Pruefung: %s", err)
         return ("unreachable", "Miniserver nicht erreichbar. Adresse und Port prüfen.")
     except Exception as err:
         return ("other", f"Verbindung fehlgeschlagen: {err}")
@@ -334,67 +376,67 @@ async def _ms_pruefen(ms: dict) -> tuple[str, str] | None:
     return None
 
 
-async def api_settings_cmdwatch(request: W.web.Request) -> W.web.Response:
+async def api_settings_cmdwatch(request: web.Request) -> web.Response:
     """Befehls-Monitoring (Zustellkontrolle) an/aus; wirkt sofort auf allen verbundenen Panels."""
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
     on = bool(data.get("on"))
-    cfg = W._load_cfg()
+    cfg = _load_cfg()
     cfg["cmdwatch"] = {"on": on}      # ausgeblendet, immer an: app.cmd_watch bleibt True (siehe _cmd_watch_config)
     try:
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-    app.cmd_watch = W._cmd_watch_config()
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+    app.cmd_watch = _cmd_watch_config()
     for ws in list(app.conn_route):
         await W._send_or_drop(app, ws, {"t": "cmdwatch", "on": app.cmd_watch})
-    W.log.info("Befehls-Monitoring %s", "an" if on else "aus")
-    return W.web.json_response({"ok": True})
+    log.info("Befehls-Monitoring %s", "an" if on else "aus")
+    return web.json_response({"ok": True})
 
 
 def _diag_info(app: "W.App") -> dict:
     files = _diag_files()
     return {"ok": True, "on": app.diag, "size": sum(f.stat().st_size for f in files),
-            "max": W.DIAG_MAX * (W.DIAG_KEEP + 1)}
+            "max": DIAG_MAX * (DIAG_KEEP + 1)}
 
 
-async def api_settings_diag(request: W.web.Request) -> W.web.Response:
+async def api_settings_diag(request: web.Request) -> web.Response:
     """Diagnose-Log: GET Zustand + Groesse, POST {on} an/aus (wirkt sofort, auch an den Panels)."""
     app: W.App = request.app["app"]
     if request.method == "POST":
         try:
             data = await request.json()
-        except (ValueError, W.aiohttp.ContentTypeError):
-            return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+        except (ValueError, aiohttp.ContentTypeError):
+            return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
         on = bool(data.get("on"))
-        cfg = W._load_cfg()
+        cfg = _load_cfg()
         cfg["diag"] = {"on": on}
         try:
-            W._write_cfg(cfg)
+            _write_cfg(cfg)
         except OSError as err:
-            return W.web.json_response({"ok": False, "error": str(err)}, status=500)
+            return web.json_response({"ok": False, "error": str(err)}, status=500)
         app.diag = on
         app._diag_next = 0.0
         W._diag_apply(on)
         await W._send_all(app, app.conn_route, {"t": "diag", "on": on})
-    return W.web.json_response(_diag_info(app))
+    return web.json_response(_diag_info(app))
 
 
-async def api_settings_diag_download(request: W.web.Request) -> W.web.StreamResponse:
+async def api_settings_diag_download(request: web.Request) -> web.StreamResponse:
     """Alle Log-Dateien (aelteste zuerst) als eine Textdatei."""
     files = _diag_files()
-    head = (f"tilebert Diagnose-Log · Version {W.APP_VERSION} · erstellt "
-            f"{W.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n").encode()
+    head = (f"tilebert Diagnose-Log · Version {APP_VERSION} · erstellt "
+            f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n").encode()
     body = head + b"".join(f.read_bytes() for f in files) if files else head + "(leer)\n".encode()
-    name = f"loxpanel-diagnose-{W.datetime.now().strftime('%Y%m%d-%H%M')}.log"
-    return W.web.Response(body=body, content_type="text/plain", charset="utf-8",
-                        headers={"Content-Disposition": f'attachment; filename="{name}"', **W._NOCACHE})
+    name = f"loxpanel-diagnose-{datetime.now().strftime('%Y%m%d-%H%M')}.log"
+    return web.Response(body=body, content_type="text/plain", charset="utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"', **_NOCACHE})
 
 
-async def api_settings_diag_clear(request: W.web.Request) -> W.web.Response:
+async def api_settings_diag_clear(request: web.Request) -> web.Response:
     """Log-Dateien loeschen; laeuft das Log, beginnt es leer weiter."""
     app: W.App = request.app["app"]
     was = app.diag
@@ -403,27 +445,27 @@ async def api_settings_diag_clear(request: W.web.Request) -> W.web.Response:
         try:
             f.unlink()
         except OSError as err:
-            W.log.warning("Diagnose-Log nicht geloescht (%s): %s", f.name, err)
+            log.warning("Diagnose-Log nicht geloescht (%s): %s", f.name, err)
     if was:
         W._diag_apply(True)
-    return W.web.json_response(_diag_info(app))
+    return web.json_response(_diag_info(app))
 
 
-async def api_settings_night(request: W.web.Request) -> W.web.Response:
+async def api_settings_night(request: web.Request) -> web.Response:
     """Nachtquelle: source = loxone (Betriebsmodus/Baustein in `control`), sun
     (Sonnenzeiten) oder clock (feste Uhrzeit `from`..`to`, HH:MM)."""
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
     if not isinstance(data, dict):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
     src = str(data.get("source") or "").strip()
     if src and src not in ("loxone", "sun", "clock"):
-        return W.web.json_response({"ok": False, "error": "Unbekannte Nachtquelle"}, status=400)
+        return web.json_response({"ok": False, "error": "Unbekannte Nachtquelle"}, status=400)
     u = str(data.get("control") or "").strip()
-    cfg = W._load_cfg()
+    cfg = _load_cfg()
     night = dict(cfg.get("night", {}) if isinstance(cfg.get("night"), dict) else {})
     # Auswahl bleibt bei sun/clock gespeichert (Rueckwechsel), wirkt nur bei source loxone.
     # Ist sie dort nicht (mehr) in der Struktur, bleibt der bisherige Wert stehen statt Fehler.
@@ -433,44 +475,44 @@ async def api_settings_night(request: W.web.Request) -> W.web.Response:
         if src in ("sun", "clock"):
             u = str(night.get("control") or "").strip()
         else:
-            return W.web.json_response({"ok": False, "error": fehlt}, status=400)
-    frm = W._hhmm_clean(data.get("from"), W.NIGHT_FROM)
-    to = W._hhmm_clean(data.get("to"), W.NIGHT_TO)
+            return web.json_response({"ok": False, "error": fehlt}, status=400)
+    frm = _hhmm_clean(data.get("from"), NIGHT_FROM)
+    to = _hhmm_clean(data.get("to"), NIGHT_TO)
     if frm is None or to is None:
-        return W.web.json_response({"ok": False, "error": "Uhrzeit bitte als HH:MM angeben"}, status=400)
+        return web.json_response({"ok": False, "error": "Uhrzeit bitte als HH:MM angeben"}, status=400)
     night["control"] = u
     if src:
         night["source"] = src
     night["from"], night["to"] = frm, to
     cfg["night"] = night
     try:
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-    app.night_cfg = W._night_config()
-    W.log.info("Nachtquelle gespeichert: %s (%s, %s-%s)", W._night_source(app.night_cfg), u or "-", frm, to)
-    return W.web.json_response({"ok": True})
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+    app.night_cfg = _night_config()
+    log.info("Nachtquelle gespeichert: %s (%s, %s-%s)", _night_source(app.night_cfg), u or "-", frm, to)
+    return web.json_response({"ok": True})
 
 
-async def api_settings_audiometa(request: W.web.Request) -> W.web.Response:
+async def api_settings_audiometa(request: web.Request) -> web.Response:
     """Audioserver-Live-Daten (Gen-2-Event-Kanal) je Audioserver an/aus (`off` =
     abgeschaltete Hostnamen). Adressen werden automatisch aus der Struktur gelesen."""
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
-    cfg = W._load_cfg()
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    cfg = _load_cfg()
     am = dict(cfg.get("audiometa", {}) if isinstance(cfg.get("audiometa"), dict) else {})
     am.pop("enabled", None)          # globaler Schalter entfaellt (Migration: off-Liste)
     if isinstance(data.get("off"), list):        # je Audioserver abschalten (Hostnamen)
         am["off"] = sorted({str(h).strip()[:120] for h in data["off"] if str(h).strip()})
     cfg["audiometa"] = am
     try:
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-    app.audiometa_cfg = W._audiometa_config()
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+    app.audiometa_cfg = _audiometa_config()
     # Bei Deaktivierung laufende Clients sofort schliessen; beim Aktivieren
     # startet der audio_events_task sie beim naechsten Durchlauf automatisch.
     # Nur die abgeschalteten schliessen; eingeschaltete laufen weiter (sonst
@@ -480,20 +522,20 @@ async def api_settings_audiometa(request: W.web.Request) -> W.web.Response:
             app.audio_clients.pop(host, None)
             await cl.close()
     app._dirty = True
-    W.log.info("Audioserver-Live-Daten aus bei: %s", ", ".join(am.get("off") or []) or "keinem")
-    return W.web.json_response({"ok": True})
+    log.info("Audioserver-Live-Daten aus bei: %s", ", ".join(am.get("off") or []) or "keinem")
+    return web.json_response({"ok": True})
 
 
-async def api_settings_intercom(request: W.web.Request) -> W.web.Response:
+async def api_settings_intercom(request: web.Request) -> web.Response:
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
     items = data.get("intercoms") or {}
     if not isinstance(items, dict):
-        return W.web.json_response({"ok": False, "error": "Feld 'intercoms' ungültig"}, status=400)
-    cfg = W._load_cfg()
+        return web.json_response({"ok": False, "error": "Feld 'intercoms' ungültig"}, status=400)
+    cfg = _load_cfg()
     ic = dict(cfg.get("intercom", {}))
     for uuid, e in items.items():
         if not isinstance(e, dict):
@@ -501,8 +543,8 @@ async def api_settings_intercom(request: W.web.Request) -> W.web.Response:
         cur = ic.get(uuid)
         cur = dict(cur) if isinstance(cur, dict) else ({"url": cur} if isinstance(cur, str) else {})
         url, user = _unmask_url(str(e.get("url", "")).strip(), cur.get("url", "")), str(e.get("user", "")).strip()
-        if W.URL_MASK in url:
-            return W.web.json_response({"ok": False, "error": "Adresse geändert – bitte Passwort neu eingeben"}, status=400)
+        if URL_MASK in url:
+            return web.json_response({"ok": False, "error": "Adresse geändert – bitte Passwort neu eingeben"}, status=400)
         # Passwort nur fuer dieselbe URL/denselben Benutzer behalten - sonst
         # ginge das gespeicherte Kamera-Passwort an eine neu eingetragene Adresse.
         if (url, user) != (cur.get("url"), cur.get("user", "")):
@@ -519,7 +561,7 @@ async def api_settings_intercom(request: W.web.Request) -> W.web.Response:
             else:
                 cur.pop("ringTargets", None)
         if "crop" in e:
-            cr = W._clean_crop(e.get("crop"))
+            cr = _clean_crop(e.get("crop"))
             if cr:
                 cur["crop"] = cr                  # Bildausschnitt (Fokus/Zoom)
             else:
@@ -528,7 +570,7 @@ async def api_settings_intercom(request: W.web.Request) -> W.web.Response:
             rc = int(e.get("reconnect") or 0)
         except (TypeError, ValueError):
             rc = 0
-        cur["reconnect"] = rc if rc in W.CAM_RECONNECT_HOURS else 0   # Stream-Neuaufbau alle N h
+        cur["reconnect"] = rc if rc in CAM_RECONNECT_HOURS else 0   # Stream-Neuaufbau alle N h
         if cur.get("url") or isinstance(cur.get("ringTargets"), list):
             ic[uuid] = cur
         else:
@@ -541,16 +583,16 @@ async def api_settings_intercom(request: W.web.Request) -> W.web.Response:
             if not isinstance(e, dict):
                 continue
             cid = str(e.get("id") or "")
-            if not W.re.match(r"^cam_[a-z0-9]{4,16}$", cid):
-                cid = "cam_" + W.os.urandom(4).hex()
+            if not re.match(r"^cam_[a-z0-9]{4,16}$", cid):
+                cid = "cam_" + os.urandom(4).hex()
             cur = ic.get(cid) if isinstance(ic.get(cid), dict) else {}
             url, user = _unmask_url(str(e.get("url", "")).strip(), cur.get("url", "")), str(e.get("user", "")).strip()
-            if W.URL_MASK in url:
-                return W.web.json_response({"ok": False, "error": "Adresse geändert – bitte Passwort neu eingeben"}, status=400)
+            if URL_MASK in url:
+                return web.json_response({"ok": False, "error": "Adresse geändert – bitte Passwort neu eingeben"}, status=400)
             if not url:
                 continue
             ent = {"name": str(e.get("name") or "Kamera").strip()[:40], "url": url, "user": user}
-            cr = W._clean_crop(e.get("crop")) if "crop" in e else W._clean_crop(cur.get("crop"))
+            cr = _clean_crop(e.get("crop")) if "crop" in e else _clean_crop(cur.get("crop"))
             if cr:
                 ent["crop"] = cr                    # Bildausschnitt wie bei den Tuerstationen
             if e.get("pass"):
@@ -563,18 +605,18 @@ async def api_settings_intercom(request: W.web.Request) -> W.web.Response:
             ic.pop(k, None)
     cfg["intercom"] = ic
     try:
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-    app.intercom_cfg = W._intercom_config()
-    W.log.info("Intercom-Settings gespeichert (%d Einträge)", len(ic))
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+    app.intercom_cfg = _intercom_config()
+    log.info("Intercom-Settings gespeichert (%d Einträge)", len(ic))
     _cm = {"t": "camcrop", "map": W.cam_crops(app)}
     for _ws in list(app.conn_route):
         app._spawn(W._send_or_drop(app, _ws, _cm))     # Ausschnitt sofort an alle Panels
-    return W.web.json_response({"ok": True})
+    return web.json_response({"ok": True})
 
 
-async def api_settings_intercom_sound(request: W.web.Request) -> W.web.Response:
+async def api_settings_intercom_sound(request: web.Request) -> web.Response:
     """Eigenen Klingelton (Audiodatei) fuer eine Intercom hochladen. Ersetzt
     den generischen Wecker-Ton, solange 'Ton bei Klingeln' fuer sie aktiv ist
     (siehe api_settings_intercom). multipart/form-data: Feld 'id' (UUID) +
@@ -583,7 +625,7 @@ async def api_settings_intercom_sound(request: W.web.Request) -> W.web.Response:
     try:
         reader = await request.multipart()
     except Exception:
-        return W.web.json_response({"ok": False, "error": "kein multipart/form-data"}, status=400)
+        return web.json_response({"ok": False, "error": "kein multipart/form-data"}, status=400)
     uuid, field = "", None
     async for part in reader:
         if part.name == "id":
@@ -592,24 +634,24 @@ async def api_settings_intercom_sound(request: W.web.Request) -> W.web.Response:
             field = part
             break   # Datei kommt als letztes Feld im Client - danach nicht weiterlesen
     if not uuid or uuid not in app.controls or app.controls[uuid].get("type") != "Intercom":
-        return W.web.json_response({"ok": False, "error": "unbekannte Intercom"}, status=400)
+        return web.json_response({"ok": False, "error": "unbekannte Intercom"}, status=400)
     if field is None:
-        return W.web.json_response({"ok": False, "error": "Keine Datei erhalten."}, status=400)
+        return web.json_response({"ok": False, "error": "Keine Datei erhalten."}, status=400)
     ctype = (field.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-    ext = W._SOUND_EXT_BY_MIME.get(ctype)
+    ext = _SOUND_EXT_BY_MIME.get(ctype)
     if not ext:
         # Manche Browser schicken bei mp3/wav z.B. "application/octet-stream" -
         # dann anhand der Dateiendung des Original-Namens entscheiden.
         fname = (field.filename or "").lower()
-        ext = next((e for e in W._SOUND_MIME_BY_EXT if fname.endswith("." + e)), None)
+        ext = next((e for e in _SOUND_MIME_BY_EXT if fname.endswith("." + e)), None)
     if not ext:
-        return W.web.json_response(
+        return web.json_response(
             {"ok": False, "error": "Dateiformat nicht unterstützt. Erlaubt: MP3, OGG, WAV, M4A, AAC."}, status=400)
     try:
-        W.SOUNDS_DIR.mkdir(parents=True, exist_ok=True)
-        for old in W.SOUNDS_DIR.glob(f"{uuid}.*"):   # vorherigen Upload dieser Intercom ersetzen
+        SOUNDS_DIR.mkdir(parents=True, exist_ok=True)
+        for old in SOUNDS_DIR.glob(f"{uuid}.*"):   # vorherigen Upload dieser Intercom ersetzen
             old.unlink(missing_ok=True)
-        dest = W.SOUNDS_DIR / f"{uuid}.{ext}"
+        dest = SOUNDS_DIR / f"{uuid}.{ext}"
         size = 0
         with open(dest, "wb") as f:
             while True:
@@ -617,48 +659,48 @@ async def api_settings_intercom_sound(request: W.web.Request) -> W.web.Response:
                 if not chunk:
                     break
                 size += len(chunk)
-                if size > W._SOUND_MAX_BYTES:
+                if size > _SOUND_MAX_BYTES:
                     f.close()
                     dest.unlink(missing_ok=True)
-                    return W.web.json_response(
+                    return web.json_response(
                         {"ok": False, "error": "Datei zu groß. Höchstens 5 MB."}, status=400)
                 f.write(chunk)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-    W.log.info("Eigener Klingelton gespeichert: %s (.%s, %d Bytes)", uuid, ext, size)
-    return W.web.json_response({"ok": True})
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+    log.info("Eigener Klingelton gespeichert: %s (.%s, %d Bytes)", uuid, ext, size)
+    return web.json_response({"ok": True})
 
 
-async def api_settings_intercom_sound_delete(request: W.web.Request) -> W.web.Response:
+async def api_settings_intercom_sound_delete(request: web.Request) -> web.Response:
     """Eigenen Klingelton wieder entfernen -> faellt auf den generischen
     Wecker-Ton zurueck (sofern 'Ton bei Klingeln' weiter aktiv ist)."""
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
     uuid = str(data.get("id", "")).strip()
-    p = W._sound_file_for(uuid)
+    p = _sound_file_for(uuid)
     if p:
         try:
             p.unlink()
         except OSError as err:
-            return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-        W.log.info("Eigener Klingelton entfernt: %s", uuid)
-    return W.web.json_response({"ok": True})
+            return web.json_response({"ok": False, "error": str(err)}, status=500)
+        log.info("Eigener Klingelton entfernt: %s", uuid)
+    return web.json_response({"ok": True})
 
 
-async def api_sound(request: W.web.Request) -> W.web.Response:
+async def api_sound(request: web.Request) -> web.Response:
     """Liefert den hochgeladenen Klingelton einer Intercom aus (Panel-Client,
     <audio src="/api/sound?id=...">). 404, wenn keiner hinterlegt ist."""
-    p = W._sound_file_for(request.query.get("id", ""))
+    p = _sound_file_for(request.query.get("id", ""))
     if not p:
-        return W.web.Response(status=404)
+        return web.Response(status=404)
     try:
         body = p.read_bytes()
     except OSError:
-        return W.web.Response(status=404)
-    ctype = W._SOUND_MIME_BY_EXT.get(p.suffix.lstrip("."), "application/octet-stream")
-    return W.web.Response(body=body, content_type=ctype, headers={"Cache-Control": "no-cache"})
+        return web.Response(status=404)
+    ctype = _SOUND_MIME_BY_EXT.get(p.suffix.lstrip("."), "application/octet-stream")
+    return web.Response(body=body, content_type=ctype, headers={"Cache-Control": "no-cache"})
 
 
 def _wx_fields(w) -> dict:
@@ -699,7 +741,7 @@ def _coord(v, lim):
     return f if -lim <= f <= lim else None
 
 
-async def api_settings_weather(request: W.web.Request) -> W.web.Response:
+async def api_settings_weather(request: web.Request) -> web.Response:
     """Wetter (System -> Loxone): {om: bool, lat, lon}. om = Option Open-Meteo
     (wirkt nur ohne Loxone-Wetterdienst), lat/lon = eingetragener Standort
     (leer = Standort des Miniservers; gilt fuer Sonnenzeiten und Open-Meteo).
@@ -707,10 +749,10 @@ async def api_settings_weather(request: W.web.Request) -> W.web.Response:
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
 
-    cfg = W._load_cfg()
+    cfg = _load_cfg()
     cal = dict(cfg.get("calendar") or {}) if isinstance(cfg.get("calendar"), dict) else {}
     if "om" in data:
         cal["weather_om"] = bool(data.get("om"))
@@ -721,25 +763,25 @@ async def api_settings_weather(request: W.web.Request) -> W.web.Response:
         cal["lon"] = lon if (lat is not None and lon is not None) else None
     cfg["calendar"] = cal
     try:
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-    app.calendar_cfg = W._calendar_config()
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+    app.calendar_cfg = _calendar_config()
     app._front_cal_due = 0.0   # voll neu laden: Quelle an/aus wirkt sofort
     app._front_refresh.set()
-    W.log.info("Wetter gespeichert: Open-Meteo %s, Standort %s",
+    log.info("Wetter gespeichert: Open-Meteo %s, Standort %s",
              "an" if cal.get("weather_om") is True else "aus",
              "eingetragen" if cal.get("lat") is not None else "Miniserver")
-    return W.web.json_response({"ok": True})
+    return web.json_response({"ok": True})
 
 
-async def api_settings_calendar(request: W.web.Request) -> W.web.Response:
+async def api_settings_calendar(request: web.Request) -> web.Response:
     """Kalender (iCal-Abos) + Wetter (Open-Meteo-Koordinaten) fuer die Front."""
     app: W.App = request.app["app"]
     try:
         data = await request.json()
-    except (ValueError, W.aiohttp.ContentTypeError):
-        return W.web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    except (ValueError, aiohttp.ContentTypeError):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
 
     def _int(v, default, lo, hi):
         try:
@@ -747,7 +789,7 @@ async def api_settings_calendar(request: W.web.Request) -> W.web.Response:
         except (TypeError, ValueError):
             return default
 
-    cfg = W._load_cfg()
+    cfg = _load_cfg()
     cal = dict(cfg.get("calendar", {}) if isinstance(cfg.get("calendar"), dict) else {})
 
     # Kalenderquellen NUR anfassen, wenn die Oberflaeche sie mitgeschickt hat.
@@ -760,17 +802,17 @@ async def api_settings_calendar(request: W.web.Request) -> W.web.Response:
         for q in roh:
             if not isinstance(q, dict):
                 continue
-            url = W.front_info.normalize_ical_url(q.get("url"))
+            url = front_info.normalize_ical_url(q.get("url"))
             # Doppelte URLs hier schon wegwerfen: calendar_sources() tut es
             # ohnehin, sonst stuenden sie in der Datei und die Oberflaeche
             # zeigte beim naechsten Laden weniger an, als gespeichert wurde.
-            if not url or url in gesehen or len(quellen) >= W.front_info.MAX_SOURCES:
+            if not url or url in gesehen or len(quellen) >= front_info.MAX_SOURCES:
                 continue
             gesehen.add(url)
             quellen.append({"name": str(q.get("name", "")).strip()[:40],
                             "url": url,
                             # Leer = spaeter die Vorschlagsfarbe der Position
-                            "color": W.front_info.clean_color(q.get("color"), "")})
+                            "color": front_info.clean_color(q.get("color"), "")})
         cal["sources"] = quellen
         # Die alte Einzel-URL darf stehen bleiben, solange sie in der Liste
         # steht: calendar_sources() liest sie nur, wenn `sources` nichts
@@ -778,7 +820,7 @@ async def api_settings_calendar(request: W.web.Request) -> W.web.Response:
         # auf eine aeltere Version findet seinen Kalender noch vor. Erst wenn
         # der Benutzer sie aus der Liste genommen hat, verschwindet sie auch
         # hier, sonst kaeme sie beim Loeschen des letzten Abos zurueck.
-        if W.front_info.normalize_ical_url(cal.get("ical_url")) not in gesehen:
+        if front_info.normalize_ical_url(cal.get("ical_url")) not in gesehen:
             cal["ical_url"] = ""
     cal["holiday_url"] = str(data.get("holiday_url", "")).strip()
     cal["name"] = str(data.get("name", "")).strip() or "Family"
@@ -798,10 +840,10 @@ async def api_settings_calendar(request: W.web.Request) -> W.web.Response:
     cal["screensaverIntercom"] = sc if sc and app.controls.get(sc, {}).get("type") == "Intercom" else ""
     cfg["calendar"] = cal
     try:
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
     except OSError as err:
-        return W.web.json_response({"ok": False, "error": str(err)}, status=500)
-    app.calendar_cfg = W._calendar_config()
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+    app.calendar_cfg = _calendar_config()
     app._front_cal_due = 0.0   # Kalender sofort neu holen, nicht erst im naechsten Takt
     app._front_refresh.set()   # sofort neu laden und an die Panels schicken
     # screensaverIntercom ist Teil des einmaligen "theme"-Handshakes (nicht des
@@ -809,14 +851,14 @@ async def api_settings_calendar(request: W.web.Request) -> W.web.Response:
     # erst nach der naechsten eigenen Neuverbindung mit. Reload wie bei den
     # anderen Einstellungsseiten (Panels/Darstellung).
     n = await W._push(app, {"t": "reload"})
-    W.log.info("Kalender/Wetter gespeichert (%d iCal-Abo(s), Wetter %s, Screensaver-Kamera %s; %d Panels neu geladen)",
-             len(W.front_info.calendar_sources(cal)),
+    log.info("Kalender/Wetter gespeichert (%d iCal-Abo(s), Wetter %s, Screensaver-Kamera %s; %d Panels neu geladen)",
+             len(front_info.calendar_sources(cal)),
              "gesetzt" if cal.get("lat") is not None else "leer",
              "gesetzt" if cal["screensaverIntercom"] else "aus", n)
-    return W.web.json_response({"ok": True, "reloaded": n})
+    return web.json_response({"ok": True, "reloaded": n})
 
 
-async def api_msio(request: W.web.Request) -> W.web.Response:
+async def api_msio(request: web.Request) -> web.Response:
     """Nur lesend: Zustand eines Ein-/Ausgangs des Miniservers ueber seinen Namen
     (`?name=` -> jdev/sps/io/<name>/state) bzw. die Liste der Ein-/Ausgaenge
     (`?list=in|out` -> jdev/sps/enumin|enumout). Fuer Bewegungs-/Praesenz-
@@ -828,11 +870,11 @@ async def api_msio(request: W.web.Request) -> W.web.Response:
     if lst in ("in", "out"):
         path = "sps/enumin" if lst == "in" else "sps/enumout"
     elif name and len(name) <= 120 and "/" not in name:
-        path = f"sps/io/{W.quote(name, safe='')}/state"
+        path = f"sps/io/{quote(name, safe='')}/state"
     else:
-        return W.web.json_response({"ok": False, "error": "name= oder list=in|out"}, status=400)
+        return web.json_response({"ok": False, "error": "name= oder list=in|out"}, status=400)
     try:
         code, val = await W._ms_jdev(app, path, 8)
     except Exception as err:
-        return W.web.json_response({"ok": False, "error": str(err)})
-    return W.web.json_response({"ok": code == "200", "code": code, "path": path, "value": val})
+        return web.json_response({"ok": False, "error": str(err)})
+    return web.json_response({"ok": code == "200", "code": code, "path": path, "value": val})

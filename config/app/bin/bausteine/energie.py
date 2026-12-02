@@ -4,6 +4,12 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import time
+from datetime import datetime
+
+from gemeinsam import _EPOCH_2009, _clean, _spot_zeit
+from mszeit import _ms_dt
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -72,7 +78,7 @@ def detail_fronius(app, uuid, c, t, route, tab, reihe):
         v = app._state(c, nm)
         if v is not None:
             rows.append({"l": lbl, "v": app._fmt_num(v, unit)})   # Kennzahl-Kachel
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "blocks": [
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "blocks": [
         {"k": "hero", "icon": "central"},
         {"k": "big", "text": (app._fmt_num(prod, "%.2fkW") if prod is not None else "–")},
         {"k": "status", "text": "Aktuelle Erzeugung"},
@@ -130,7 +136,7 @@ def detail_efm(app, uuid, c, t, route, tab, reihe):
         blocks = [{"k": "hero", "icon": "central"},
                   {"k": "big", "text": (app._fmt_num(p, fmt) if p is not None else "–")},
                   {"k": "status", "text": "Aktuelle Erzeugung"}, *rows]
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "blocks": blocks}
 
 
 @detail("EnergyManager2", rang=44)
@@ -156,7 +162,7 @@ def detail_pvproductionforecast(app, uuid, c, t, route, tab, reihe):
     err = app._text(c, "errorInfo")
     if err:
         rows.append({"k": "status", "text": err})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "blocks": [
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "blocks": [
         {"k": "hero", "icon": "central"},
         {"k": "big", "text": (app._fmt_num(today, "%.1f kWh") if today is not None else "–")},
         {"k": "status", "text": "Erwartete Erzeugung heute"},
@@ -182,15 +188,15 @@ def _flow_text(app, value, fmt: str, pos: str, neg: str, zero: str | None = None
     return f"{text} {num}"
 
 
-def _spot_zyklus_bis(app, c: dict) -> W.datetime | None:
+def _spot_zyklus_bis(app, c: dict) -> datetime | None:
     """Bis wann der laufende Zyklus eines Strompreis-Optimierers geht (State
     cycleUntil: Sekunden seit 2009 in UTC, auf Stunden gerundet) in
     Ortszeit; None ohne laufenden Zyklus."""
     ts = app._num(app._state(c, "cycleUntil"))
-    if ts is None or ts <= 0 or W._EPOCH_2009 + ts <= W.time.time():
+    if ts is None or ts <= 0 or _EPOCH_2009 + ts <= time.time():
         return None
     try:
-        return W._ms_dt(W._EPOCH_2009 + ts)
+        return _ms_dt(_EPOCH_2009 + ts)
     except (OverflowError, OSError, ValueError):   # ausserhalb dessen, was die Uhr kennt
         return None
 
@@ -200,7 +206,7 @@ def _spot_naechster_einsatz(app, uuid: str, c: dict) -> str:
     aneinander anschliessende eingeplante Intervalle zaehlen als einer.
     Laeuft er schon, "Eingeplant bis 05:00", sonst "Nächster Einsatz 02:00
     bis 05:00"; leer ohne eingeplante Zeit, die noch nicht vorbei ist."""
-    jetzt = W.time.time()
+    jetzt = time.time()
     von = bis = None
     for s, e, _, geplant in W.strompreis_prognose(app, uuid, c)[0] or []:
         if von is None:
@@ -212,11 +218,11 @@ def _spot_naechster_einsatz(app, uuid: str, c: dict) -> str:
             break
     if von is None:
         return ""
-    a, z = W._ms_dt(von), W._ms_dt(bis)
+    a, z = _ms_dt(von), _ms_dt(bis)
     if von <= jetzt:
-        return f"Eingeplant bis {W._spot_zeit(z)}"
-    return f"Nächster Einsatz {W._spot_zeit(a)} bis " + (z.strftime("%H:%M") if z.date() == a.date()
-                                                         else W._spot_zeit(z))
+        return f"Eingeplant bis {_spot_zeit(z)}"
+    return f"Nächster Einsatz {_spot_zeit(a)} bis " + (z.strftime("%H:%M") if z.date() == a.date()
+                                                         else _spot_zeit(z))
 
 
 def _spot_view(app, uuid, c, route):
@@ -234,7 +240,7 @@ def _spot_view(app, uuid, c, route):
               {"k": "status", "text": "Ausgang ein" if an else "Ausgang aus"}]
     bis = _spot_zyklus_bis(app, c)
     if bis:
-        blocks.append({"k": "status", "text": f"Zyklus läuft bis {W._spot_zeit(bis)}"})
+        blocks.append({"k": "status", "text": f"Zyklus läuft bis {_spot_zeit(bis)}"})
     einsatz = _spot_naechster_einsatz(app, uuid, c)
     if einsatz:
         blocks.append({"k": "status", "text": einsatz})
@@ -266,7 +272,7 @@ def _spot_view(app, uuid, c, route):
     if stufen or bis:
         blocks.append({"k": "spotform", "uuid": ua, "fields": stufen,
                        "tmpl": tmpl, "cancel": bool(bis)})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "blocks": blocks,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "blocks": blocks,
             "side": [{"icon": "chart", "label": "Prognose",
                       "nav": {"view": "control", "id": uuid, "tab": "prognose"}}]}
 
@@ -304,7 +310,7 @@ def _em2_view(app, uuid: str, c: dict, route: dict) -> dict | None:
         elif pw:
             bits.append(app._fmt_num(pw, "%.1f kW"))
         lu = str(ld.get("uuid"))
-        row = {"id": lu, "icon": "plug", "label": W._clean(ld.get("name")) or "Last", "on": on, "sub": " · ".join(bits),
+        row = {"id": lu, "icon": "plug", "label": _clean(ld.get("name")) or "Last", "on": on, "sub": " · ".join(bits),
                "tog": {"on": on, "cmd": {"uuid": ua, "cmd": f"{lu}/{'deactivate' if on else 'activate'}"}}}
         if man_on or man_off:
             row["pill"] = {"label": "Auto", "cmd": {"uuid": ua, "cmd": f"{lu}/automatic"}}
@@ -313,7 +319,7 @@ def _em2_view(app, uuid: str, c: dict, route: dict) -> dict | None:
     if kp:
         blocks.append({"k": "kpis", "items": kp[:3]})
     blocks.append({"k": "mlist", "rows": rows, "head": ["Lasten", f"{n_on} von {len(rows)} frei"], "fade": len(rows) > 3})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 def _em2_view_old(app, uuid: str, c: dict, route: dict) -> dict:
@@ -341,4 +347,4 @@ def _em2_view_old(app, uuid: str, c: dict, route: dict) -> dict:
             [{"k": "big", "text": (app._fmt_num(p, "%.2f kW") if p is not None else "–")},
              {"k": "status", "text": "Aktuelle Erzeugung"}])
     blocks = [*head] + ([{"k": "kpis", "items": kp[:3]}] if kp else [])
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "blocks": blocks}

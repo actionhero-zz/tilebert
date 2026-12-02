@@ -4,12 +4,16 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import math
+
+from gemeinsam import LIGHT, _clean, _dim_yellow
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("LightControllerV2", rang=0)
 def kachel_lightcontrollerv2(app, uuid, c, it, t):
-    r = W.LIGHT.render(app._with_uuid(uuid), app.states)
+    r = LIGHT.render(app._with_uuid(uuid), app.states)
     it.update(on=r["on"], sublabel=r["label"], icon="bulb",
               nav={"view": "control", "id": uuid})
     if r["on"]:
@@ -28,11 +32,11 @@ def kachel_lightcontrollerv2(app, uuid, c, it, t):
     # (wie die Auf/Ab-Buttons bei Jalousien, nur seitlich statt
     # senkrecht) - ueberspringt die "Aus"-Stimmung beim Weiterschalten,
     # dafuer bleibt ja der Ein/Aus-Tap auf die Kachel selbst.
-    _off = W.LIGHT._off_ids(app._with_uuid(uuid), app.states)
-    moods = [m for m in W.LIGHT.moods(app._with_uuid(uuid), app.states)
+    _off = LIGHT._off_ids(app._with_uuid(uuid), app.states)
+    moods = [m for m in LIGHT.moods(app._with_uuid(uuid), app.states)
              if m.get("id") not in _off]
     if moods:
-        active = W.LIGHT.active_moods(app._with_uuid(uuid), app.states)
+        active = LIGHT.active_moods(app._with_uuid(uuid), app.states)
         cur = next((i for i, m in enumerate(moods) if m.get("id") in active), None)
         pv = moods[-1 if cur is None else (cur - 1) % len(moods)]["id"]
         nx = moods[0 if cur is None else (cur + 1) % len(moods)]["id"]
@@ -44,7 +48,7 @@ def kachel_lightcontrollerv2(app, uuid, c, it, t):
     # derselbe Befehl wie der Aus-Knopf der Loxone-App, unabhaengig
     # davon, wie die Szenen in der Anlage heissen.
     if r["on"] and app.theme.get("ui", {}).get("dblTapOff", True) and c.get("uuidAction"):
-        it["dblOff"] = {"cmd": {"uuid": c.get("uuidAction"), "cmd": f"changeTo/{W.LIGHT.OFF_MOOD}"}}
+        it["dblOff"] = {"cmd": {"uuid": c.get("uuidAction"), "cmd": f"changeTo/{LIGHT.OFF_MOOD}"}}
 
 
 @kachel("Dimmer", "EIBDimmer", rang=8)
@@ -53,7 +57,7 @@ def kachel_dimmer_eibdimmer(app, uuid, c, it, t):
     it.update(icon="bulb", on=pos > 0, nav={"view": "control", "id": uuid},
               sublabel=(f"{round(pos)} %" if pos > 0 else "Aus"))
     if pos > 0:
-        it["colorFixed"] = W._dim_yellow(pos)   # Gelbton nach Helligkeit abgestuft
+        it["colorFixed"] = _dim_yellow(pos)   # Gelbton nach Helligkeit abgestuft
 
 
 @kachel("Colorpicker", "ColorPickerV2", rang=16)
@@ -82,21 +86,21 @@ def kachel_lightcontroller(app, uuid, c, it, t):
 @detail("LightControllerV2", rang=1)
 def detail_lightcontrollerv2(app, uuid, c, t, route, tab, reihe):
     cu = app._with_uuid(uuid)
-    active = W.LIGHT.active_moods(cu, app.states)
-    _off = W.LIGHT._off_ids(cu, app.states)
+    active = LIGHT.active_moods(cu, app.states)
+    _off = LIGHT._off_ids(cu, app.states)
     items = [{"id": f"{uuid}:{m.get('id')}", "label": m.get("name", str(m.get("id"))),
               "on": m.get("id") in active, "icon": "mood",
               "light": _scene_light(app, uuid, c, m, active, _off),   # Szenen-Licht (Option am Panel)
               "cmd": {"uuid": c.get("uuidAction"), "cmd": f"changeTo/{m.get('id')}"}}
-             for m in W.LIGHT.moods(cu, app.states)]
-    r = W.LIGHT.render(cu, app.states)
+             for m in LIGHT.moods(cu, app.states)]
+    r = LIGHT.render(cu, app.states)
     # Aktionsreihe nur mit dem, was der Baustein kann: "Aus" (es gibt eine
     # Aus-Szene) und heller/dunkler (es gibt dimmbare Leuchten; setzt alle
     # gemeinsam um 10 %, siehe command() "__dimall").
-    off_ids = W.LIGHT._off_ids(cu, app.states)
+    off_ids = LIGHT._off_ids(cu, app.states)
     cells = []
-    if any(m.get("id") in off_ids for m in W.LIGHT.moods(cu, app.states)) or 778 in off_ids:
-        off_id = next((m.get("id") for m in W.LIGHT.moods(cu, app.states) if m.get("id") in off_ids), 778)
+    if any(m.get("id") in off_ids for m in LIGHT.moods(cu, app.states)) or 778 in off_ids:
+        off_id = next((m.get("id") for m in LIGHT.moods(cu, app.states) if m.get("id") in off_ids), 778)
         cells.append({"icon": "power", "plain": True,
                       "cmd": {"uuid": c.get("uuidAction"), "cmd": f"changeTo/{off_id}"}})
     if app._dim_subs(c):
@@ -110,7 +114,7 @@ def detail_lightcontrollerv2(app, uuid, c, t, route, tab, reihe):
     # bei Licht aus nennt die Zeile ihren Namen (ausser er lautet selbst "Aus").
     extra = r["label"] if r["on"] else ""
     if not r["on"]:
-        _an = next((str(m.get("name") or "") for m in W.LIGHT.moods(cu, app.states)
+        _an = next((str(m.get("name") or "") for m in LIGHT.moods(cu, app.states)
                     if m.get("id") in active and m.get("id") in _off), "")
         if _an and _an.strip().lower() != "aus":
             extra = _an
@@ -139,7 +143,7 @@ def detail_lightcontrollerv2(app, uuid, c, t, route, tab, reihe):
         blocks.append({"k": "scenes", "items": scenes})
     if cells:
         blocks.append({"k": "row", "act": True, "cells": cells})
-    return {"t": "view", "title": W._clean(c.get("name")), "subtitle": r["label"],
+    return {"t": "view", "title": _clean(c.get("name")), "subtitle": r["label"],
             "route": route, "anchor": "bottom", "blocks": blocks}
 
 
@@ -160,7 +164,7 @@ def detail_lightcontroller(app, uuid, c, t, route, tab, reihe):
     if asc != 0 and cur:
         blocks.append({"k": "status", "text": "Szene: " + cur})
     blocks.append({"k": "scenes", "items": items})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": blocks}
 
 
@@ -175,7 +179,7 @@ def detail_dimmer(app, uuid, c, t, route, tab, reihe):
     # Karte = Regler (Mockup): fuellt sich von unten bis zur Helligkeit,
     # grosse Zahl, Ziehen stellt ein; - / + in 10er-Schritten.
     step10 = max(stp, 10)
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": [
         {"k": "dim", "value": round(pos), "min": round(mn), "max": round(mx), "step": stp, "pm": step10,
          "cmd": {"uuid": ua, "tmpl": "{v}"}},
@@ -187,7 +191,7 @@ def detail_dimmer(app, uuid, c, t, route, tab, reihe):
 
 @detail("Colorpicker", "ColorPickerV2", rang=38)
 def detail_colorpicker(app, uuid, c, t, route, tab, reihe):
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": _color_blocks(app, c)}
 
 
@@ -307,7 +311,7 @@ def _light_circuits(app, c: dict) -> list:
             def _num(k, d):
                 try:
                     v = float(app._state(sc, k))
-                    return v if W.math.isfinite(v) else d
+                    return v if math.isfinite(v) else d
                 except (TypeError, ValueError):
                     return d
             pos, mn, mx = _num("position", 0.0), _num("min", 0.0), _num("max", 100.0)

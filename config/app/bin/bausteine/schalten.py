@@ -4,10 +4,17 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import re
+from datetime import date, datetime, timedelta
+from urllib.parse import quote, unquote
+
+from gemeinsam import SWITCHY, _clean
+from mszeit import _ms_now_dt
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
-@kachel_wenn(lambda t: t in W.SWITCHY, rang=5)
+@kachel_wenn(lambda t: t in SWITCHY, rang=5)
 def kachel_switchy(app, uuid, c, it, t):
     on = bool(app._state(c, "active"))
     it.update(on=on, sublabel="Ein" if on else "Aus", icon="switch",
@@ -63,18 +70,18 @@ def kachel_valueselector_updownanalog_leftrightanalog(app, uuid, c, it, t):
 @kachel("TextInput", rang=10)
 def kachel_textinput(app, uuid, c, it, t):
     it.update(icon="info", nav={"view": "control", "id": uuid},
-              sublabel=W.unquote(str(app._state(c, "text") or "")))
+              sublabel=unquote(str(app._state(c, "text") or "")))
 
 
 @kachel("Webpage", rang=14)
 def kachel_webpage(app, uuid, c, it, t):
     det = c.get("details") or {}
-    host = W.re.sub(r"^https?://", "", det.get("url") or "").split("/")[0]
+    host = re.sub(r"^https?://", "", det.get("url") or "").split("/")[0]
     it.update(icon="info", nav={"view": "control", "id": uuid},
               sublabel=(host or "Webseite"))
     img = det.get("image")
     if img and not it.get("iconUrl"):
-        it["iconUrl"] = "/icon?p=" + W.quote(img)
+        it["iconUrl"] = "/icon?p=" + quote(img)
 
 
 @kachel("UpDownDigital", "LeftRightDigital", rang=15)
@@ -118,7 +125,7 @@ def kachel_radio(app, uuid, c, it, t):
     aoi = int(app._state(c, "activeOutput") or 0)
     # Kein Ausgang aktiv: der Text, den Loxone dafuer vergibt (allOff,
     # etwa "Automatik"), wie in der Detailseite; ohne ihn ein Strich (LoxPanel #80).
-    ruhe = W._clean(det.get("allOff")) or "–"
+    ruhe = _clean(det.get("allOff")) or "–"
     it.update(icon="switch", nav={"view": "control", "id": uuid},
               sublabel=(outs.get(str(aoi)) or (ruhe if aoi == 0 else f"Ausgang {aoi}")))
 
@@ -140,7 +147,7 @@ def detail_radio(app, uuid, c, t, route, tab, reihe):
                       "icon": "mood", "cmd": {"uuid": ua, "cmd": str(k)}})
     # Wie die Lichtszenen: grosse Auswahl-Kacheln 2x2, aktive dunkel.
     cur = next((i["label"] for i in items if i["on"]), "")
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",
             "blocks": ([{"k": "status", "text": cur}] if cur else []) + [{"k": "scenes", "items": items}]}
 
 
@@ -166,15 +173,15 @@ def detail_pushbutton(app, uuid, c, t, route, tab, reihe):
         blocks += [{"k": "state", "icon": "switch", "tone": "idle", "text": "Bereit",
                     "sub": "Noch keine Auslösung erfasst"}]
     blocks.append({"k": "row", "act": True, "cells": [{"label": "Auslösen", "cmd": {"uuid": ua, "cmd": "pulse"}}]})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": blocks}
 
 
-@detail_wenn(lambda t: t in W.SWITCHY, rang=9)
+@detail_wenn(lambda t: t in SWITCHY, rang=9)
 def detail_switchy(app, uuid, c, t, route, tab, reihe):
     ua = c.get("uuidAction")
     on = bool(app._state(c, "active"))
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": [
         {"k": "hero", "icon": "switch"},
         {"k": "big", "text": "Ein" if on else "Aus"},
@@ -201,7 +208,7 @@ def detail_timedswitch(app, uuid, c, t, route, tab, reihe):
         sub = "dauerhaft eingeschaltet"
     else:
         sub = ""
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": [
         {"k": "hero", "icon": "bulb"},
         {"k": "big", "text": "Ein" if on else "Aus"},
@@ -234,7 +241,7 @@ def detail_slider(app, uuid, c, t, route, tab, reihe):
         cur = float(val)
     except (TypeError, ValueError):
         cur = mn
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "blocks": [
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "blocks": [
         {"k": "hero", "icon": "info"},
         {"k": "big", "text": app._fmt_num(val, fmt) or "–"},
         {"k": "slider", "icon": "vol", "value": _n(cur), "min": _n(mn),
@@ -261,7 +268,7 @@ def detail_valueselector(app, uuid, c, t, route, tab, reihe):
     mn = 0 if mn is None else mn
     mx = 100 if mx is None else mx
     stp = stp if isinstance(stp, (int, float)) and stp else 1
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": [
         {"k": "hero", "icon": "switch"},
         {"k": "big", "text": app._fmt_num(val, det.get("format") or "%.1f")},
@@ -284,9 +291,9 @@ def detail_textinput(app, uuid, c, t, route, tab, reihe):
 def detail_webpage(app, uuid, c, t, route, tab, reihe):
     det = c.get("details") or {}
     url = (det.get("urlHd") or det.get("url") or "").strip()
-    if url and not W.re.match(r"^https?://", url):
+    if url and not re.match(r"^https?://", url):
         url = "http://" + url
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "blocks": [{"k": "web", "url": url}]}
 
 
@@ -328,7 +335,7 @@ def _daytimer_view(app, c: dict, route: dict) -> dict:
     plan = app._irc_schedule(c, {}, kindf)
     if plan and not analog:
         plan.update(dk="eco", dname="Aus")         # digital: ausserhalb der Eintraege aus
-    now = W._ms_now_dt()
+    now = _ms_now_dt()
     m = now.hour * 60 + now.minute
     segs = [x for x in ((plan or {}).get("segs") or []) if x["k"] == "comfort"]
     cur = next((x for x in segs if x["a"] <= m < x["b"]), None)
@@ -336,7 +343,7 @@ def _daytimer_view(app, c: dict, route: dict) -> dict:
     hm = lambda mi: f"{mi // 60:02d}:{mi % 60:02d}"
     val = _daytimer_value(app, c)
     if ov:
-        st = f"Timer bis {app._hm_rel(now + W.timedelta(seconds=int(ovs)))}" if ovs > 0 else "Timer läuft"
+        st = f"Timer bis {app._hm_rel(now + timedelta(seconds=int(ovs)))}" if ovs > 0 else "Timer läuft"
     elif analog:
         st = f"Jetzt {val}" + (f" bis {hm(cur['b'])}" if cur else (f" · ab {hm(nxt['a'])} {nxt['name']}" if nxt else ""))
     elif app._state(c, "value"):     # Zustand aus dem Ausgang (value), der Plan liefert nur die Zeiten
@@ -354,7 +361,7 @@ def _daytimer_view(app, c: dict, route: dict) -> dict:
         card["sub"] = mode
     val_t = 1
     if analog and not ov:
-        mm = W.re.search(r"%\.(\d+)f", fmt)
+        mm = re.search(r"%\.(\d+)f", fmt)
         stp = 0.5 if (mm and int(mm.group(1)) > 0) else 1
         curv = app._num(app._state(c, "value"), 0)
         vv = app._dt_val.get(ua)
@@ -371,13 +378,13 @@ def _daytimer_view(app, c: dict, route: dict) -> dict:
     else:
         blocks.append({"k": "row", "wrap": True, "cells": [
             {"label": f"{m_} min", "cmd": {"uuid": ua, "cmd": f"startOverride/{val_t}/{m_ * 60}"}} for m_ in (15, 30, 60, 90)]})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 # Texteingabe: aktueller Text, Freitext senden (nur grosse Geraete, das Panel entscheidet)
 def _text_view(app, c: dict, route: dict) -> dict:
-    txt = W.unquote(str(app._state(c, "text") or ""))
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+    txt = unquote(str(app._state(c, "text") or ""))
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
         {"k": "minput", "capt": "Aktuell", "cur": txt or "–", "ph": "Text eingeben", "max": 120,
          "cmd": {"uuid": c.get("uuidAction")}}]}
 
@@ -391,7 +398,7 @@ def _updown_digital_view(app, c: dict, route: dict) -> dict:
          "cmd": {"uuid": ua, "cmd": "DownOn" if lr else "UpOn"}, "release": {"uuid": ua, "cmd": "DownOff" if lr else "UpOff"}}
     b = {"icon": "right" if lr else "down", "label": "Rechts" if lr else "Ab", "hold": True,
          "cmd": {"uuid": ua, "cmd": "UpOn" if lr else "DownOn"}, "release": {"uuid": ua, "cmd": "UpOff" if lr else "DownOff"}}
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
         {"k": "hero", "icon": "switch" if lr else "blind"},
         {"k": "status", "text": "Gedrückt halten"},
         {"k": "row", "cells": [a, b], "pad": True}]}
@@ -413,7 +420,7 @@ def _updown_analog_view(app, c: dict, route: dict) -> dict:
         ist["plus"] = {"uuid": ua, "cmd": nd(min(mx, v + st))}
     if lr:   # Links/Rechts: Pfeile statt -/+ (Symbole kommen ueber die Schluessel)
         ist["lr"] = True
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
         ist, {"k": "mline", "text": f"{app._fmt_num(mn, fmt)} … {app._fmt_num(mx, fmt)} · Schritt {app._fmt_num(st, fmt)}"}]}
 
 
@@ -429,7 +436,7 @@ def _pulse_when(app, c: dict) -> str:
     except (TypeError, ValueError):
         otp = 0
     if otp > 0:   # Sekunden seit 2009 (Ortszeit des Miniservers)
-        d = W.datetime(2009, 1, 1) + W.timedelta(seconds=otp)
+        d = datetime(2009, 1, 1) + timedelta(seconds=otp)
         return f"{d:%d.%m.%Y} {hm}"
     return hm
 
@@ -455,14 +462,14 @@ def _pulse_view(app, uuid: str, c: dict, route: dict) -> dict:
     blocks = [big, {"k": "status", "text": " · ".join(([when[:10]] if once else []) + bits)},
               {"k": "row", "act": True, "cells": [
                   {"label": "Impuls jetzt", "cmd": {"uuid": ua, "cmd": "pulse"}}]}]
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",
             "blocks": blocks}
 
 
 def _push_time(ts: float) -> str:
-    return W.datetime.fromtimestamp(ts).strftime("%H:%M")
+    return datetime.fromtimestamp(ts).strftime("%H:%M")
 
 
 def _push_day(ts: float) -> str:
-    d = W.datetime.fromtimestamp(ts).date(), W.date.today()
+    d = datetime.fromtimestamp(ts).date(), date.today()
     return "heute" if d[0] == d[1] else ("gestern" if (d[1] - d[0]).days == 1 else d[0].strftime("%d.%m."))

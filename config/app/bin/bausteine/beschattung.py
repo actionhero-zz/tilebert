@@ -4,12 +4,16 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+from urllib.parse import unquote
+
+from gemeinsam import JAL, _clean, _pos_pct
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
 @kachel("Jalousie", rang=1)
 def kachel_jalousie(app, uuid, c, it, t):
-    r = W.JAL.render(app._with_uuid(uuid), app.states)
+    r = JAL.render(app._with_uuid(uuid), app.states)
     # Fahrt auf der Kachel sichtbar machen: dieselben States, die die
     # Detailansicht schon liest (_view_control_inner). Ohne das steht die
     # Kachel waehrend einer halben Minute Fahrt reglos da.
@@ -42,7 +46,7 @@ def kachel_jalousie(app, uuid, c, it, t):
               nav={"view": "control", "id": uuid}, updown=it_updown)
     if up_move or down_move:
         it["anim"] = "up" if up_move else "down"   # Symbol wippt in Fahrtrichtung
-    _p = W._pos_pct(r.get("pct"))
+    _p = _pos_pct(r.get("pct"))
     if _p is not None:
         # Dynamisches Piktogramm statt Positionsring (wie in der
         # Loxone-App): das Fenster im Icon faehrt entsprechend der
@@ -55,7 +59,7 @@ def kachel_jalousie(app, uuid, c, it, t):
 def kachel_gate(app, uuid, c, it, t):
     pct = round((app._state(c, "position") or 0) * 100)
     it.update(on=pct > 0, icon="gate", nav={"view": "control", "id": uuid},
-              blind=(100 - (W._pos_pct(pct) or 0)),   # Piktogramm faehrt zu, 100 = geschlossen
+              blind=(100 - (_pos_pct(pct) or 0)),   # Piktogramm faehrt zu, 100 = geschlossen
               blindShape="gate",
               sublabel=("Offen" if pct >= 100 else
                         ("Geschlossen" if pct <= 0 else f"{pct}% offen")))
@@ -68,7 +72,7 @@ def kachel_window(app, uuid, c, it, t):
               # Eigenes Fenster-Piktogramm (Rahmen+Kreuz) statt des
               # Jalousie-Lamellenstils - Kreuz verschwindet proportional
               # beim Oeffnen. 100 = ganz zu (volles Kreuz), 0 = offen.
-              winpos=(100 - (W._pos_pct(pct) or 0)),
+              winpos=(100 - (_pos_pct(pct) or 0)),
               sublabel=("Offen" if pct >= 100 else
                         ("Geschlossen" if pct <= 0 else f"{pct}% offen")))
 
@@ -83,7 +87,7 @@ def detail_jalousie(app, uuid, c, t, route, tab, reihe):
     up_move = bool(app.states.get(s.get("up")))
     down_move = bool(app.states.get(s.get("down")))
     moving = up_move or down_move
-    pct = W.JAL.render(cu, app.states).get("pct")
+    pct = JAL.render(cu, app.states).get("pct")
     # Position steht EINMAL (grosser Wert); die Zeile darunter nennt nur
     # Richtung/Ziel und den Grund (Automatik-, Sperr-, Sicherheitstext).
     det = c.get("details") or {}
@@ -130,7 +134,7 @@ def detail_jalousie(app, uuid, c, t, route, tab, reihe):
             {"label": "Ganz ab", "cmd": {"uuid": ua, "cmd": "FullDown"}},
         ]},
     ]
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": blocks}
 
 
@@ -149,7 +153,7 @@ def detail_gate(app, uuid, c, t, route, tab, reihe):
                                            ("Geöffnet" if pct >= 100 else ("Geschlossen" if pct <= 0 else "Teilweise geöffnet")))
     cell = ({"label": "Stopp", "cmd": {"uuid": ua, "cmd": "stop"}} if moving else
             {"label": "Teilweise öffnen", "cmd": {"uuid": ua, "cmd": "partiallyOpen"}})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
         {"k": "shade", "pct": pct, "dir": "open", "lbl": True, "up": up, "down": dn},
         {"k": "status", "text": status},
         {"k": "row", "act": True, "cells": [cell]},
@@ -160,7 +164,7 @@ def detail_gate(app, uuid, c, t, route, tab, reihe):
 def detail_window(app, uuid, c, t, route, tab, reihe):
     ua = c.get("uuidAction")
     pct = round((app._state(c, "position") or 0) * 100)
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": [
         {"k": "hero", "icon": "blind"},
         {"k": "big", "text": f"{pct}%"},
@@ -181,7 +185,7 @@ def _jal_reason(app, c: dict) -> str:
     for k in ("autoInfoText", "infoText"):
         v = app._state(c, k)
         if v not in (None, "", 0):
-            return W.unquote(str(v))
+            return unquote(str(v))
     if app._state(c, "locked"):
         return "Gesperrt"
     if app._state(c, "safetyActive"):

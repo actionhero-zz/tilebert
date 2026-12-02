@@ -14,7 +14,75 @@ from urllib.parse import quote, unquote
 
 import aiohttp
 from aiohttp import web
+from loxone_api import LoxoneClient
+
+import theme_colors
+from audioserver import AudioBackend, make_backend
+from audioserver_events import AudioEventClient
 from bausteine import W
+from gemeinsam import (
+    _AUDIO_V2_EXTRA_RE,
+    _BG_TYPES,
+    _CMD_BAD_PCT_RE,
+    _CMD_OK_RE,
+    _COVER_MAX_BYTES,
+    _EXC_SEEN,
+    _NUMFMT,
+    _PREFIX,
+    _UUID_CMD_RE,
+    _UUID_RE,
+    AMBIENT_BG_MODES,
+    AMBIENT_MODES,
+    COVER_TIMEOUT,
+    ICON_CACHE_MAX,
+    LIGHT,
+    SPERRE_DURCH,
+    SPERRE_KURZ,
+    THEME_UI_KEYS,
+    VALID_TABS,
+    _calendar_config,
+    _clean,
+    _clean_icon,
+    _clean_lang,
+    _cmd_plausible,
+    _cmd_watch_config,
+    _diag_config,
+    _fc_size,
+    _grid,
+    _hex_rgb,
+    _intercom_config,
+    _is_layout_tab,
+    _is_sentinel,
+    _is_tab,
+    _kurz_modus,
+    _log_once_warn,
+    _night_config,
+    _pushlog_load,
+    _sanitize_layout,
+    _sanitize_saver,
+    _sound_file_for,
+    _sperre_lesen,
+    log,
+    seed_kiosk_last,
+)
+from konfig import (
+    _CFGDIR,
+    BG_DIR,
+    DEFAULT_THEME,
+    IRR_TIMER_FILE,
+    PANELS_FILE,
+    SCENE_LIGHT_FILE,
+    SOUNDS_DIR,
+    _atomic_write,
+    load_devices,
+    load_devinfo,
+    load_kiosk_last,
+    load_panels,
+    load_theme,
+)
+from loxone_ws import LoxoneWS
+from mszeit import _irc_base_load, _ms_dt, _ms_now_dt, _ms_set_time, _s2009_irc
+from zugang import _DEV_UNLOCK
 
 
 class App:
@@ -23,16 +91,16 @@ class App:
         # ms kann leer sein (noch kein Miniserver konfiguriert) -> Server startet
         # trotzdem, /settings bleibt bedienbar; verbunden wird erst mit host.
         self.host, self.port = ms.get("host", ""), ms.get("port", 443)
-        W._irc_base_load(self.host)
+        _irc_base_load(self.host)
         W._proto_from_cfg(self, ms)
         self.user, self.password = ms.get("user", ""), ms.get("pass", "")
         self.verify_tls = ms.get("verify_tls", False)
 
         self.audio_cfg = audio or {}
-        self.audio: W.AudioBackend | None = W.make_backend(self.audio_cfg)
+        self.audio: AudioBackend | None = make_backend(self.audio_cfg)
         # Ein Steuerungs-Backend je Audioserver-Host (WS 7091), aufgebaut on
         # demand aus dem in der Struktur hinterlegten mediaServer-Host.
-        self.audio_backends: dict[str, W.AudioBackend] = {}
+        self.audio_backends: dict[str, AudioBackend] = {}
         # Gen-2-Audioserver-Metadaten (universeller audio_event-Kanal, Port 7091):
         # Adressen werden AUTOMATISCH aus der Loxone-Struktur (/mediaServer/<uuid>
         # /host) gelesen; pro Audioserver ein Event-Client. Zonen-Zuordnung ueber
@@ -41,15 +109,15 @@ class App:
         self.audiometa_cfg = audiometa or {}
         self.mediaservers: dict[str, str] = {}          # serverUUID -> "host:port"
         self.mediaserver_names: dict[str, str] = {}     # serverUUID -> Name aus der Struktur
-        self.audio_clients: dict[str, W.AudioEventClient] = {}  # host -> Client
+        self.audio_clients: dict[str, AudioEventClient] = {}  # host -> Client
         # uuidAction -> Loxone-playerid (fuer Audioserver-Kommandos)
         self.playerid_by_action: dict[str, int] = {}
         # uuidAction -> Audioserver-Host (aus mediaServer der Struktur). So
         # steht der Host auch fest, wenn nichts spielt (kein Cover zum Ableiten).
         self.audiohost_by_action: dict[str, str] = {}
 
-        self.client: W.LoxoneClient | None = None
-        self.ws: W.LoxoneWS | None = None
+        self.client: LoxoneClient | None = None
+        self.ws: LoxoneWS | None = None
         self.states: dict[str, object] = {}
         self.controls: dict = {}
         self.rooms: dict = {}
@@ -62,11 +130,11 @@ class App:
         self.conn_info: dict[web.WebSocketResponse, dict] = {}  # ws -> {dev, kiosk, ip, ts} (Geraeteverwaltung)
         self._drv_session: aiohttp.ClientSession | None = None   # HTTP-Session fuer Display-Treiber (Kiosk-Apps)
         self._sec_memo: tuple = (None, [])                          # (Schluessel, gesicherte UUIDs) fuer sec_uuids()
-        self.panels = W.load_panels()
-        self.devices = W.load_devices()   # Agent-Name -> {auto, modes:{modus:profil}}
-        self.kiosk_last = W.load_kiosk_last()   # Geraetename -> zuletzt gemeldeter Kiosk-Typ
-        self.devinfo = W.load_devinfo()   # uid -> {name, info, ip, first, last} (Geraete-Erkennung)
-        if W.seed_kiosk_last(self.kiosk_last, self.devinfo):
+        self.panels = load_panels()
+        self.devices = load_devices()   # Agent-Name -> {auto, modes:{modus:profil}}
+        self.kiosk_last = load_kiosk_last()   # Geraetename -> zuletzt gemeldeter Kiosk-Typ
+        self.devinfo = load_devinfo()   # uid -> {name, info, ip, first, last} (Geraete-Erkennung)
+        if seed_kiosk_last(self.kiosk_last, self.devinfo):
             W._save_kiosk_last(self)
         self._fx_pending = W._fx_mig_init(self)   # Effekte: Geraete, die noch uebernehmen (s. migrate_fx)
         self.last_mode = ""             # zuletzt gesetzter Betriebsmodus (fuer Nachziehen beim Verbinden)
@@ -77,12 +145,12 @@ class App:
         self.op_modes: dict = {}        # Betriebsarten der Anlage (Id -> Name), s. _apply_structure
         # Lichtszenen: gelernte Helligkeit/Farbe {lc-uuid: {mood-id: {"b":0-100,"c":"#rrggbb"}}}
         try:
-            self.scene_light: dict = json.loads(W.SCENE_LIGHT_FILE.read_text(encoding="utf-8"))
+            self.scene_light: dict = json.loads(SCENE_LIGHT_FILE.read_text(encoding="utf-8"))
         except Exception:
             self.scene_light = {}
         # Bewaesserung: {"<uuidAction>|<zone>": {"end": t, "start": t, "pin": bool}} - ueberlebt Neustarts
         try:
-            self._irr_due: dict = json.loads(W.IRR_TIMER_FILE.read_text(encoding="utf-8"))
+            self._irr_due: dict = json.loads(IRR_TIMER_FILE.read_text(encoding="utf-8"))
             if not isinstance(self._irr_due, dict):
                 self._irr_due = {}
         except Exception:
@@ -94,7 +162,7 @@ class App:
         self._sl_dirty = False
         self._sl_saved = 0.0
         self._night_on = False          # Nachtmodus aktiv? (-> {t:"night"} an die Panels)
-        self.night_cfg = W._night_config()  # {"control": uuid} -> dessen active-State = Nacht
+        self.night_cfg = _night_config()  # {"control": uuid} -> dessen active-State = Nacht
         self._dirty = True
         # Zuletzt an JEDE Verbindung zugestellte Nutzlast, je Art getrennt
         # ({"view":…, "player":…, "energy":…}). Grundlage dafuer, unveraenderte
@@ -135,14 +203,14 @@ class App:
         self.stat2_sem = asyncio.Semaphore(2)
         self.stat_gen = 0              # zaehlt jeden Abruf, Schluessel fuer stat_memo
         self.stat_memo: dict[tuple, list] = {}
-        self.theme = W.load_theme()
-        self.intercom_cfg = W._intercom_config()
+        self.theme = load_theme()
+        self.intercom_cfg = _intercom_config()
         # Front (Screensaver): Kalender + Wetter. front_task() laedt periodisch,
         # _front ist die zuletzt gebaute Nachricht ({"t":"front",...}), _front_key
         # ihr Abbild zum Vergleich (nur bei Aenderung neu senden), _front_meta der
         # Status fuer die Config-Seite. _front_refresh weckt front_task (nach dem
         # Speichern und bei neuem Wetter vom Miniserver).
-        self.calendar_cfg = W._calendar_config()
+        self.calendar_cfg = _calendar_config()
         # Loxone-Wetterserver: Konfiguration aus der Struktur, Rohdaten je
         # State-UUID (kommen ueber den WS als eigene Tabelle) und die zuletzt
         # tatsaechlich verwendete Quelle fuer die Diagnose.
@@ -191,7 +259,7 @@ class App:
         # Unterbaustein) -> State-UUID von jLocked, die fuer ihn gilt
         self.sperre_state: dict[str, str] = {}
         self.push_state: dict[str, str] = {}      # State-UUID "active" -> Taster-UUID
-        self.push_hist: dict[str, list] = W._pushlog_load()   # Taster-UUID -> letzte Ausloesungen
+        self.push_hist: dict[str, list] = _pushlog_load()   # Taster-UUID -> letzte Ausloesungen
         self._bell_prev: dict[str, object] = {}
         # Klingel (Intercom): analog zum Wecker beide Flanken als Queue, damit
         # der Ton (falls fuer diese Intercom aktiviert) so lange laeuft, wie
@@ -209,8 +277,8 @@ class App:
         # feste Texte zeigen). ms_next_retry = Zeitpunkt des naechsten Versuchs (epoch).
         self.ms_reason = ""
         self.ms_next_retry = 0.0
-        self.cmd_watch = W._cmd_watch_config()
-        self.diag = W._diag_config()               # Diagnose-Log (System -> Diagnose)
+        self.cmd_watch = _cmd_watch_config()
+        self.diag = _diag_config()               # Diagnose-Log (System -> Diagnose)
         self._diag_vals = 0                      # empfangene Werte seit der letzten Statistik
         self._diag_next = 0.0
         self._msinfo: dict = {}          # Systemwerte des Miniservers (Startseite), s. ms_sysinfo
@@ -242,7 +310,7 @@ class App:
         fuenf Stellen einzeln und unterschiedlich vollstaendig gepflegt, der
         Sende-Cache (_last_sent) wurde beim normalen Trennen nie geleert."""
         dev = self.conn_dev.get(ws)
-        W._DEV_UNLOCK.pop((self.conn_info.get(ws) or {}).get("tok", ""), None)
+        _DEV_UNLOCK.pop((self.conn_info.get(ws) or {}).get("tok", ""), None)
         if dev:                                   # Zeitpunkt der Trennung -> Config zeigt kurz "verbindet …"
             self._dev_gone[dev] = time.time()
         for d in (self.conn_route, self.conn_prof, self.conn_dev, self.conn_info,
@@ -262,9 +330,9 @@ class App:
         if not task.cancelled() and task.exception() is not None:
             err = task.exception()
             key = ("task", repr(err)[:80])
-            if time.monotonic() - W._EXC_SEEN.get(key, -1e9) >= 300:   # gleiche Meldung hoechstens alle 5 min
-                W._EXC_SEEN[key] = time.monotonic()
-                W.log.error("Hintergrund-Task fehlgeschlagen: %s", err, exc_info=err)
+            if time.monotonic() - _EXC_SEEN.get(key, -1e9) >= 300:   # gleiche Meldung hoechstens alle 5 min
+                _EXC_SEEN[key] = time.monotonic()
+                log.error("Hintergrund-Task fehlgeschlagen: %s", err, exc_info=err)
 
     def housekeeping(self) -> None:
         """Datenmuell vermeiden: Reste geloeschter Bausteine und lange nicht
@@ -277,17 +345,17 @@ class App:
             for u in gone:
                 del self.scene_light[u]
             if gone:
-                W._atomic_write(W.SCENE_LIGHT_FILE, json.dumps(self.scene_light, ensure_ascii=False))
+                _atomic_write(SCENE_LIGHT_FILE, json.dumps(self.scene_light, ensure_ascii=False))
             ics = {u for u, c in self.controls.items() if c.get("type") == "Intercom"}
             n = 0
-            if W.SOUNDS_DIR.is_dir():
-                for f in W.SOUNDS_DIR.iterdir():
-                    if f.is_file() and W._UUID_RE.match(f.stem) and f.stem not in ics:
+            if SOUNDS_DIR.is_dir():
+                for f in SOUNDS_DIR.iterdir():
+                    if f.is_file() and _UUID_RE.match(f.stem) and f.stem not in ics:
                         f.unlink(missing_ok=True)
                         n += 1
-            if W.BG_DIR.is_dir():                     # Hintergrundbilder geloeschter Panels
-                for f in W.BG_DIR.iterdir():
-                    if f.is_file() and f.suffix[1:] in W._BG_TYPES and f.stem not in self.panels:
+            if BG_DIR.is_dir():                     # Hintergrundbilder geloeschter Panels
+                for f in BG_DIR.iterdir():
+                    if f.is_file() and f.suffix[1:] in _BG_TYPES and f.stem not in self.panels:
                         f.unlink(missing_ok=True)
             # Geraete: nach 90 Tagen ohne Verbindung Steckbrief vergessen; ein
             # automatisch angelegtes Geraet ohne eigene Einstellungen (Betriebsmodus,
@@ -305,10 +373,10 @@ class App:
             if stale:
                 W._save_devinfo(self)
             if gone or n or stale or drop:
-                W.log.info("Aufgeraeumt: %d Szenen-Licht, %d Klingeltoene, %d Steckbriefe, %d Geraete",
+                log.info("Aufgeraeumt: %d Szenen-Licht, %d Klingeltoene, %d Steckbriefe, %d Geraete",
                          len(gone), n, len(stale), len(drop))
         except Exception:
-            W.log.exception("Aufraeumen fehlgeschlagen")
+            log.exception("Aufraeumen fehlgeschlagen")
 
     async def start(self) -> None:
         try:
@@ -327,7 +395,7 @@ class App:
                 except Exception as err:
                     if "401" not in str(err):
                         raise
-                    W.log.info("Vorhandenes Miniserver-Token abgelehnt -> neues Token")
+                    log.info("Vorhandenes Miniserver-Token abgelehnt -> neues Token")
                     self.client._jwt = None
             if st is None:
                 await W._replace_token(self, self.client, kill_old=False)
@@ -339,7 +407,7 @@ class App:
                 self._pending_reload = True
             self.icon_session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=W._ssl_ctx(self)))
             await W._connect_ws(self)
-            W.log.info("Mit Miniserver verbunden (%s).", self.host)
+            log.info("Mit Miniserver verbunden (%s).", self.host)
         except Exception:
             if self.ws is not None:
                 self._last_close = (self.ws.close_code, self.ws.close_reason, self.ws.out_of_service)
@@ -376,12 +444,12 @@ class App:
         "Gesperrt durch die Logik: Wartung", None = nicht gesperrt."""
         su = self.sperre_state.get(uuid) if isinstance(uuid, str) else None
         roh = self.states.get(su) if su else None
-        sp = W._sperre_lesen(unquote(roh).strip()) if isinstance(roh, str) else None
+        sp = _sperre_lesen(unquote(roh).strip()) if isinstance(roh, str) else None
         if not sp:
             return None
         art, grund = sp
-        wer = W.SPERRE_DURCH.get(art)
-        return W.SPERRE_KURZ + (f" {wer}" if wer else "") + (f": {grund}" if grund else "")
+        wer = SPERRE_DURCH.get(art)
+        return SPERRE_KURZ + (f" {wer}" if wer else "") + (f": {grund}" if grund else "")
 
     def _json_state(self, control: dict, name: str):
         """JSON-State (Loxone liefert Listen/Objekte als ggf. prozentkodierten
@@ -395,7 +463,7 @@ class App:
         try:
             return json.loads(txt)
         except ValueError:
-            W._log_once_warn(("json", control.get("uuidAction"), name),
+            _log_once_warn(("json", control.get("uuidAction"), name),
                            "%s.%s nicht als JSON parsebar: %r", control.get("type"), name, txt[:160])
             return None
 
@@ -412,7 +480,7 @@ class App:
         out = []
         for i, (key, e) in enumerate(seq):
             if isinstance(e, dict):
-                label = W._clean(e.get("name") or e.get("title") or e.get("label")) or str(key if isinstance(key, str) else i + 1)
+                label = _clean(e.get("name") or e.get("title") or e.get("label")) or str(key if isinstance(key, str) else i + 1)
                 out.append((label, e))
             else:
                 out.append((str(key if isinstance(key, str) else i + 1), {"value": e}))
@@ -438,7 +506,7 @@ class App:
         """HH:MM, an einem anderen Tag mit Wochentag ("Mo. 06:00")."""
         if dt is None:
             return ""
-        if dt.date() == W._ms_now_dt().date():
+        if dt.date() == _ms_now_dt().date():
             return dt.strftime("%H:%M")
         return f"{cls._WD[dt.weekday()]}. {dt:%H:%M}"
 
@@ -470,14 +538,14 @@ class App:
                 return None
         vals = [num(t) for t in toks]
         if len(vals) < 2 or None in vals:
-            W._log_once_warn(("irc-sched", c.get("uuidAction")), "IRC-Plan nicht lesbar: %r", txt[:160])
+            _log_once_warn(("irc-sched", c.get("uuidAction")), "IRC-Plan nicht lesbar: %r", txt[:160])
             return None
         dflt, n, rest = vals[0], int(vals[1]), vals[2:]
         if n <= 0 or n > 64:
             return None
         sz = len(rest) // n if len(rest) % n == 0 else 0
         if sz not in (3, 4, 5):
-            W._log_once_warn(("irc-sched", c.get("uuidAction")), "IRC-Plan Format unbekannt: %r", txt[:160])
+            _log_once_warn(("irc-sched", c.get("uuidAction")), "IRC-Plan Format unbekannt: %r", txt[:160])
             return None
 
         def kind(v):
@@ -486,7 +554,7 @@ class App:
             nm = modes.get(int(v)) or ""
             low = nm.lower()
             # Kurzname wie auf den Modus-Knoepfen ("Komfort-Temperatur" -> "Komfort")
-            return ("comfort" if "komfort" in low else ("eco" if "eco" in low else "other")), W._kurz_modus(nm)
+            return ("comfort" if "komfort" in low else ("eco" if "eco" in low else "other")), _kurz_modus(nm)
         # Daytimer-Event (Kennung 4, je Eintrag Modus,von,bis,Aktivierung,Wert): Eintraege
         # aller Betriebsmodi (Wochentage, Feiertag ...) - nur der laufende Modus (State
         # "mode" des Daytimers) ist der heutige Plan.
@@ -524,17 +592,17 @@ class App:
             value = float(value)
         except (TypeError, ValueError):
             return ""
-        if W._is_sentinel(value):   # Int-Ueberlauf/Sentinel aus Loxone (2147483,647) = kein Messwert
+        if _is_sentinel(value):   # Int-Ueberlauf/Sentinel aus Loxone (2147483,647) = kein Messwert
             return ""
-        m = W._NUMFMT.match(fmt or "%.1f")
+        m = _NUMFMT.match(fmt or "%.1f")
         numfmt, unit = (m.group(1), m.group(2)) if m else ("%.1f", "")
         unit = unit.strip().replace("%%", "%")   # "%.2f kW"/"%.2fkW" -> "3,25 kW"; Loxone-Escape "%%" -> "%"
-        if unit[:1] in W._PREFIX:
-            i = W._PREFIX.index(unit[0]); rest = unit[1:]
-            while abs(value) >= 1000 and i < len(W._PREFIX) - 1:
+        if unit[:1] in _PREFIX:
+            i = _PREFIX.index(unit[0]); rest = unit[1:]
+            while abs(value) >= 1000 and i < len(_PREFIX) - 1:
                 value /= 1000.0
                 i += 1
-            unit = W._PREFIX[i] + rest
+            unit = _PREFIX[i] + rest
         try:
             s = numfmt % value
         except (TypeError, ValueError):
@@ -602,7 +670,7 @@ class App:
         """Passender categories-Eintrag (Match: Schluessel als Teilstring des
         Kategorienamens). Rueckgabe: str (nur Icon-Farbe) | dict {on,off}
         (Zustandsfarben) | None."""
-        name = W._clean((self.cats.get(cat_uuid) or {}).get("name") or "").lower()
+        name = _clean((self.cats.get(cat_uuid) or {}).get("name") or "").lower()
         if not name:
             return None
         for key, val in self.theme.get("categories", {}).items():
@@ -631,7 +699,7 @@ class App:
         """
         if not entries:
             return None
-        names = {k: W._clean(v.get("name", "")).lower() for k, v in table.items()}
+        names = {k: _clean(v.get("name", "")).lower() for k, v in table.items()}
         out = set()
         for e in entries:
             e = str(e).strip()
@@ -640,7 +708,7 @@ class App:
             if e in table:                       # exakte UUID
                 out.add(e)
                 continue
-            el = W._clean(e).lower()
+            el = _clean(e).lower()
             exact = [k for k, n in names.items() if n == el]
             if exact:
                 out.update(exact)
@@ -656,9 +724,9 @@ class App:
         # Design (Tab-Leiste oben, Karte je Tab) hat Vorrang. Ohne Design und
         # ohne Grundfarbe gilt die Standard-Vorlage ("bunt").
         if isinstance(ui.get("design"), dict) or not ui.get("baseColor"):
-            v = W.theme_colors.design_vars(ui.get("design"))
+            v = theme_colors.design_vars(ui.get("design"))
         else:
-            v = dict(W.theme_colors.derive(ui["baseColor"]) or {})
+            v = dict(theme_colors.derive(ui["baseColor"]) or {})
         # Ausdruecklich eingestellte Zustandsfarben schlagen die Herleitung.
         # Aber: "nicht gesetzt" gibt es bei states gar nicht - load_theme()
         # fuellt sie immer aus DEFAULT_THEME, und theme.example.json liefert
@@ -667,7 +735,7 @@ class App:
         # Festfarben jedes hergeleitete Theme ueberschreiben und die ganze
         # Nachrechnung in theme_colors.py waere fuer diese Rollen wirkungslos.
         _hergeleitet = bool(v)
-        _vorgabe = W.DEFAULT_THEME["states"]
+        _vorgabe = DEFAULT_THEME["states"]
 
         def _gewaehlt(key: str):
             wert = states.get(key)
@@ -690,7 +758,7 @@ class App:
             # geschickt). Mit Panel-Farbe schlaegt eine ausdrueckliche OK-Farbe
             # den hergeleiteten Akzent, sonst bleibt der hergeleitete Wert.
             v["--accent"] = _gewaehlt("good")
-            _rgb = W._hex_rgb(_gewaehlt("good"))
+            _rgb = _hex_rgb(_gewaehlt("good"))
             if _rgb:
                 v["--accent-rgb"] = _rgb
         v.update({
@@ -699,14 +767,14 @@ class App:
              "--sub-size": f"{ui.get('subSize', 15)}px",
              # Vorhersage-Kacheln im Screensaver (Symbol/Datum/Temperatur
              # skalieren proportional mit) - unitless fuer calc() im CSS.
-             "--sv-fc-size": str(W._fc_size(ui.get("saverFcSize", 12.5))),
+             "--sv-fc-size": str(_fc_size(ui.get("saverFcSize", 12.5))),
              "--tile-shadow": str(ui.get("tileShadow") or "0 3px 10px rgba(0,0,0,.14)")[:200],
              "--name-weight": "700" if ui.get("bold") else "450"})
         # Zustands-Farben zusaetzlich als R,G,B-Tripel (Fuellung/Rahmen der
         # good/crit-Kacheln mit fester Deckkraft).
         for skey, rvar in (("active", "--on-rgb"), ("good", "--good-rgb"),
                            ("crit", "--crit-rgb"), ("warn", "--warn-rgb")):
-            rgb = W._hex_rgb(_gewaehlt(skey))
+            rgb = _hex_rgb(_gewaehlt(skey))
             if rgb:
                 v[rvar] = rgb
         if ui.get("font"):
@@ -735,7 +803,7 @@ class App:
         prof = raw if isinstance(raw, dict) else (self.panels.get(pid or "") or self.panels.get("default") or {})
         ui = {**self.theme.get("ui", {}), **(prof.get("ui") or {})}
         states = {**self.theme.get("states", {}), **(prof.get("states") or {})}
-        tabs = [t for t in (prof.get("tabs") or ui.get("tabs") or []) if W._is_tab(t)] or \
+        tabs = [t for t in (prof.get("tabs") or ui.get("tabs") or []) if _is_tab(t)] or \
             ["favoriten", "zentral", "raeume", "kategorien"]
         return {
             "id": pid or "default",
@@ -764,7 +832,7 @@ class App:
                           if isinstance(k, str) and isinstance(v, list)},
             # Sprache fuer Datum/Uhr: immer die der Konfiguration (Backend, rechts oben) -
             # keine eigene Einstellung mehr je Panel bzw. unter "Bedienung"
-            "lang": (W._clean_lang(self.theme.get("ui", {}).get("lang")) or "de"),
+            "lang": (_clean_lang(self.theme.get("ui", {}).get("lang")) or "de"),
             "fill": bool(ui.get("fill")),       # Panel-Seite fuellt grosse Screens (quadratische Kacheln)
             # Split-Screen an/aus (aus = 4"-Panel: nur die Panel-Seite, keine Pane 2, keine
             # Verdopplung). Default an; nur bei explizitem False aus.
@@ -776,11 +844,11 @@ class App:
             # Effekte (Animation, Kontrast, Lichtszenen, Animierte Symbole) stehen je Geraet
             # (devices[name].prefs, FX_KEYS) und kommen ueber prefs_msg ans Panel.
             # Eigene Screensaver-Belegung (None = bisheriger Screensaver).
-            "grid": W._grid(ui.get("grid")),      # Standardraster des Panels (2x2 / 3x3)
-            "saver": W._sanitize_saver(prof.get("saver"), W._grid(ui.get("grid"))),
+            "grid": _grid(ui.get("grid")),      # Standardraster des Panels (2x2 / 3x3)
+            "saver": _sanitize_saver(prof.get("saver"), _grid(ui.get("grid"))),
             # Dashboard-Farbverlauf: Hintergrund / Uhrzeit-Schrift ("" = feste Design-Farben)
-            "ambBg": ui.get("ambBg") if ui.get("ambBg") in W.AMBIENT_BG_MODES else "",
-            "ambClock": ui.get("ambClock") if ui.get("ambClock") in W.AMBIENT_MODES else "",
+            "ambBg": ui.get("ambBg") if ui.get("ambBg") in AMBIENT_BG_MODES else "",
+            "ambClock": ui.get("ambClock") if ui.get("ambClock") in AMBIENT_MODES else "",
         }
 
     # ---- Status-Ampel (Widget "status") ----
@@ -878,7 +946,7 @@ class App:
             acts = [{"label": "Quittieren", "cmd": "quit"}, {"label": "Unscharf", "cmd": "off"}]
         room = (self.rooms.get(c.get("room")) or {}).get("name") or ""
         return {"t": "secalarm", "id": uuid, "on": on, "kind": kind,
-                "name": W._clean(c.get("name")) or t, "room": W._clean(room), "sub": sub,
+                "name": _clean(c.get("name")) or t, "room": _clean(room), "sub": sub,
                 "uuid": ua, "secured": bool(c.get("isSecured")), "acts": acts}
 
     def sec_alarms_active(self) -> list:
@@ -890,7 +958,7 @@ class App:
         in Anzeige-Reihenfolge; leere Liste = alle)."""
         r = self._resolve_ids(raw.get("rooms"), self.rooms)
         c = self._resolve_ids(raw.get("cats"), self.cats)
-        tabs = [t for t in (raw.get("tabs") or W.VALID_TABS) if W._is_tab(t)]
+        tabs = [t for t in (raw.get("tabs") or VALID_TABS) if _is_tab(t)]
         ui = {k: v for k, v in (raw.get("ui") or {}).items()
               if k in ("iconSize", "nameSize", "subSize", "font", "fontNum", "nudgeX",
                        "dpmsOff", "reloadHours", "nightDim", "nightWake",
@@ -901,7 +969,7 @@ class App:
                        "motion", "contrast", "sceneLight", "iconAnim", "grid", "ambBg", "ambClock")}
         return {
             "title": raw.get("title") or "",
-            "tabs": tabs or list(W.VALID_TABS),
+            "tabs": tabs or list(VALID_TABS),
             "rooms": [u for u in self.rooms_with if r and u in r],
             "cats": [u for u in self.cats_with if c and u in c],
             "ui": ui,
@@ -921,12 +989,12 @@ class App:
             "tileOrder": {str(k): [u for u in v if isinstance(u, str) and u in self.controls]
                           for k, v in (raw.get("tileOrder") or {}).items()
                           if isinstance(k, str) and isinstance(v, list)},
-            "saver": W._sanitize_saver(raw.get("saver"), W._grid((raw.get("ui") or {}).get("grid"))),
-            "tabIcons": {k: ic for k, ic in ((k, W._clean_icon(v)) for k, v in (raw.get("tabIcons") or {}).items()
-                                             if W._is_tab(k)) if ic},
-            "layouts": {k: lay for k, lay in ((k, W._sanitize_layout(v, W._grid((raw.get("ui") or {}).get("grid")))) for k, v in
+            "saver": _sanitize_saver(raw.get("saver"), _grid((raw.get("ui") or {}).get("grid"))),
+            "tabIcons": {k: ic for k, ic in ((k, _clean_icon(v)) for k, v in (raw.get("tabIcons") or {}).items()
+                                             if _is_tab(k)) if ic},
+            "layouts": {k: lay for k, lay in ((k, _sanitize_layout(v, _grid((raw.get("ui") or {}).get("grid")))) for k, v in
                                               (raw.get("layouts") or {}).items()
-                                              if W._is_tab(k) and W._is_layout_tab(k)) if lay},
+                                              if _is_tab(k) and _is_layout_tab(k)) if lay},
         }
 
     def _loxone_icons(self) -> list:
@@ -963,23 +1031,23 @@ class App:
         # vor dem Ueberschreiben nach panels.json.bak kopieren (best effort; ein
         # fehlgeschlagenes Backup darf das Speichern nicht blockieren).
         try:
-            if W.PANELS_FILE.is_file():
-                W._atomic_write(W.PANELS_FILE.with_name(W.PANELS_FILE.name + ".bak"),
-                              W.PANELS_FILE.read_text(encoding="utf-8"))
+            if PANELS_FILE.is_file():
+                _atomic_write(PANELS_FILE.with_name(PANELS_FILE.name + ".bak"),
+                              PANELS_FILE.read_text(encoding="utf-8"))
         except (OSError, ValueError) as err:   # ValueError = UnicodeDecodeError bei kaputtem UTF-8
-            W.log.warning("panels.json.bak nicht geschrieben: %s", err)
-        W._atomic_write(W.PANELS_FILE,
+            log.warning("panels.json.bak nicht geschrieben: %s", err)
+        _atomic_write(PANELS_FILE,
                       json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
 
     def _write_panels(self, panels: dict) -> None:
         self._persist_panels_file(panels, self.devices)
-        self.panels = W.load_panels()
+        self.panels = load_panels()
 
     def _write_theme(self, ui: dict, categories=None) -> None:
         """Globale Darstellung in theme.json schreiben (Darstellungs-Keys ersetzen,
         uebrige Theme-Inhalte wie states/tabs bleiben erhalten). categories wird,
         wenn uebergeben, komplett ersetzt (der _comment-Schluessel bleibt)."""
-        base = W._CFGDIR
+        base = _CFGDIR
         f = base / "theme.json"
         src = f if f.is_file() else (base / "theme.example.json")   # Vorlage als Basis
         try:
@@ -987,7 +1055,7 @@ class App:
         except ValueError:
             doc = {}
         cur = doc.get("ui") if isinstance(doc.get("ui"), dict) else {}
-        for k in W.THEME_UI_KEYS:
+        for k in THEME_UI_KEYS:
             if k in ui:
                 cur[k] = ui[k]
             else:
@@ -997,8 +1065,8 @@ class App:
             keep = {k: v for k, v in (doc.get("categories") or {}).items()
                     if str(k).startswith("_")}   # _comment behalten
             doc["categories"] = {**keep, **categories}
-        W._atomic_write(f, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
-        self.theme = W.load_theme()
+        _atomic_write(f, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+        self.theme = load_theme()
         self._dirty = True   # verbundene Panels neu rendern lassen
 
     async def fetch_icon(self, path: str) -> tuple[bytes, str] | None:
@@ -1014,7 +1082,7 @@ class App:
             return None
         ctype = ctype or "application/octet-stream"
         self.icon_cache[path] = (body, ctype)
-        while len(self.icon_cache) > W.ICON_CACHE_MAX:
+        while len(self.icon_cache) > ICON_CACHE_MAX:
             self.icon_cache.pop(next(iter(self.icon_cache)))   # am laengsten unbenutzt
         return self.icon_cache[path]
 
@@ -1027,15 +1095,15 @@ class App:
         # unter der Panel-Adresse ausliefern.
         try:
             # keine Weiterleitungen folgen: sonst liesse sich die Host-Pruefung (_cover_host_ok) umgehen
-            async with self.icon_session.get(url, timeout=aiohttp.ClientTimeout(total=W.COVER_TIMEOUT),
+            async with self.icon_session.get(url, timeout=aiohttp.ClientTimeout(total=COVER_TIMEOUT),
                                              allow_redirects=False) as r:
                 ctype = r.headers.get("Content-Type", "image/jpeg")
                 if r.status != 200 or not ctype.lower().startswith("image/"):
                     return None
-                if (r.content_length or 0) > W._COVER_MAX_BYTES:
+                if (r.content_length or 0) > _COVER_MAX_BYTES:
                     return None
-                body = await r.content.read(W._COVER_MAX_BYTES + 1)
-                return None if len(body) > W._COVER_MAX_BYTES else (body, ctype)
+                body = await r.content.read(_COVER_MAX_BYTES + 1)
+                return None if len(body) > _COVER_MAX_BYTES else (body, ctype)
         except (aiohttp.ClientError, asyncio.TimeoutError):
             return None
 
@@ -1054,7 +1122,7 @@ class App:
             try:
                 data = json.loads(txt)
             except Exception:
-                W._log_once_warn(("alarm", txt[:60]), "Wecker entryList nicht als JSON parsebar: %r", txt[:200])
+                _log_once_warn(("alarm", txt[:60]), "Wecker entryList nicht als JSON parsebar: %r", txt[:200])
                 return []
         seq = data.values() if isinstance(data, dict) else data
         if not isinstance(seq, (list, tuple)) and not hasattr(seq, "__iter__"):
@@ -1071,7 +1139,7 @@ class App:
             hm = "%02d:%02d" % ((secs // 3600) % 24, (secs % 3600) // 60)
             repeat = self._alarm_repeat(e)
             # raw = Name wie in Loxone (fuer entryList/put, sonst wuerde der Eintrag umbenannt)
-            out.append({"id": str(eid), "name": W._clean(e.get("name")) or "Weckzeit", "raw": str(e.get("name") or ""), "hm": hm,
+            out.append({"id": str(eid), "name": _clean(e.get("name")) or "Weckzeit", "raw": str(e.get("name") or ""), "hm": hm,
                         "secs": secs, "modes": [str(m) for m in (e.get("modes") or [])],
                         "daily": bool(e.get("daily")), "nightLight": bool(e.get("nightLight")),
                         "active": bool(e.get("isActive")), "repeat": repeat})
@@ -1094,7 +1162,7 @@ class App:
         op = self.op_modes
         names = []
         for m in modes:
-            nm = W._clean(op.get(str(m)))
+            nm = _clean(op.get(str(m)))
             if not nm:
                 continue
             names.append(self._WD_ABBR.get(nm.lower(), nm))
@@ -1121,7 +1189,7 @@ class App:
             mid = int(float(self._state(c, "mode")))
         except (TypeError, ValueError):
             return ""
-        return modes.get(mid) or W._clean((self.op_modes or {}).get(str(mid)) or "")
+        return modes.get(mid) or _clean((self.op_modes or {}).get(str(mid)) or "")
 
     @staticmethod
     def _color_parse(raw) -> tuple:
@@ -1160,7 +1228,7 @@ class App:
         if f <= 0:
             return None
         try:
-            return W._ms_dt(f) if f > 1.0e9 else datetime(2009, 1, 1) + timedelta(seconds=f)
+            return _ms_dt(f) if f > 1.0e9 else datetime(2009, 1, 1) + timedelta(seconds=f)
         except (OverflowError, OSError, ValueError):
             return None
 
@@ -1168,7 +1236,7 @@ class App:
     def _when(dt: datetime | None) -> str:
         if not dt:
             return ""
-        d = (dt.date() - W._ms_now_dt().date()).days
+        d = (dt.date() - _ms_now_dt().date()).days
         hm = dt.strftime("%H:%M")
         return ("Heute " + hm) if d == 0 else (("Gestern " + hm) if d == -1 else dt.strftime("%d.%m. ") + hm)
 
@@ -1218,9 +1286,9 @@ class App:
 
     def _irr_save(self) -> None:
         try:
-            W._atomic_write(W.IRR_TIMER_FILE, json.dumps(self._irr_due))
+            _atomic_write(IRR_TIMER_FILE, json.dumps(self._irr_due))
         except Exception:
-            W.log.exception("Bewaesserungs-Timer nicht gespeichert")
+            log.exception("Bewaesserungs-Timer nicht gespeichert")
 
     async def _irr_check(self, now: float) -> None:
         """Faellige Zonen stoppen (alle 5 s, nur solange Eintraege existieren). Eintrag faellt
@@ -1258,9 +1326,9 @@ class App:
                 code = await self.command(ua, "stop", self._irr_pin.get(key))
                 e["tries"] = int(e.get("tries") or 0) + 1
                 if e["tries"] == 1:
-                    W.log.info("Bewaesserung %s Zone %d: Dauer abgelaufen, stop -> %s", ua, zid + 1, code)
+                    log.info("Bewaesserung %s Zone %d: Dauer abgelaufen, stop -> %s", ua, zid + 1, code)
                 elif e["tries"] == 4:   # z. B. gesicherter Baustein nach Neustart (PIN nur im Speicher)
-                    W.log.warning("Bewaesserung %s Zone %d laeuft weiter: stop nach 4 Versuchen ohne Erfolg (%s)", ua, zid + 1, code)
+                    log.warning("Bewaesserung %s Zone %d laeuft weiter: stop nach 4 Versuchen ohne Erfolg (%s)", ua, zid + 1, code)
                     await W._send_all(self, self.conn_route, {"t": "notify", "text": "Bewässerung: Zone %d läuft weiter – bitte stoppen" % (zid + 1),
                                                            "level": "warn"})
                 # Erfolg zeigt der State (Zone aus) - bis dahin alle 5 s erneut versuchen
@@ -1385,8 +1453,8 @@ class App:
             if c.get("type") != "LightControllerV2" or not c.get("subControls"):
                 continue
             cu = self._with_uuid(uuid)
-            off = W.LIGHT._off_ids(cu, self.states)
-            act = [m for m in W.LIGHT.active_moods(cu, self.states) if m not in off]
+            off = LIGHT._off_ids(cu, self.states)
+            act = [m for m in LIGHT.active_moods(cu, self.states) if m not in off]
             if len(act) != 1:                    # aus oder mehrere Szenen gemischt
                 self._sl_seen.pop(uuid, None)
                 continue
@@ -1407,9 +1475,9 @@ class App:
         if self._sl_dirty and now - self._sl_saved > 30:
             self._sl_dirty, self._sl_saved = False, now
             try:
-                W._atomic_write(W.SCENE_LIGHT_FILE, json.dumps(self.scene_light, ensure_ascii=False))
+                _atomic_write(SCENE_LIGHT_FILE, json.dumps(self.scene_light, ensure_ascii=False))
             except Exception:
-                W.log.exception("Szenen-Licht nicht gespeichert")
+                log.exception("Szenen-Licht nicht gespeichert")
 
 
     async def _dim_all(self, ua: str, delta: int) -> None:
@@ -1445,9 +1513,9 @@ class App:
         # Nur echte Bausteinbefehle durchlassen: uuid im Loxone-Format, Befehl ohne
         # Pfad-Spruenge/Query - sonst liesse sich ueber die Panel-Verbindung jede
         # beliebige Miniserver-Adresse (z.B. dev/sys/reboot) mit unserem Token aufrufen.
-        if not W._UUID_CMD_RE.match(str(uuid)) or not W._CMD_OK_RE.match(str(cmd)) or ".." in str(cmd) \
-                or W._CMD_BAD_PCT_RE.search(str(cmd)):
-            W.log.warning("Befehl abgelehnt (ungueltig): %r %r", str(uuid)[:60], str(cmd)[:60])
+        if not _UUID_CMD_RE.match(str(uuid)) or not _CMD_OK_RE.match(str(cmd)) or ".." in str(cmd) \
+                or _CMD_BAD_PCT_RE.search(str(cmd)):
+            log.warning("Befehl abgelehnt (ungueltig): %r %r", str(uuid)[:60], str(cmd)[:60])
             return None
         if self._sperre_text(uuid):
             return "423"
@@ -1473,7 +1541,7 @@ class App:
             if not (0 <= mid <= 9 and 60 <= secs <= 48 * 3600):
                 return None
             now = time.time()
-            real = f"override/{mid}/{W._s2009_irc(now + secs)}"
+            real = f"override/{mid}/{_s2009_irc(now + secs)}"
             su = W._irc_cal_arm(self, uuid, mid, secs, now, pin is not None)   # vor dem Senden: WS-Update kann vor der Antwort kommen
             res = await self.command(uuid, real, pin)
             if su and res != "200":
@@ -1495,8 +1563,8 @@ class App:
             except ValueError:
                 pass
             return "200"
-        if not W._cmd_plausible(cmd):
-            W.log.warning("Befehl abgelehnt (Wert unplausibel): %s/%s", uuid, str(cmd)[:60])
+        if not _cmd_plausible(cmd):
+            log.warning("Befehl abgelehnt (Wert unplausibel): %s/%s", uuid, str(cmd)[:60])
             return None
         cmd = W._central_cmd(self, uuid, cmd)
         try:
@@ -1521,7 +1589,7 @@ class App:
             acl = self.audio_clients.get(host) if host else None
             # AudioZoneV2: Zufall/Wiederholen/Ein/Aus kennt der Miniserver nicht (Doku) -> ueber
             # den Audioserver-Kanal, wenn er Befehle annimmt (sonst bietet die Seite sie nicht an)
-            if pid is not None and acl is not None and acl.can_send() and W._AUDIO_V2_EXTRA_RE.match(cmd) \
+            if pid is not None and acl is not None and acl.can_send() and _AUDIO_V2_EXTRA_RE.match(cmd) \
                     and (W._resolve_control_by_action(self, uuid) or {}).get("type") == "AudioZoneV2":
                 ok = await acl.player_cmd(pid, cmd)
                 return "200" if ok else None
@@ -1542,18 +1610,18 @@ class App:
                 if backend:
                     ok = await backend.command(pid, cmd)
                     return "200" if ok else None
-                W.log.warning("AudioZone-Befehl ohne Audio-Backend (uuid=%s, cmd=%s)", uuid, cmd)
+                log.warning("AudioZone-Befehl ohne Audio-Backend (uuid=%s, cmd=%s)", uuid, cmd)
                 return None
             # Miniserver: gekoppelte Zonen (Transport + roomfav-Fallback),
             # unbekannter Kopplungsstatus, roomfav/get und Nicht-Audio-Befehle.
             code, _ = await W._ms_jdev(self, f"sps/io/{uuid}/{cmd}")
             if code == "200":
-                W.log.info("cmd %s/%s", uuid, cmd)
+                log.info("cmd %s/%s", uuid, cmd)
             else:
-                W.log.warning("cmd %s/%s -> Code %s", uuid, cmd, code)
+                log.warning("cmd %s/%s -> Code %s", uuid, cmd, code)
             return code
         except Exception as err:  # Befehl darf den Server nicht killen
-            W.log.warning("cmd %s/%s fehlgeschlagen: %s", uuid, cmd, err or type(err).__name__)
+            log.warning("cmd %s/%s fehlgeschlagen: %s", uuid, cmd, err or type(err).__name__)
             return None
 
     def _on_value(self, uuid: str, value: object) -> None:
@@ -1561,7 +1629,7 @@ class App:
         self._diag_vals += 1
         self._dirty = True
         if uuid == self._mstime_uuid:
-            W._ms_set_time(value)
+            _ms_set_time(value)
         if uuid in self._irc_cal:
             W._irc_cal_check(self, uuid, value)
         if uuid in self.bell_map:
@@ -1579,7 +1647,7 @@ class App:
                 # Eigener Klingelton (falls hochgeladen) reist als fertige URL
                 # mit, damit das Panel nicht extra nachfragen muss - leer =
                 # generischer Wecker-Ton.
-                sf = W._sound_file_for(cid) if snd else None
+                sf = _sound_file_for(cid) if snd else None
                 self._pending_ring.append({"id": cid, "on": now, "sound": snd,
                                            "soundUrl": (f"/api/sound?id={cid}" if sf else None)})
             self._bell_prev[uuid] = value

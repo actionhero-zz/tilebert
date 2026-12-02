@@ -10,15 +10,27 @@ import json
 import logging
 import re
 import ssl as _ssl
+import time
+from urllib.parse import quote
+
+import aiohttp
+from loxone_api import LoxoneClient
+from loxone_api.client import LoxoneAuthError
 
 import mszeit
 from bausteine import W
-from gemeinsam import log
+from gemeinsam import (
+    _EPOCH_2009,
+    SEC_ALARM_TYPES,
+    _canon_types,
+    _config,
+    _intercom_config,
+    log,
+)
 from konfig import CFG_FILE, MS_STATE_FILE, _atomic_write, _load_cfg, _write_cfg
-from loxone_api import LoxoneClient
-from loxone_api.client import LoxoneAuthError
 from loxone_ws import (
     WS_CLOSE_NO_HAMMER,
+    LoxoneWS,
     TokenRejected,
     describe_close,
     ll_code,
@@ -26,7 +38,7 @@ from loxone_ws import (
     ll_part,
     lock_seconds,
 )
-from mszeit import _container_off, _ms_state
+from mszeit import _container_off, _irc_base_load, _ms_state, _s2009_local
 
 
 def _ms_https(port, https=None) -> bool:
@@ -251,7 +263,7 @@ def _ssl_ctx(app) -> _ssl.SSLContext:
 
 def _apply_structure(app, st: dict) -> None:
     app.controls = st.get("controls", {})
-    W._canon_types(app.controls)   # z. B. AcControl -> ACControl
+    _canon_types(app.controls)   # z. B. AcControl -> ACControl
     app.rooms = st.get("rooms", {})
     app.cats = st.get("cats", {})
     # Audioserver-Adressen fuer den Gen-2-Event-Kanal: {serverUUID: "host:port"}
@@ -326,7 +338,7 @@ def _apply_structure(app, st: dict) -> None:
             _bu = (_c.get("states") or {}).get("bell")
             if _bu:
                 app.bell_map[_bu] = _u
-        elif _c.get("type") in W.SEC_ALARM_TYPES:
+        elif _c.get("type") in SEC_ALARM_TYPES:
             _lu = (_c.get("states") or {}).get("level")
             if _lu:
                 app.sec_map[_lu] = _u
@@ -446,7 +458,7 @@ async def reconnect(app) -> int:
     """Verbindung mit (ge-aenderter) Config neu aufbauen. Gibt Control-Anzahl
     zurueck; wirft bei falschen Zugangsdaten. Alte Verbindung bleibt bei
     Fehler bestehen (neuer Client wird nur bei Erfolg uebernommen)."""
-    ms = W._config()
+    ms = _config()
     missing = [k for k in ("host", "user", "pass") if not ms.get(k)]
     if missing:
         raise ValueError(
@@ -468,7 +480,7 @@ async def reconnect(app) -> int:
         raise
     # Erfolg -> uebernehmen
     app.host, app.port = ms["host"], ms.get("port", 443)
-    W._irc_base_load(app.host)
+    _irc_base_load(app.host)
     _proto_from_cfg(app, ms)
     app.user, app.password = ms["user"], ms["pass"]
     app.verify_tls = ms.get("verify_tls", False)
@@ -486,12 +498,12 @@ async def reconnect(app) -> int:
         app._pending_reload = True
     app.states = {}
     old_is, app.icon_session = app.icon_session, \
-        W.aiohttp.ClientSession(connector=W.aiohttp.TCPConnector(ssl=_ssl_ctx(app)))
+        aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=_ssl_ctx(app)))
     app.icon_cache = {}
     app.stat_cache, app.stat2_cache, app.stat_memo = {}, {}, {}   # anderer Miniserver -> andere Verlaeufe
     app.stat_gen += 1
     old_ws, app.ws = app.ws, None   # stream_task baut WS mit neuen Daten neu auf
-    app.intercom_cfg = W._intercom_config()
+    app.intercom_cfg = _intercom_config()
     app._dirty = True
     for closer in (old_client, old_is, old_ws):
         try:
@@ -546,7 +558,7 @@ async def _open_ws(app) -> None:
     if app.ws is not None:
         with W.contextlib.suppress(Exception):
             await app.ws.close()
-    app.ws = W.LoxoneWS(host=app.host, port=app.port, user=app.user, jwt=app.jwt,
+    app.ws = LoxoneWS(host=app.host, port=app.port, user=app.user, jwt=app.jwt,
                        hash_alg=app.alg, verify_tls=app.verify_tls,
                        secure=_ms_https(app.port, app.https))
     app.ws.on_token = app._on_token_refreshed     # Token vor Ablauf erneuern (refreshjwt)
@@ -557,7 +569,7 @@ def _set_token(app, jwt: str) -> None:
     app.jwt = jwt
     app._jwt_user = app.user
     app._auth_gen += 1
-    app._auth_at = W.time.monotonic()
+    app._auth_at = time.monotonic()
 
 
 async def _replace_token(app, client, kill_old: bool) -> None:
@@ -591,9 +603,9 @@ async def _renew_token(app, seen_gen: int) -> bool:
     async with app._auth_lock:
         if app._auth_gen != seen_gen:
             return True
-        if not app.client or W.time.monotonic() - app._auth_at < TOKEN_RENEW_MIN:
+        if not app.client or time.monotonic() - app._auth_at < TOKEN_RENEW_MIN:
             return False
-        app._auth_at = W.time.monotonic()     # auch ein Fehlversuch sperrt fuer TOKEN_RENEW_MIN
+        app._auth_at = time.monotonic()     # auch ein Fehlversuch sperrt fuer TOKEN_RENEW_MIN
         try:
             # 401 kann auch fehlende Rechte heissen: dann ist das alte Token noch gueltig -> freigeben
             await _replace_token(app, app.client, kill_old=True)
@@ -615,7 +627,7 @@ async def _ms_http(app, path: str, timeout: float, renew: bool = True) -> tuple[
         headers = {"Authorization": f"Bearer {app.jwt}"} if app.jwt else {}
         async with app.icon_session.get(f"{scheme}://{app.host}:{app.port}/{path.lstrip('/')}",
                                          headers=headers,
-                                         timeout=W.aiohttp.ClientTimeout(total=timeout)) as r:
+                                         timeout=aiohttp.ClientTimeout(total=timeout)) as r:
             return r.status, await r.read(), r.headers.get("Content-Type", "")
     gen = app._auth_gen
     res = await once()
@@ -700,7 +712,7 @@ def not_permitted(app, uuid: str, cmd: str) -> bool:
     c = W._resolve_control_by_action(app, uuid) or app.controls.get(uuid) or {}
     if c.get("type") != "NfcCodeTouch" or not cmd.startswith("output/"):
         return False
-    return W.time.monotonic() >= app._pin_fail.get(uuid, (0, 0.0))[1]
+    return time.monotonic() >= app._pin_fail.get(uuid, (0, 0.0))[1]
 
 
 async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
@@ -709,12 +721,12 @@ async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
         return "423"
     # PIN-Raten bremsen: nach 5 Fehlversuchen je Baustein wachsende Sperre (1-16 min)
     fails, until = app._pin_fail.get(uuid, (0, 0.0))
-    if W.time.monotonic() < until:
+    if time.monotonic() < until:
         W.log.warning("PIN fuer %s gesperrt (zu viele Fehlversuche)", uuid)
         return "423"
     # Ein abgelaufenes Token faellt hier auf (und wird erneuert), nicht erst
     # beim ios-Aufruf: dort hiesse ein Fehler "Visu-Passwort falsch".
-    _, val = await _ms_jdev(app, f"sys/getvisusalt/{W.quote(app.user, safe='')}")
+    _, val = await _ms_jdev(app, f"sys/getvisusalt/{quote(app.user, safe='')}")
     val = ll_obj(val)              # Objekt, oder JSON-Text (Firmware-Eigenheit)
     val = val if isinstance(val, dict) else {}
     key, salt = val.get("key", ""), val.get("salt", "")
@@ -736,7 +748,7 @@ async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
         pass        # PIN stimmte, Benutzer gerade nicht berechtigt (NFC output/<n>): kein Fehlversuch
     else:
         fails += 1
-        app._pin_fail[uuid] = (fails, W.time.monotonic() + (60 * 2 ** min(fails - 5, 4) if fails >= 5 else 0))
+        app._pin_fail[uuid] = (fails, time.monotonic() + (60 * 2 ** min(fails - 5, 4) if fails >= 5 else 0))
     return code
 
 
@@ -761,7 +773,7 @@ def _irc_cal_check(app, su: str, value: object) -> None:
     uuid, mid, secs, sent_at, secured = app._irc_cal.get(su) or (None, 0, 0, 0.0, True)
     if uuid is None:
         return
-    if W.time.time() - sent_at > 120:
+    if time.time() - sent_at > 120:
         app._irc_cal.pop(su, None)
         return
     ents = ll_obj(value) if isinstance(value, str) else value
@@ -769,10 +781,10 @@ def _irc_cal_check(app, su: str, value: object) -> None:
         start = int(float(ents[0]["start"]))
     except (TypeError, ValueError, KeyError, IndexError):
         return              # (noch) kein Eintrag: auf das naechste Update warten
-    if start < W._s2009_local(sent_at) - 900 and start < int(sent_at) - W._EPOCH_2009 - 900:
+    if start < _s2009_local(sent_at) - 900 and start < int(sent_at) - _EPOCH_2009 - 900:
         return              # alter Eintrag (Override von vorher): auf den neuen warten
     app._irc_cal.pop(su, None)
-    loc, utc = W._s2009_local(sent_at), int(sent_at) - W._EPOCH_2009
+    loc, utc = _s2009_local(sent_at), int(sent_at) - _EPOCH_2009
     if loc == utc:
         return
     base = "local" if abs(start - loc) <= abs(start - utc) else "utc"
@@ -784,7 +796,7 @@ def _irc_cal_check(app, su: str, value: object) -> None:
         mszeit._irc_base_set(base)
         _irc_base_store(app.host, base)
         if not secured:
-            rest = int(sent_at + secs - W.time.time())
+            rest = int(sent_at + secs - time.time())
             if rest >= 60:
                 app._spawn(app.command(uuid, f"__ircov/{mid}/{rest}"))
         else:
@@ -827,12 +839,12 @@ async def stream_task(app) -> None:
                 except Exception:
                     W.log.exception("Struktur-Refresh beim Reconnect uebersprungen")
                 await _connect_ws(app)    # WS neu (Settings-Reconnect / nach Abriss)
-            connected_at = W.time.monotonic()
+            connected_at = time.monotonic()
             auth_retry = 0                  # Anmeldung hat funktioniert
             app._proto_redetect = True     # nach dem naechsten Fehler darf wieder einmal erkannt werden
             app._retry_now.clear()
             app.ms_reason, app.ms_next_retry = "", 0.0
-            app.ms_up, app.ms_up_since = True, W.time.time()
+            app.ms_up, app.ms_up_since = True, time.time()
             ws = app.ws
             await ws.stream(app._on_value, app._on_weather)
             code = getattr(ws, "close_code", None)
@@ -845,8 +857,8 @@ async def stream_task(app) -> None:
             raise
         except Exception as err:
             if app.ms_up:
-                app.ms_up, app.ms_down_since = False, W.time.time()
-            if connected_at is not None and W.time.monotonic() - connected_at >= W.MS_RETRY[-1]:
+                app.ms_up, app.ms_down_since = False, time.time()
+            if connected_at is not None and time.monotonic() - connected_at >= W.MS_RETRY[-1]:
                 retry = 0
             connected_at = None
             close_code = getattr(app.ws, "close_code", None) if app.ws else None
@@ -895,7 +907,7 @@ async def stream_task(app) -> None:
                 # beim naechsten Versuch (nach der Pause) EINMAL neu erkennen, bis wieder verbunden
                 app._proto_ok, app._proto_redetect = False, False
             app.ms_reason = _ms_reason_code(rejected, close_code, oos)
-            app.ms_next_retry = W.time.time() + wait
+            app.ms_next_retry = time.time() + wait
             # Pause, aber durch reconnect() (neue Zugangsdaten) jederzeit abbrechbar.
             try:
                 await W.asyncio.wait_for(app._retry_now.wait(), timeout=wait)
@@ -910,18 +922,18 @@ async def ms_sysinfo(app) -> dict:
     """Systemwerte des Miniservers fuer die Startseite, hoechstens alle 30 s
     abgefragt: Firmware, CPU-Last, Tasks und die Antwortzeit (ms) der
     CPU-Abfrage. Fehlende Werte (aeltere/neuere Firmware) bleiben weg."""
-    now = W.time.monotonic()
+    now = time.monotonic()
     if not app.ms_up or now - app._msinfo_t < 30:
         return app._msinfo if app.ms_up else {}
     app._msinfo_t = now
 
     async def one(path: str):
-        t0 = W.time.monotonic()
+        t0 = time.monotonic()
         try:
             code, val = await _ms_jdev(app, path, timeout=3, renew=False)
         except Exception:
             return None, None
-        ms = round((W.time.monotonic() - t0) * 1000)
+        ms = round((time.monotonic() - t0) * 1000)
         return (str(val).strip() if code == "200" and val not in (None, "") else None), ms
 
     keys = (("cpu", "sys/cpu"), ("tasks", "sys/numtasks"), ("fw", "cfg/version"))
@@ -936,4 +948,4 @@ async def ms_sysinfo(app) -> dict:
 def ms_ok(app, now: float | None = None) -> bool:
     """Miniserver fuer die Panels erreichbar? Kurze Abbrueche (Reconnect,
     Token-Erneuerung) bis MS_OFFLINE_GRACE zaehlen noch als erreichbar."""
-    return app.ms_up or (now or W.time.time()) - app.ms_down_since < MS_OFFLINE_GRACE
+    return app.ms_up or (now or time.time()) - app.ms_down_since < MS_OFFLINE_GRACE

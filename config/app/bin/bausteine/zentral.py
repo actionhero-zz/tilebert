@@ -3,6 +3,8 @@ Aus App._control_item_build verschoben; app ist die
 App (frueher self), W die Modulnamen aus webvisu (Konstanten, Helfer)."""
 from __future__ import annotations
 
+from gemeinsam import LIGHT
+
 from . import W, kachel, kachel_wenn  # noqa: F401
 
 
@@ -13,7 +15,7 @@ def kachel_zentral(app, uuid, c, it, t):
     n = 0
     n2 = len(muuids)
     if t == "CentralLightController":
-        n = sum(1 for mu in muuids if W.LIGHT.render(app._with_uuid(mu), app.states)["on"])
+        n = sum(1 for mu in muuids if LIGHT.render(app._with_uuid(mu), app.states)["on"])
         it["sublabel"] = W._central_sum(t, n, n2)
     elif t == "CentralAudioZone":
         n = sum(1 for mu in muuids if W._audio_playing(app, app.controls[mu]))

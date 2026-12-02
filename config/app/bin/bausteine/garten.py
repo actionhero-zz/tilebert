@@ -4,6 +4,10 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import time
+
+from gemeinsam import _clean
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -64,7 +68,7 @@ def _irr_view(app, uuid: str, c: dict, route: dict) -> dict:
         left = (app._irr_due.get(f"{ua}|{zid}") or {}).get("end")
         if running:
             run_name = run_name or label
-            row["sub"] = "läuft" + (f" · noch {app._dur(left - W.time.time())}" if left and left > W.time.time() else "")
+            row["sub"] = "läuft" + (f" · noch {app._dur(left - time.time())}" if left and left > time.time() else "")
             row["btn"] = {"icon": "stop", "label": "Stopp", "on": True, "cmd": {"uuid": ua, "cmd": "stop"}}
         else:
             row["sub"] = f"Standard {dmin} min" if dur else ""
@@ -85,4 +89,4 @@ def _irr_view(app, uuid: str, c: dict, route: dict) -> dict:
     blocks.append({"k": "row", "act": True, "cells": [
         {"label": "Trotz Regen starten" if rain else "Alle starten", "cmd": {"uuid": ua, "cmd": "startForce" if rain else "start"}},
         {"label": "Alle stoppen", "on": cz != -1, "cmd": {"uuid": ua, "cmd": "stop"}}]})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}

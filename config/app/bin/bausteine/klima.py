@@ -4,7 +4,30 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import json
+from datetime import datetime, timedelta
+
 import mszeit
+from gemeinsam import (
+    _EPOCH_2009,
+    IRC1_BETRIEBSARTEN,
+    IRC1_ECO,
+    IRC1_KOMFORT_HEIZEN,
+    IRC1_KOMFORT_KUEHLEN,
+    IRC1_KUEHL_MODI,
+    IRC1_MANUELL,
+    IRC1_MANUELL_MODI,
+    IRC1_NUR_HEIZEN,
+    IRC1_NUR_KUEHLEN,
+    IRC1_TEMPS,
+    IRC1_TIMER_S,
+    IRC2_BETRIEBSARTEN,
+    IRC2_MANUELL,
+    IRC_OVERRIDE_S,
+    _clean,
+    _kurz_modus,
+)
+from mszeit import _ms_dt, _ms_now_dt
 
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
@@ -22,7 +45,7 @@ def kachel_iroomcontrollerv2_iroomcontroller(app, uuid, c, it, t):
         glow, win, prep = z["glow"], z["win"], z["prep"]
     else:
         z1 = _irc1(app, c)
-        ta, tv, nm = app._num(app._state(c, "tempActual")), app._num(app._state(c, "tempTarget")), W._kurz_modus(z1["name"] or "")
+        ta, tv, nm = app._num(app._state(c, "tempActual")), app._num(app._state(c, "tempTarget")), _kurz_modus(z1["name"] or "")
         glow, win, prep = _irc1_glow(app, c, z1), bool(app._state(c, "openWindow")), 0
     parts = [f"{app._fmt_num(ta, '%.1f')}°"] if ta is not None else []
     if nm or tv is not None:
@@ -151,7 +174,7 @@ def detail_accontrol(app, uuid, c, t, route, tab, reihe):
                                  "b": cur_t, "st": 0.5, "mn": lo, "mx": hi, "cmd": {"uuid": ua, "tmpl": "setTarget/{v}"}}]},
         {"k": "row", "cells": [{"label": "Ein", "on": on, "cmd": {"uuid": ua, "cmd": "off" if on else "on"}}] + row2},
     ]
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": blocks}
 
 
@@ -166,7 +189,7 @@ def _json_list_map(app, c: dict, name: str) -> dict:
     """State-Wert = JSON-Array [{id,name}] -> {id:name}."""
     raw = app._state(c, name)
     try:
-        arr = W.json.loads(raw) if isinstance(raw, str) else raw
+        arr = json.loads(raw) if isinstance(raw, str) else raw
     except (ValueError, TypeError):
         return {}
     return {int(x["id"]): x.get("name") for x in (arr or [])
@@ -183,7 +206,7 @@ def _irc_modes(app, c: dict) -> dict:
     """IRoomControllerV2: Temperatur-/Timer-Modi aus details.timerModes ->
     {id: Name} (z. B. 0=Eco, 1=Komfort, 2=Gebaeudeschutz)."""
     tm = (c.get("details") or {}).get("timerModes") or []
-    return {int(m["id"]): W._clean(m.get("name"))
+    return {int(m["id"]): _clean(m.get("name"))
             for m in tm if isinstance(m, dict) and m.get("id") is not None}
 
 
@@ -208,7 +231,7 @@ def _irc_end_dt(end):
         return None
     if e <= 0:
         return None
-    return W._ms_dt(e + W._EPOCH_2009) if mszeit._IRC_BASE == "utc" else W.datetime(2009, 1, 1) + W.timedelta(seconds=e)
+    return _ms_dt(e + _EPOCH_2009) if mszeit._IRC_BASE == "utc" else datetime(2009, 1, 1) + timedelta(seconds=e)
 
 
 def _plan_at(plan: dict, m: int):
@@ -291,14 +314,14 @@ def _irc2(app, c: dict) -> dict:
     # und der Miniserver leert overrideEntries selbst.
     end_dt = _irc_end_dt(ent.get("end")) if ent else None
     ov = ent is not None and reason not in (6, 7)          # Vorheizen ist kein Override
-    name = W._kurz_modus(modes.get(am)) if am in modes else {3: "Manuell", 4: "Aus"}.get(am, "")
+    name = _kurz_modus(modes.get(am)) if am in modes else {3: "Manuell", 4: "Aus"}.get(am, "")
     hum = n("humidityActual")
     return {"modes": modes, "ta": ta, "tt": tt, "am": am, "opm": opm, "heat_ok": heat_ok, "cool_ok": cool_ok,
             "single": single, "comfort": comfort, "kc": kc, "ccool": ccool, "tol": tol, "mino": mino,
             "lo": lo, "hi": hi, "win": win, "aus": aus, "prep": prep, "glow": glow, "ov": ov,
             # von Hand: Doku overrideEntries.isTimer ("timer has been started via the app"); fehlt das Feld, Grund 0/3/4/5
             "man": ov and (bool(ent.get("isTimer")) if "isTimer" in ent else reason in app.IRC_MANUAL_REASONS), "reason": reason,
-            "src": W._clean((ent or {}).get("source")) if ent else "",
+            "src": _clean((ent or {}).get("source")) if ent else "",
             "end": end_dt, "name": name,
             "hum": hum if hum is not None and hum > 0 else None,
             "frost": n("frostProtectTemperature")}
@@ -316,7 +339,7 @@ def _irc2_target(app, z: dict, kind: str):
 def _irc2_lines(app, z: dict, plan: dict | None) -> tuple[str, str, str, str]:
     """(Zustandszeile, Punktfarbe, Fusszeile, Text fuer den Override-Chip)."""
     deg = lambda v: f"{app._fmt_num(v, '%.1f')}°"
-    now = W._ms_now_dt()
+    now = _ms_now_dt()
     m = now.hour * 60 + now.minute
     name = z["name"]
     dot = "comfort" if z["am"] == 1 else ("eco" if z["am"] == 0 else "other")
@@ -443,12 +466,12 @@ def _irc2_view(app, c: dict, route: dict) -> dict:
     # Gedrueckt ist, was gerade gilt: ein Modus nur bei Override von Hand, sonst Zeitplan.
     if z["modes"]:
         order = sorted(z["modes"].items(), key=lambda x: (0 if "komfort" in (x[1] or "").lower() else 1, x[0]))
-        cells = [{"label": W._kurz_modus(nm), "on": z["man"] and mid == z["am"],
-                  "cmd": {"uuid": ua, "cmd": f"__ircov/{mid}/{W.IRC_OVERRIDE_S}"}}
+        cells = [{"label": _kurz_modus(nm), "on": z["man"] and mid == z["am"],
+                  "cmd": {"uuid": ua, "cmd": f"__ircov/{mid}/{IRC_OVERRIDE_S}"}}
                  for mid, nm in order if "schutz" not in (nm or "").lower()]
         cells.append({"label": "Zeitplan", "on": not z["man"], "cmd": {"uuid": ua, "cmd": "stopOverride"}})
         blocks.append({"k": "row", "cells": cells})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 def _irc1_view(app, c: dict, route: dict) -> dict:
@@ -474,10 +497,10 @@ def _irc1_view(app, c: dict, route: dict) -> dict:
     if art:
         chip["menu"] = art["menu"]
     win = bool(app._state(c, "openWindow"))
-    name = W._kurz_modus(z["name"] or "")
+    name = _kurz_modus(z["name"] or "")
     bits = []
     if name:
-        bits.append(f"{name} bis {app._hm_rel(W._ms_now_dt() + W.timedelta(seconds=int(rest)))}" if timer else name)
+        bits.append(f"{name} bis {app._hm_rel(_ms_now_dt() + timedelta(seconds=int(rest)))}" if timer else name)
     mm = int(n("manualMode") or 0)
     if timer and mm in (1, 2, 3):
         bits.append("von Hand")
@@ -494,22 +517,22 @@ def _irc1_view(app, c: dict, route: dict) -> dict:
             it.update(minus={"uuid": ua, "cmd": f"settemp/{ix}/{v - 0.5:.1f}"},
                       plus={"uuid": ua, "cmd": f"settemp/{ix}/{v + 0.5:.1f}"},
                       b=round(v, 2), st=0.5, cmd={"uuid": ua, "tmpl": f"settemp/{ix}/" + "{v}"})
-            if ix != W.IRC1_MANUELL and z["ix"] != z["komfort_ix"]:
+            if ix != IRC1_MANUELL and z["ix"] != z["komfort_ix"]:
                 sub.append(f"Komfort {deg(v)}")      # sichtbar machen, was -/+ verstellt
         sets.append(it)
     card = {"k": "setp", "card": True, "items": sets,
-            "st": {"text": " · ".join(bits), "dot": "comfort" if z["ix"] == z["komfort_ix"] else ("eco" if z["ix"] == W.IRC1_ECO else "other")}}
+            "st": {"text": " · ".join(bits), "dot": "comfort" if z["ix"] == z["komfort_ix"] else ("eco" if z["ix"] == IRC1_ECO else "other")}}
     if sub:
         card["sub"] = " · ".join(sub)
     blocks.append(card)
     blocks.append({"k": "row", "cells": [
         {"label": "Komfort", "on": timer and z["ix"] == z["komfort_ix"],
-         "cmd": {"uuid": ua, "cmd": f"starttimer/{z['komfort_ix']}/{W.IRC1_TIMER_S}"}},
-        {"label": W.IRC1_TEMPS[W.IRC1_ECO], "on": timer and z["ix"] == W.IRC1_ECO,
-         "cmd": {"uuid": ua, "cmd": f"starttimer/{W.IRC1_ECO}/{W.IRC1_TIMER_S}"}},
+         "cmd": {"uuid": ua, "cmd": f"starttimer/{z['komfort_ix']}/{IRC1_TIMER_S}"}},
+        {"label": IRC1_TEMPS[IRC1_ECO], "on": timer and z["ix"] == IRC1_ECO,
+         "cmd": {"uuid": ua, "cmd": f"starttimer/{IRC1_ECO}/{IRC1_TIMER_S}"}},
         {"label": "Zeitplan", "on": not timer, "cmd": {"uuid": ua, "cmd": "stoptimer"}},
     ]})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 def _irc1_glow(app, c: dict, z: dict) -> str:
@@ -547,17 +570,17 @@ def _irc1(app, c: dict) -> dict:
 
     mode = num("mode")
     mode = int(mode) if mode is not None else None
-    kuehlen = mode in W.IRC1_KUEHL_MODI
+    kuehlen = mode in IRC1_KUEHL_MODI
     ix = num("currCoolTempIx" if kuehlen else "currHeatTempIx")
     ix = int(ix) if ix is not None else None
-    komfort_ix = W.IRC1_KOMFORT_KUEHLEN if kuehlen else W.IRC1_KOMFORT_HEIZEN
-    if mode in W.IRC1_MANUELL_MODI:
-        stell_ix, stell = W.IRC1_MANUELL, num("tempTarget")
+    komfort_ix = IRC1_KOMFORT_KUEHLEN if kuehlen else IRC1_KOMFORT_HEIZEN
+    if mode in IRC1_MANUELL_MODI:
+        stell_ix, stell = IRC1_MANUELL, num("tempTarget")
     else:
         stell_ix = komfort_ix
         stell = _irc1_temp(app, c, komfort_ix) if _irc1_absolut(c, komfort_ix) else None
     prep = 1 if (num("valveHeat") or 0) > 0 else (-1 if (num("valveCool") or 0) > 0 else 0)
-    return {"kuehlen": kuehlen, "ix": ix, "name": W.IRC1_TEMPS.get(ix), "stell_ix": stell_ix,
+    return {"kuehlen": kuehlen, "ix": ix, "name": IRC1_TEMPS.get(ix), "stell_ix": stell_ix,
             "stell": stell, "komfort_ix": komfort_ix, "prep": prep}
 
 
@@ -578,13 +601,13 @@ def _irc_betriebsart(app, c: dict) -> tuple[dict | None, str | None]:
     except (TypeError, ValueError):
         cur = None
     if v2:
-        arten, befehl, manuell = W.IRC2_BETRIEBSARTEN, "setOperatingMode", W.IRC2_MANUELL
+        arten, befehl, manuell = IRC2_BETRIEBSARTEN, "setOperatingMode", IRC2_MANUELL
         markiert = cur
     else:
         nur = (c.get("details") or {}).get("restrictedToMode")
-        weg = {W.IRC1_NUR_KUEHLEN: {3, 5}, W.IRC1_NUR_HEIZEN: {4, 6}}.get(nur, set())
-        arten = {n: nm for n, nm in W.IRC1_BETRIEBSARTEN.items() if n not in weg}
-        befehl, manuell = "mode", W.IRC1_MANUELL_MODI
+        weg = {IRC1_NUR_KUEHLEN: {3, 5}, IRC1_NUR_HEIZEN: {4, 6}}.get(nur, set())
+        arten = {n: nm for n, nm in IRC1_BETRIEBSARTEN.items() if n not in weg}
+        befehl, manuell = "mode", IRC1_MANUELL_MODI
         markiert = 0 if cur in (1, 2) else cur
     zelle = {"label": "Betriebsart", "menu": [
         {"label": nm, "on": n == markiert, "cmd": {"uuid": ua, "cmd": f"{befehl}/{n}"}}
@@ -625,7 +648,7 @@ def _vent_view(app, c: dict, route: dict) -> dict:
     cur = app._state(c, "mode")
     if cur is None:
         cur = app._state(c, "activeMode")
-    mname = next((W._clean(m.get("name")) for m in modes if str(m.get("id")) == str(cur)), "")
+    mname = next((_clean(m.get("name")) for m in modes if str(m.get("id")) == str(cur)), "")
     mid = cur if cur is not None else (modes[0]["id"] if modes else 0)
     try:
         mid = int(float(mid))
@@ -651,17 +674,17 @@ def _vent_view(app, c: dict, route: dict) -> dict:
     except (TypeError, ValueError):
         atp = -2
     until = app._ts_any(app._state(c, "overwriteUntil"))
-    timer_on = atp != -2 and until is not None and until > W._ms_now_dt()
+    timer_on = atp != -2 and until is not None and until > _ms_now_dt()
     blocks = [{"k": "ist", "text": f"{spd} %", "minus": man(spd - 10), "plus": man(spd + 10)}]
     line = " · ".join(bits)
     if timer_on:
-        pn = "Manuell" if atp == -1 else W._clean((profs[atp] if 0 <= atp < len(profs) else {}).get("name")) or "Timer"
-        rest = int((until - W._ms_now_dt()).total_seconds())
+        pn = "Manuell" if atp == -1 else _clean((profs[atp] if 0 <= atp < len(profs) else {}).get("name")) or "Timer"
+        rest = int((until - _ms_now_dt()).total_seconds())
         line = " · ".join(x for x in (pn, "noch " + app._dur(rest), mname) if x)
     ml = {"k": "mline", "text": line}
     info = app._json_state(c, "controlInfo")
     if isinstance(info, dict) and int(app._num(info.get("level"), 0) or 0) > 0:
-        ml["text"] = W._clean(info.get("title")) or "Hinweis"
+        ml["text"] = _clean(info.get("title")) or "Hinweis"
         dt = {1: "crit", 2: "glow"}.get(int(app._num(info.get("level"), 0)))   # 1 Fehler, 2 Warnung, 3 Info
         if dt:
             ml["dot"] = dt
@@ -671,22 +694,22 @@ def _vent_view(app, c: dict, route: dict) -> dict:
     for i, p in enumerate(profs[:3]):
         sp = p.get("speed") if isinstance(p.get("speed"), dict) else {}
         pm = int(app._num(p.get("defaultMode", (p.get("modes") or [mid])[0] if p.get("modes") else mid), mid))
-        seg.append({"label": W._clean(p.get("name")) or f"Profil {i + 1}", "on": timer_on and atp == i,
+        seg.append({"label": _clean(p.get("name")) or f"Profil {i + 1}", "on": timer_on and atp == i,
                     "cmd": {"uuid": ua, "cmd": f"setTimer/{int(app._num(p.get('interval'), 900))}/"
                                                f"{int(app._num(sp.get('value'), spd))}/{pm}/{i}"}})
     if seg:
         blocks.append({"k": "mseg", "items": seg})
     cells = []
     if modes:
-        cells.append({"label": "Modus", "menu": [{"label": W._clean(m.get("name")) or str(m.get("id")),
+        cells.append({"label": "Modus", "menu": [{"label": _clean(m.get("name")) or str(m.get("id")),
                                                   "on": str(m.get("id")) == str(cur), "cmd": man(spd, m.get("id"))}
                                                  for m in modes]})
     cells.append({"label": "Automatik", "on": not timer_on, "cmd": {"uuid": ua, "cmd": "setTimer/0"}})
     if isinstance(info, dict) and isinstance(info.get("action"), dict) and info["action"].get("cmd"):
-        cells.append({"label": W._clean(info["action"].get("name")) or "Quittieren",
+        cells.append({"label": _clean(info["action"].get("name")) or "Quittieren",
                       "cmd": {"uuid": ua, "cmd": str(info["action"]["cmd"])}})
     blocks.append({"k": "row", "act": True, "cells": cells})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 def _klima_einheiten(app, c):
@@ -697,10 +720,10 @@ def _klima_einheiten(app, c):
         ec = app.controls.get(u) if isinstance(u, str) else None
         if ec:
             out.append({"uuid": u, "demand": bool(e.get("demand")),
-                        "name": W._clean(ec.get("name")), "typ": ec.get("type"), "room": ec.get("room")})
+                        "name": _clean(ec.get("name")), "typ": ec.get("type"), "room": ec.get("room")})
     names = [e["name"] for e in out]
     for e in out:
-        room = W._clean((app.rooms.get(e["room"]) or {}).get("name"))
+        room = _clean((app.rooms.get(e["room"]) or {}).get("name"))
         if names.count(e["name"]) > 1 and room:
             e["name"] += f" ({room})"
     return out
@@ -763,4 +786,4 @@ def _ccus_view(app, c: dict, route: dict) -> dict:
     if not (ci & 1):   # Doku: details.connectedInputs Bit 0 = Modus per Logik -> dann nicht stellbar
         blocks.append({"k": "mseg", "items": [{"label": nm, "on": mode == m, "cmd": {"uuid": ua, "cmd": f"setMode/{m}"}}
                                               for m, nm in app.CCUS_MODES]})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}

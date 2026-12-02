@@ -4,6 +4,11 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import re
+from urllib.parse import quote
+
+from gemeinsam import SAUNA_MODES, _clean
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -19,8 +24,8 @@ def kachel_sauna(app, uuid, c, it, t):
         if tt is not None:
             sub += f" → {app._fmt_num(tt, '%.0f')} °C"
         md = app._state(c, "mode")
-        if isinstance(md, (int, float)) and int(md) in W.SAUNA_MODES and int(md) != 0:
-            sub += f" · {W.SAUNA_MODES[int(md)]}"
+        if isinstance(md, (int, float)) and int(md) in SAUNA_MODES and int(md) != 0:
+            sub += f" · {SAUNA_MODES[int(md)]}"
     if (c.get("details") or {}).get("hasVaporizer") and app._state(c, "lessWater"):
         it["tone"] = "warn"
     if app._state(c, "error") or app._state(c, "saunaError"):
@@ -75,8 +80,8 @@ def _sauna_view(app, c: dict, route: dict) -> dict:
     err = app._state(c, "error") or app._state(c, "saunaError")
     md = app._state(c, "mode")
     bits = []
-    if isinstance(md, (int, float)) and int(md) in W.SAUNA_MODES and int(md) != 0 and det.get("hasVaporizer"):
-        bits.append(W.SAUNA_MODES[int(md)])
+    if isinstance(md, (int, float)) and int(md) in SAUNA_MODES and int(md) != 0 and det.get("hasVaporizer"):
+        bits.append(SAUNA_MODES[int(md)])
     bits.append("Störung" if err else ("heizt auf" if app._state(c, "power") else
                                        ("Trocknung" if app._state(c, "drying") else
                                         ("Lüftet" if app._state(c, "fan") else ("bereit" if act else "aus")))))
@@ -114,14 +119,14 @@ def _sauna_view(app, c: dict, route: dict) -> dict:
     cells = [{"label": "Ein", "on": act, "cmd": {"uuid": ua, "cmd": "off" if act else "on"}}]   # Ein-Taste schaltet um (aktiv = an)
     if det.get("hasVaporizer"):
         cells.append({"label": "Programm", "menu": [{"label": nm, "on": isinstance(md, (int, float)) and int(md) == n,
-                                                     "cmd": {"uuid": ua, "cmd": f"mode/{n}"}} for n, nm in W.SAUNA_MODES.items() if n]})   # 0 = Aus (Doku)
+                                                     "cmd": {"uuid": ua, "cmd": f"mode/{n}"}} for n, nm in SAUNA_MODES.items() if n]})   # 0 = Aus (Doku)
     if tt_tot or tr:
         cells.append({"label": "Timer", "on": bool(tr), "cmd": {"uuid": ua, "cmd": "starttimer"}})
     if act:
         fan = bool(app._state(c, "fan"))
         cells.append({"label": "Lüften", "on": fan, "cmd": {"uuid": ua, "cmd": "fanoff" if fan else "fanon"}})
     blocks.append({"k": "row", "act": True, "cells": cells})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 # Touch & Grill
@@ -136,7 +141,7 @@ def _steak_view(app, c: dict, route: dict) -> dict:
         si = info[i] if i < len(info) and isinstance(info[i], dict) else {}
         if si and si.get("connected") is False:
             continue
-        nm = W._clean(si.get("name")) or f"Fühler {i + 1}"
+        nm = _clean(si.get("name")) or f"Fühler {i + 1}"
         tv = app._num(cur[i] if i < len(cur) else None)
         tg = app._num(si.get("target"))
         if tg is None:
@@ -144,8 +149,8 @@ def _steak_view(app, c: dict, route: dict) -> dict:
         row = {"id": f"s{i}", "icon": "flame", "label": nm, "on": tv is not None,
                "sub": f"Ziel {app._fmt_num(tg, '%.0f')} °C" if tg is not None else "",
                "val": f"{app._fmt_num(tv, '%.0f')} °C" if tv is not None else "–", "vc": "b"}
-        if tg is not None and not W.re.search(r"[/?#\\]|\.\.", str(si.get("name") or nm)):   # Name muss mit; nicht uebertragbar -> nur Anzeige
-            raw = W.quote(str(si.get("name") or nm), safe="").replace("~", "%7E")
+        if tg is not None and not re.search(r"[/?#\\]|\.\.", str(si.get("name") or nm)):   # Name muss mit; nicht uebertragbar -> nur Anzeige
+            raw = quote(str(si.get("name") or nm), safe="").replace("~", "%7E")
             row["btns"] = [{"icon": "minus", "label": "Ziel −1", "cmd": {"uuid": ua, "cmd": f"setSensor/{i}/{int(tg) - 1}/{raw}"}},
                            {"icon": "plus", "label": "Ziel +1", "cmd": {"uuid": ua, "cmd": f"setSensor/{i}/{int(tg) + 1}/{raw}"}}]
         rows.append(row)
@@ -175,4 +180,4 @@ def _steak_view(app, c: dict, route: dict) -> dict:
     if al or app._state(c, "yellowAlarmActive") or app._state(c, "greenAlarmActive") or app._state(c, "timerAlarmActive"):
         cells.insert(0, {"label": "Alarm aus", "cmd": {"uuid": ua, "cmd": "quitAlarm"}})
     blocks.append({"k": "row", "act": True, "cells": cells})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}

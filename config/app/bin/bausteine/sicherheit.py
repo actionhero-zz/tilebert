@@ -4,6 +4,23 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import json
+import re
+from urllib.parse import unquote
+
+from gemeinsam import (
+    _EPOCH_2009,
+    AAL_STATUS,
+    NFC_DENIED,
+    NFC_HIST_MAX,
+    NFC_MEDIUM,
+    _clean,
+    _nach_reihe,
+    _presence_de,
+    log,
+)
+from mszeit import _ms_dt, _ms_now_dt
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -21,7 +38,7 @@ def kachel_aalemergency(app, uuid, c, it, t):
     if stt == 1:
         it["anim"] = "ring"
     it.update(icon="alarm", on=stt == 1, tone=("crit" if stt == 1 else ("warn" if stt == 3 else None)),   # Bereit = Ruhe, neutral; pausiert = Hinweis
-              nav={"view": "control", "id": uuid}, sublabel=W.AAL_STATUS.get(stt, "Bereit"))
+              nav={"view": "control", "id": uuid}, sublabel=AAL_STATUS.get(stt, "Bereit"))
 
 
 @kachel("NfcCodeTouch", rang=27)
@@ -37,7 +54,7 @@ def kachel_nfccodetouch(app, uuid, c, it, t):
 @kachel("PresenceDetector", rang=31)
 def kachel_presencedetector(app, uuid, c, it, t):
     on = bool(app._state(c, "active"))
-    itxt = W._presence_de(app._text(c, "infoText"))
+    itxt = _presence_de(app._text(c, "infoText"))
     it.update(icon="info", on=on,
               sublabel=(itxt if itxt and itxt.lower() not in ("an", "aus")
                         else ("Anwesend" if on else "Abwesend")))
@@ -94,17 +111,17 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
         except (ValueError, TypeError):
             b = 0
         ent = {"id": f"{uuid}:{i}", "icon": "blind", "on": bool(b & 6),
-               "label": W._clean(w.get("name") or f"Fenster {i + 1}"),
+               "label": _clean(w.get("name") or f"Fenster {i + 1}"),
                "val": wtext(b)}
         # Nur der Raum (Loxone: window.room = Raum-UUID), sonst der Einbauort
-        ent["room"] = (W._clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
-            or W._clean(w.get("installPlace"))
+        ent["room"] = (_clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
+            or _clean(w.get("installPlace"))
         items.append(ent)
     # Offene zuerst, dann gekippte, dann der Rest (sonst Loxone-Reihenfolge),
     # in der beim Aufruf gemerkten Reihenfolge (route reihe, aufruf_route):
     # schliesst jemand ein Fenster, springt keine Zeile mehr weg
     reihe = route.get("reihe")
-    folge = W._nach_reihe(list(range(len(items))),
+    folge = _nach_reihe(list(range(len(items))),
                         reihe if isinstance(reihe, list) else W._fenster_reihe(app, c))
     items = [items[i] for i in folge]
     # Sammel-Ueberwachung: ist ein Eintrag selbst eine Fensterueberwachung
@@ -125,7 +142,7 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
     blocks = [{"k": "big", "text": big}, {"k": "status", "text": sub}]
     if rows:
         blocks.append({"k": "scenes", "items": rows})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "blocks": blocks}
 
 
 @detail("SmokeAlarm", rang=21)
@@ -148,7 +165,7 @@ def detail_presencedetector(app, uuid, c, t, route, tab, reihe):
     on = bool(app._state(c, "active"))
     itxt = app._text(c, "infoText")
     if itxt:
-        itxt = W._presence_de(itxt)
+        itxt = _presence_de(itxt)
     # Wortlaut der App: "Präsenz aktiv" / "Keine Präsenz", dazu "Aktiv seit 09:24 Uhr"
     # (State activeSince, Doku v16). "Deaktivieren bis"/"Präsenz beenden" stehen nicht in der Doku.
     since = app._ts_any(app._state(c, "activeSince")) if on else None
@@ -166,7 +183,7 @@ def detail_alarm(app, uuid, c, t, route, tab, reihe):
     # Verzoegerung: armedAt (Unix-Zeit, Doku ab 13.0; armedDelay ist veraltet) in der Zukunft
     at = app._num(app._state(c, "armedAt"), 0) or 0
     atd = app._ts_any(at) if at else None
-    delay = bool(atd and atd > W._ms_now_dt()) or bool(app._state(c, "armedDelay") or 0)
+    delay = bool(atd and atd > _ms_now_dt()) or bool(app._state(c, "armedDelay") or 0)
     # Wie die App: nur die Aktionen, die im Zustand Sinn ergeben (Doku v16: on, delayedon, off, quit)
     if lvl:
         big, tone, sub = "Alarm", "crit", "Alarm ausgelöst"
@@ -192,7 +209,7 @@ def detail_alarm(app, uuid, c, t, route, tab, reihe):
         pon = not bool(app._state(c, "disabledMove"))
         blocks.append({"k": "mline", "text": "", "chip": {"label": "Präsenz berücksichtigen", "on": pon,
                                                            "cmd": {"uuid": ua, "cmd": "dismv/0" if pon else "dismv/1"}}})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",
             "blocks": blocks + [{"k": "row", "act": True, "cells": cells}]}
 
 
@@ -217,8 +234,8 @@ def _mail_view(app, uuid: str, c: dict, route: dict) -> dict:
         cells.append({"label": "Paket entnommen", "cmd": {"uuid": ua, "cmd": "confirmPacket"}})
     # Benachrichtigungen deaktivieren (disableNotifications/<s>, 0 = beenden; Doku v16)
     end = app._num(app._state(c, "disableEndTime"), 0) or 0
-    until = W._ms_dt(end + W._EPOCH_2009) if end > 0 else None     # Doku: UTC, Sekunden seit 2009
-    if until and until > W._ms_now_dt():
+    until = _ms_dt(end + _EPOCH_2009) if end > 0 else None     # Doku: UTC, Sekunden seit 2009
+    if until and until > _ms_now_dt():
         blocks[0]["sub"] = f"Benachrichtigungen aus bis {app._hm_rel(until)}"
         cells.append({"label": "Hinweise an", "cmd": {"uuid": ua, "cmd": "disableNotifications/0"}})
     elif "disableEndTime" in (c.get("states") or {}):
@@ -227,7 +244,7 @@ def _mail_view(app, uuid: str, c: dict, route: dict) -> dict:
                                                     for lb, sec in (("1 Stunde", 3600), ("4 Stunden", 14400), ("1 Tag", 86400))]})
     if cells:
         blocks.append({"k": "row", "act": True, "cells": cells})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 # Brandmelder: "Alles ok" wie die App; Alarmunterdrueckung (servicemode/<s>, 0 = aus,
@@ -237,7 +254,7 @@ def _smoke_view(app, uuid: str, c: dict, route: dict) -> dict:
     lvl = app._state(c, "level") or 0
     if lvl:
         cause = app._smoke_cause(c)
-        return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+        return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
             {"k": "state", "icon": "alarm", "tone": "crit", "text": "Alarm", "sub": cause or "Melder ausgelöst"},
             {"k": "row", "act": True, "cells": [
                 {"label": "Stumm", "cmd": {"uuid": ua, "cmd": "mute"}},
@@ -251,7 +268,7 @@ def _smoke_view(app, uuid: str, c: dict, route: dict) -> dict:
                 {"label": "Alarmunterdrückung …", "menu": [{"label": f"Alarmunterdrückung für {lb}", "cmd": {"uuid": ua, "cmd": f"servicemode/{sec}"}}
                                                            for lb, sec in (("15 Minuten", 900), ("30 Minuten", 1800), ("1 Stunde", 3600))]})
         blocks.append({"k": "row", "act": True, "cells": [cell]})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 # ---- Panikalarm, NFC Code Touch, Impuls zu Zeitpunkt ----
@@ -263,10 +280,10 @@ def _when_text(ts) -> str:
         ts = float(ts)
         if ts <= 0:
             return ""
-        dt = W._ms_dt(ts)
+        dt = _ms_dt(ts)
     except (TypeError, ValueError, OverflowError, OSError):
         return ""
-    return dt.strftime("%H:%M") if dt.date() == W._ms_now_dt().date() else dt.strftime("%d.%m. %H:%M")
+    return dt.strftime("%H:%M") if dt.date() == _ms_now_dt().date() else dt.strftime("%d.%m. %H:%M")
 
 
 def _aal_status(app, c: dict) -> int:
@@ -304,14 +321,14 @@ def _aal_view(app, uuid: str, c: dict, route: dict) -> dict:
                       {"label": "Notruf auslösen", "menu": [
                           {"label": "Jetzt Notruf auslösen", "icon": "alarm",
                            "cmd": {"uuid": ua, "cmd": "trigger"}}]}]}]
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",
             "blocks": blocks}
 
 
 def _nfc_last(app, c: dict) -> str:
     """Wer zuletzt Zutritt hatte (Benutzer, sonst Tag-Name)."""
     for k in ("lastuser", "lasttag"):
-        v = W._clean(app._text(c, k))
+        v = _clean(app._text(c, k))
         if v and v != "0":
             return v
     return ""
@@ -330,13 +347,13 @@ def _nfc_outputs(c: dict) -> list[tuple[int, str]]:
     res = []
     if isinstance(outs, dict):
         for k, v in outs.items():
-            m = W.re.fullmatch(r"[qQ]?([1-6])", str(k).strip())
+            m = re.fullmatch(r"[qQ]?([1-6])", str(k).strip())
             if not m:
                 continue
             if isinstance(v, dict):
                 v = v.get("name")
             n = int(m.group(1))
-            res.append((n, W._clean(str(v)) if v not in (None, "") else f"Ausgang {n}"))
+            res.append((n, _clean(str(v)) if v not in (None, "") else f"Ausgang {n}"))
     return sorted(res)
 
 
@@ -344,7 +361,7 @@ def _nfc_rows(app, c: dict, raw) -> list[dict]:
     """Antwort von `history` (JSON-Array) -> Log-Zeilen, neueste zuerst."""
     if isinstance(raw, str):
         try:
-            raw = W.json.loads(W.unquote(raw))
+            raw = json.loads(unquote(raw))
         except ValueError:
             return []
     if not isinstance(raw, list):
@@ -357,7 +374,7 @@ def _nfc_rows(app, c: dict, raw) -> list[dict]:
         except (TypeError, ValueError):
             return 0.0
     rows = []
-    for e in sorted(ents, key=_ts, reverse=True)[:W.NFC_HIST_MAX]:
+    for e in sorted(ents, key=_ts, reverse=True)[:NFC_HIST_MAX]:
         try:
             typ = int(e.get("type"))
         except (TypeError, ValueError):
@@ -366,9 +383,9 @@ def _nfc_rows(app, c: dict, raw) -> list[dict]:
             out = int(e.get("output"))
         except (TypeError, ValueError):
             out = None
-        medium = W._clean(str(e.get("extMedium") or "")) or W.NFC_MEDIUM.get(typ, "")
-        who = W._clean(str(e.get("user") or "")) or W._clean(str(e.get("description") or ""))
-        if typ in W.NFC_DENIED or out == -1:
+        medium = _clean(str(e.get("extMedium") or "")) or NFC_MEDIUM.get(typ, "")
+        who = _clean(str(e.get("user") or "")) or _clean(str(e.get("description") or ""))
+        if typ in NFC_DENIED or out == -1:
             res = "abgelehnt"
         elif out == 0:
             res = "1. Faktor"
@@ -391,9 +408,9 @@ async def _nfc_fetch(app, uuid: str, hd) -> None:
         if code == "200":
             rows = _nfc_rows(app, c, val)
         else:
-            W.log.info("NFC-Verlauf %s -> Code %s", uuid, code)
+            log.info("NFC-Verlauf %s -> Code %s", uuid, code)
     except Exception as err:
-        W.log.info("NFC-Verlauf %s: %s", uuid, err or type(err).__name__)
+        log.info("NFC-Verlauf %s: %s", uuid, err or type(err).__name__)
     app._nfc_hist[uuid] = (hd, rows)
     app._nfc_pending.discard(uuid)
     app._dirty = True
@@ -416,7 +433,7 @@ def _nfc_view(app, uuid: str, c: dict, route: dict) -> dict:
     ua = c.get("uuidAction") or uuid
     who = _nfc_last(app, c)
     off = _nfc_offline(app, c)
-    place = W._clean((c.get("details") or {}).get("place") or "")
+    place = _clean((c.get("details") or {}).get("place") or "")
     sub = " · ".join(x for x in ("Letzter Zutritt" if who else "Noch kein Zutritt",
                                   place, "Gerät offline" if off else "") if x)
     blocks: list = [{"k": "big", "text": who or "–"}, {"k": "status", "text": sub}]
@@ -430,5 +447,5 @@ def _nfc_view(app, uuid: str, c: dict, route: dict) -> dict:
     else:
         blocks.append({"k": "status", "text": "Verlauf wird geladen …" if rows is None and app.ms_up
                        else "Kein Verlauf"})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom",
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",
             "blocks": blocks}

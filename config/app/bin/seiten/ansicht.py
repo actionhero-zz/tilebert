@@ -2,7 +2,28 @@
 Detailseite je Baustein (Registry in bausteine/), Kacheln mit Stil/Warnung, Links, Aufruf per Route. Aus App verschoben; app = App, W = Modulnamen von webvisu."""
 from __future__ import annotations
 
+import re
+from urllib.parse import quote
+
 from bausteine import W, detail_fuer, kachel_fuer
+from gemeinsam import (
+    _ANALOG,
+    _BIGNUM_RE,
+    BIG_TYPES,
+    SPERRE_KURZ,
+    STAT_DEFAULT_RANGE,
+    STAT_RANGES,
+    STAT_TILE_STYLES,
+    STATUS_BIG,
+    TYP_UNBEKANNT,
+    _apply_order,
+    _clean,
+    _grid,
+    _hex_rgb,
+    _is_layout_tab,
+    _tile_number,
+    log,
+)
 
 
 def _room_ok(app, uuid: str, prof: dict | None) -> bool:
@@ -46,9 +67,9 @@ def _control_item(app, uuid: str, prof: dict | None = None,
     except Exception:
         if uuid not in app._item_errors:
             app._item_errors.add(uuid)
-            W.log.exception("Kachel fuer %s fehlgeschlagen - zeige Ersatzkachel", uuid)
+            log.exception("Kachel fuer %s fehlgeschlagen - zeige Ersatzkachel", uuid)
         c = app.controls.get(uuid) or {}
-        return {"id": uuid, "label": W._clean(c.get("name")) or "?", "icon": "info", "on": False,
+        return {"id": uuid, "label": _clean(c.get("name")) or "?", "icon": "info", "on": False,
                 "nav": {"view": "control", "id": uuid}}
 
 
@@ -58,12 +79,12 @@ def _control_item_build(app, uuid: str, prof: dict | None = None,
     if not c:
         return {"id": uuid, "label": "?", "icon": "info", "on": False}
     t = c.get("type")
-    name = W._clean(c.get("name"))
+    name = _clean(c.get("name"))
     it: dict = {"id": uuid, "label": name, "on": False, "icon": "info"}
     # Raum-Kennzeichnung: nur wenn die Ansicht mehrere Raeume umfasst (z.B.
     # Kategorie Licht ueber alle Raeume). Zentralbausteine haben keinen Raum.
     if show_room:
-        rn = W._clean((app.rooms.get(c.get("room")) or {}).get("name"))
+        rn = _clean((app.rooms.get(c.get("room")) or {}).get("name"))
         if rn:
             it["room"] = rn
     if c.get("isSecured"):
@@ -80,18 +101,18 @@ def _control_item_build(app, uuid: str, prof: dict | None = None,
     if fn is not None:
         fn(app, uuid, c, it, t)
     # Status-Bausteine antippbar machen -> grosse Wertseite
-    if t in W.STATUS_BIG and "nav" not in it and "cmd" not in it:
+    if t in STATUS_BIG and "nav" not in it and "cmd" not in it:
         it["nav"] = {"view": "control", "id": uuid}
     # Typ, den tilebert nicht kennt: sagen statt einer leeren Kachel. Der
     # Text beschreibt nur; ausblenden wie jede Kachel ueber hide.
     # unbekannt: /api/types zaehlt ihn trotz Zweitzeile als nicht unterstuetzt
     if not any(k in it for k in ("nav", "cmd", "controls", "sublabel")):
-        it.update(sublabel=W.TYP_UNBEKANNT, unbekannt=True)
+        it.update(sublabel=TYP_UNBEKANNT, unbekannt=True)
     # Gesperrt (jLocked): die Kachel schaltet nicht und zeigt keine
     # Mini-Tasten; ein Tipp oeffnet die Detailseite, die nennt, wer
     # gesperrt hat und warum
     if app._sperre_text(uuid):
-        it["sublabel"] = W.SPERRE_KURZ
+        it["sublabel"] = SPERRE_KURZ
         for k in ("cmd", "controls", "toggle", "tap", "prevnext", "updown", "dblOff"):
             it.pop(k, None)
         it.setdefault("nav", {"view": "control", "id": uuid})
@@ -100,8 +121,8 @@ def _control_item_build(app, uuid: str, prof: dict | None = None,
     # Anzeigen, Zentralbausteine und Bausteine mit eigenem tone (Rauch/…)
     # bleiben unberuehrt.
     cs = app._cat_states(c.get("cat"))
-    if cs and t not in W._ANALOG and not (t or "").startswith("Central") and not it.get("tone"):
-        rgb = W._hex_rgb(cs.get("on") if it.get("on") else cs.get("off"))
+    if cs and t not in _ANALOG and not (t or "").startswith("Central") and not it.get("tone"):
+        rgb = _hex_rgb(cs.get("on") if it.get("on") else cs.get("off"))
         if rgb:
             st = it.setdefault("style", {})
             # Deckkraft folgt den Overlay-Reglern (--ov-fill/--ov-bord, Panel-
@@ -120,7 +141,7 @@ def _apply_big(app, it: dict, c: dict, uuid: str, prof: dict | None) -> dict:
     fertige Text nur an der Zahl getrennt. Panel-Schalter ui.bigValues, je Kachel
     tiles.<uuid>.big = "on"/"off" gewinnt. Keine Wertkachel (Text, Bedienung,
     Mini-Verlauf, kein Messwert) -> unveraendert."""
-    if c.get("type") not in W.BIG_TYPES or it.get("spark") or it.get("toggle") or it.get("controls"):
+    if c.get("type") not in BIG_TYPES or it.get("spark") or it.get("toggle") or it.get("controls"):
         return it
     ov = ((prof.get("tiles") or {}).get(uuid) if prof else None) or {}
     mode = ov.get("big") if isinstance(ov, dict) else None
@@ -131,7 +152,7 @@ def _apply_big(app, it: dict, c: dict, uuid: str, prof: dict | None) -> dict:
         txt = app._fmt_num(app._state(c, "actual"), det.get("actualFormat", "%.1f"))
     else:
         txt = it.get("sublabel") or ""
-    m = W._BIGNUM_RE.match(txt)
+    m = _BIGNUM_RE.match(txt)
     if m:
         it["big"] = {"v": m.group(1), "u": m.group(2)[:12]}
     return it
@@ -168,13 +189,13 @@ def _apply_tile_style(app, it: dict, uuid: str, prof: dict | None) -> dict:
             if u:
                 it["iconUrl"] = u
         elif s == "loxlib" and ic.get("name"):
-            it["iconUrl"] = "/loxlib?n=" + W.quote(str(ic["name"]))
+            it["iconUrl"] = "/loxlib?n=" + quote(str(ic["name"]))
     # Mini-Verlauf in der Kachel (tiles.<uuid>.chart = Zeitraum), nur fuer
     # Bausteine mit Aufzeichnung. Ein Tipp oeffnet wie bisher die Detailseite.
     rng = ov.get("chart")
     c = app.controls.get(uuid) or {}
-    if rng in W.STAT_RANGES and (c.get("statistic") or c.get("statisticV2")):
-        style = ov.get("chartStyle") if ov.get("chartStyle") in W.STAT_TILE_STYLES else "trend"
+    if rng in STAT_RANGES and (c.get("statistic") or c.get("statisticV2")):
+        style = ov.get("chartStyle") if ov.get("chartStyle") in STAT_TILE_STYLES else "trend"
         sp = W._stat_spark(app, c, rng, style)
         if sp:
             it["spark"] = sp
@@ -195,7 +216,7 @@ def _apply_tile_warn(it: dict, ov: dict) -> None:
     lim = ov.get("limits")
     if not isinstance(lim, dict):
         return
-    v = W._tile_number(it)
+    v = _tile_number(it)
     if v is None:
         return
     lo, hi = lim.get("lo"), lim.get("hi")
@@ -207,12 +228,12 @@ def _apply_tile_warn(it: dict, ov: dict) -> None:
 
 # ---- Views ----
 def _view_tab(app, tab: str, prof: dict | None = None) -> dict:
-    if W._is_layout_tab(tab):
+    if _is_layout_tab(tab):
         # Kachel-Raster (2x2 oder 3x3 je Seite) wie das Dashboard: Kacheln und
         # Widgets. Raum-Tab: Raumname steht schon im Tab, nicht an jeder Kachel.
         cells = W._tab_layout(app, tab, prof)
         wd = W._widgets_data(app, cells, prof, show_room=not tab.startswith("room:"))
-        g = W._grid((((prof or {}).get("layouts") or {}).get(tab) or {}).get("grid"), (prof or {}).get("grid", 3))
+        g = _grid((((prof or {}).get("layouts") or {}).get(tab) or {}).get("grid"), (prof or {}).get("grid", 3))
         return {"t": "view", "layout": "cells", "grid": g, "title": W._tab_title(app, tab, prof), "tab": tab,
                 "route": {"view": "tab", "tab": tab}, "cells": cells, "wd": wd,
                 "items": list(wd["tiles"].values())}
@@ -225,8 +246,8 @@ def _view_group(app, route: dict, prof: dict | None = None) -> dict:
     if kind == "cat":
         uuids = [u for u, c in app.controls.items()
                  if c.get("cat") == gid and _room_ok(app, u, prof) and _shown(app, u, prof)]
-        uuids = W._apply_order(uuids, ((prof.get("tileOrder") or {}) if prof else {}).get(f"cat:{gid}"))
-        title = W._clean(app.cats.get(gid, {}).get("name")); tab = "kategorien"
+        uuids = _apply_order(uuids, ((prof.get("tileOrder") or {}) if prof else {}).get(f"cat:{gid}"))
+        title = _clean(app.cats.get(gid, {}).get("name")); tab = "kategorien"
         sr = _spans_rooms(app, uuids)
         return {"t": "view", "title": title, "tab": tab, "route": route,
                 "layout": layout,
@@ -234,14 +255,14 @@ def _view_group(app, route: dict, prof: dict | None = None) -> dict:
     elif kind == "room":
         uuids = [u for u, c in app.controls.items()
                  if c.get("room") == gid and _cat_ok(app, u, prof) and _shown(app, u, prof)]
-        uuids = W._apply_order(uuids, ((prof.get("tileOrder") or {}) if prof else {}).get(f"room:{gid}"))
-        title = W._clean(app.rooms.get(gid, {}).get("name")); tab = "raeume"
+        uuids = _apply_order(uuids, ((prof.get("tileOrder") or {}) if prof else {}).get(f"room:{gid}"))
+        title = _clean(app.rooms.get(gid, {}).get("name")); tab = "raeume"
     elif kind == "central":
         c = app.controls.get(gid, {})
         members = (c.get("details") or {}).get("controls") or []
         uuids = [m.get("uuid") for m in members
                  if m.get("uuid") in app.controls and _shown(app, m.get("uuid"), prof)]
-        title = W._clean(c.get("name")); tab = "zentral"
+        title = _clean(c.get("name")); tab = "zentral"
         cv = W._central_view(app, gid, c, uuids, prof, route)
         if cv:
             return cv
@@ -276,13 +297,13 @@ def _view_sources(app, uuid: str) -> dict:
         favs = _cl.favs.get(_pid, [])
         items = [{"label": f["name"],
                   "cmd": {"uuid": ua, "cmd": f"roomfav/play/{f.get('play', f['slot'])}"},
-                  "cover": ("/cover?u=" + W.quote(f["cover"], safe="")) if f["cover"] else ""}
+                  "cover": ("/cover?u=" + quote(f["cover"], safe="")) if f["cover"] else ""}
                  for f in favs if f.get("slot") is not None]
         body = ({"k": "favs", "wrap": True, "items": items} if items else
                 {"k": "status", "text": "noch keine – in der App/am Tablet anlegen"})
-        return {"t": "view", "title": W._clean(c.get("name")),
+        return {"t": "view", "title": _clean(c.get("name")),
                 "route": {"view": "sources", "id": uuid},
-                "blocks": [{"k": "title", "text": W._clean(c.get("name")), "sub": "Musikauswahl"},
+                "blocks": [{"k": "title", "text": _clean(c.get("name")), "sub": "Musikauswahl"},
                            {"k": "head", "text": "Favoriten"}, body]}
 
     favs = W._audio_favs(app, c)
@@ -290,16 +311,16 @@ def _view_sources(app, uuid: str) -> dict:
     def strip(items):
         return {"k": "favs", "wrap": True, "items": [
             {"label": f["name"], "cmd": {"uuid": ua, "cmd": f"roomfav/play/{f['slot']}"},
-             "cover": ("/cover?u=" + W.quote(f["cover"], safe="")) if f["cover"] else ""}
+             "cover": ("/cover?u=" + quote(f["cover"], safe="")) if f["cover"] else ""}
             for f in items]}
 
     empty = {"k": "status", "text": "noch keine – im Tablet / der App anlegen"}
-    blocks = [{"k": "title", "text": W._clean(c.get("name")), "sub": "Musikauswahl"},
+    blocks = [{"k": "title", "text": _clean(c.get("name")), "sub": "Musikauswahl"},
               {"k": "head", "text": "Favoriten"},
               strip(favs) if favs else dict(empty),
               {"k": "head", "text": "Playlisten"},
               dict(empty)]
-    return {"t": "view", "title": W._clean(c.get("name")),
+    return {"t": "view", "title": _clean(c.get("name")),
             "route": {"view": "sources", "id": uuid}, "blocks": blocks}
 
 
@@ -318,7 +339,7 @@ def _big_view(app, uuid: str, icon: str, big: str, sub: str = "", tone=None) -> 
     blocks = [hero, blk]
     if sub:
         blocks.append({"k": "status", "text": sub})
-    return {"t": "view", "title": W._clean(c.get("name")),
+    return {"t": "view", "title": _clean(c.get("name")),
             "route": {"view": "control", "id": uuid}, "blocks": blocks}
 
 
@@ -395,8 +416,8 @@ def _alarm_edit_view(app, uuid: str, eid: str) -> dict:
             for n in order]
     return {"t": "view", "title": e["name"], "anchor": "bottom",
             "route": {"view": "control", "id": uuid, "entry": str(eid)},
-            "blocks": [{"k": "dhead", "room": " · ".join(x for x in (W._clean((app.rooms.get(c.get("room")) or {}).get("name")),
-                                                                     W._clean(c.get("name"))) if x), "name": e["name"]},
+            "blocks": [{"k": "dhead", "room": " · ".join(x for x in (_clean((app.rooms.get(c.get("room")) or {}).get("name")),
+                                                                     _clean(c.get("name"))) if x), "name": e["name"]},
                        {"k": "alarmedit", "uuid": c.get("uuidAction"), "eid": str(eid), "name": e["raw"],
                         "secs": e["secs"], "active": e["active"], "days": days,
                         "nl": e.get("nightLight", False), "daily": e.get("daily", False),
@@ -408,15 +429,15 @@ def _view_control(app, uuid: str, rng: str | None = None, chart: bool = False,
     # Auch Unterbausteine (Lichtkreis einer Lichtsteuerung) haben eine Detailseite
     c = app.controls.get(uuid) or _resolve_control(app, uuid) or {}
     if tab == "prognose" and c.get("type") == "SpotPriceOptimizer":
-        return _with_head(app, {"t": "view", "title": W._clean(c.get("name")),
+        return _with_head(app, {"t": "view", "title": _clean(c.get("name")),
                 "route": {"view": "control", "id": uuid, "tab": "prognose"},
                 "blocks": W.prognose_bloecke(app, uuid, c)}, c)
     if chart and (c.get("statistic") or c.get("statisticV2")):
         # Eigene Verlaufs-Seite (aus der Aktionsreihe der Detailseite geoeffnet)
         cb = W.chart_blocks(app, uuid, rng) or {}
         blocks = ([{"k": "status", "text": cb["value"]}] if cb.get("value") else []) + (cb.get("blocks") or [])
-        return _with_head(app, {"t": "view", "title": W._clean(c.get("name")),
-                "route": {"view": "control", "id": uuid, "chart": 1, "range": cb.get("range") or W.STAT_DEFAULT_RANGE},
+        return _with_head(app, {"t": "view", "title": _clean(c.get("name")),
+                "route": {"view": "control", "id": uuid, "chart": 1, "range": cb.get("range") or STAT_DEFAULT_RANGE},
                 "blocks": blocks}, c)
     v = _audio_view(_std_view(app, _view_control_inner(app, uuid, tab, reihe)), c)
     if c.get("isSecured") or (uuid not in app.controls and (_parent_of(app, uuid) or {}).get("isSecured")):
@@ -434,7 +455,7 @@ def _view_control(app, uuid: str, rng: str | None = None, chart: bool = False,
     # Verlaufs-Diagramme unter die Detailseite haengen, wenn der Baustein eine
     # Aufzeichnung hat. Nur bei Block-Seiten; die Route traegt dann den Zeitraum.
     if (c.get("statistic") or c.get("statisticV2")) and isinstance(v.get("blocks"), list):
-        rng = rng if rng in W.STAT_RANGES else W.STAT_DEFAULT_RANGE
+        rng = rng if rng in STAT_RANGES else STAT_DEFAULT_RANGE
         charts = W._stat_blocks(app, c, rng)
         if charts:
             # Verlauf NIE unter dem Wert, sondern immer eine Ebene tiefer: Nebenaktion
@@ -453,7 +474,7 @@ def _view_control(app, uuid: str, rng: str | None = None, chart: bool = False,
         if par:
             for b in hv.get("blocks") or []:
                 if b.get("k") == "dhead":
-                    b["room"] = W._clean(par.get("name"))
+                    b["room"] = _clean(par.get("name"))
                     b["name"] = _circuit_name(app, par, uuid, c)
             hv["title"] = _circuit_name(app, par, uuid, c)
     return hv
@@ -481,8 +502,8 @@ def _circuit_name(app, parent: dict, sub_uuid: str, sc: dict) -> str:
     if isinstance(names, dict):
         for k in (sub_uuid, sc.get("uuidAction"), str(sub_uuid).rsplit("/", 1)[-1]):
             if k and names.get(k):
-                return W._clean(str(names[k]))
-    return W._clean(sc.get("name")) or "Lichtkreis"
+                return _clean(str(names[k]))
+    return _clean(sc.get("name")) or "Lichtkreis"
 
 
 def _with_head(app, v: dict, c: dict) -> dict:
@@ -536,8 +557,8 @@ def _with_head(app, v: dict, c: dict) -> dict:
         all(cell.get("nav") for cell in (r.get("cells") or [])) for r in rows)
     if simple and hero:
         v["bgIcon"] = {k: hero[k] for k in ("icon", "iconUrl") if hero.get(k)}
-    room = W._clean((app.rooms.get(c.get("room")) or {}).get("name"))
-    name = W._clean(c.get("name"))
+    room = _clean((app.rooms.get(c.get("room")) or {}).get("name"))
+    name = _clean(c.get("name"))
     # Raumzeile weglassen, wenn sie nichts sagt: gleich dem Namen ("OG Bad /
     # OG Bad") oder Loxone-Platzhalter "nicht zugeordnet"
     if room and (room.casefold() == (name or "").casefold() or room.casefold() in ("nicht zugeordnet", "unassigned")):
@@ -591,7 +612,7 @@ def _std_view(app, v: dict) -> dict:
                    and isinstance((b.get("cmd") or {}).get("tmpl"), str)), None)
         if bi is not None and si is not None:
             bt, sl = str(out[bi].get("text") or ""), out[si]
-            m = W.re.match(r"^\s*[-−]?\d+(?:[.,]\d+)?(.*)$", bt)
+            m = re.match(r"^\s*[-−]?\d+(?:[.,]\d+)?(.*)$", bt)
             unit = m.group(1) if m else " %"
             try:
                 dim = {"k": "dim", "value": float(sl.get("value") or 0),
@@ -645,7 +666,7 @@ def aufruf_route(app, route: dict) -> dict:
                 and app._state(c, "windowStates") is not None:
             reihe = W._fenster_reihe(app, c)
     except Exception:
-        W.log.exception("aufruf_route fehlgeschlagen fuer route %s", r)
+        log.exception("aufruf_route fehlgeschlagen fuer route %s", r)
         reihe = None
     if reihe is not None:
         r["reihe"] = reihe
@@ -678,7 +699,7 @@ def _view_control_body(app, uuid: str, tab: str | None = None,
     fn = detail_fuer(t)
     if fn is not None:
         return fn(app, uuid, c, t, route, tab, reihe)
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "items": [_control_item(app, uuid)]}
 
 
@@ -715,6 +736,6 @@ def _view_links(app, uuid: str, prof: dict | None = None) -> dict:
     die Status-Symbole der Statusleiste)."""
     c = app.controls.get(uuid) or {}
     links = _links_of(app, c)
-    return {"t": "view", "title": W._clean(c.get("name")), "sub": "Verknüpft",
+    return {"t": "view", "title": _clean(c.get("name")), "sub": "Verknüpft",
             "route": {"view": "links", "id": uuid},
             "items": [_control_item(app, u, prof, show_room=True) for u in links]}

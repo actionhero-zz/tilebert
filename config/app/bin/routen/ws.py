@@ -2,18 +2,33 @@
 Aus webvisu verschoben; W = Modulnamen von webvisu."""
 from __future__ import annotations
 
-from aiohttp import WSMsgType
+import asyncio
+import json
+import os
+import time
+
+from aiohttp import WSMsgType, web
 
 from bausteine import W
+from gemeinsam import (
+    _UID_RE,
+    DEVICE_MODELS,
+    NEULADEN_STUNDE,
+    _clean_devinfo,
+    _sound_file_for,
+    bg_url,
+    log,
+    server_clock,
+)
 
 
-async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
+async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     app: W.App = request.app["app"]
-    ws = W.web.WebSocketResponse(heartbeat=30)    # halb offene Verbindungen (WLAN weg) nach ~60 s erkennen
+    ws = web.WebSocketResponse(heartbeat=30)    # halb offene Verbindungen (WLAN weg) nach ~60 s erkennen
     await ws.prepare(request)
     dev = (request.query.get("device", "") or "").strip()[:60]
     uid = (request.query.get("uid", "") or "").strip()
-    uid = uid if W._UID_RE.match(uid) else ""
+    uid = uid if _UID_RE.match(uid) else ""
     if not dev and uid:
         dev = W.devinfo_name(app, uid)      # bekannt: Name ueber die Geraete-ID (IP egal)
     pid = request.query.get("panel", "")
@@ -40,11 +55,11 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
         kiosk = "fully"
     W.note_kiosk(app, dev, kiosk)
     app.conn_info[ws] = {"dev": dev, "kiosk": kiosk if kiosk in ("fully", "tbview") else "",
-                         "ip": request.remote or "", "ts": W.time.time(),
-                         "tok": W.os.urandom(16).hex()}      # Geraete-Token dieser Verbindung (Einstellungen am Geraet)
+                         "ip": request.remote or "", "ts": time.time(),
+                         "tok": os.urandom(16).hex()}      # Geraete-Token dieser Verbindung (Einstellungen am Geraet)
     first_tab = prof["tabs"][0] if prof["tabs"] else "favoriten"
     app.conn_route[ws] = {"view": "tab", "tab": first_tab}
-    W.log.info("Panel verbunden: '%s' (Tabs %s, Räume %s, Kategorien %s)", prof["id"],
+    log.info("Panel verbunden: '%s' (Tabs %s, Räume %s, Kategorien %s)", prof["id"],
              prof["tabs"], "alle" if prof["rooms"] is None else len(prof["rooms"]),
              "alle" if prof["cats"] is None else len(prof["cats"]))
     # Display-Einstellungen gehen auch an die Panel-Seite: ohne Agent (Android-Panel,
@@ -61,13 +76,13 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
                             "devBtn": bool(prof.get("devBtn")),
                             "devTok": app.conn_info[ws]["tok"],
                             "scale": W.effective_scale(app, dev),
-                            "wake": bool((W.DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("wake")),
+                            "wake": bool((DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("wake")),
                             # Schwache Panels (Shelly, 2 GB): Kamera als Einzelbilder, keine Glas-Unschaerfe
-                            "lite": bool((W.DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("shelly")),
+                            "lite": bool((DEVICE_MODELS.get(((app.devices.get(dev) or {}) if dev else {}).get("model") or "") or {}).get("shelly")),
                             "dpmsOff": _pm["dpmsOff"],
                             "prefs": _pm["prefs"],
                             "reloadHours": W.panel_reload(app, prof["id"]),
-                            "reloadAt": W.NEULADEN_STUNDE,   # nachts neu laden, wenn reloadHours fehlt
+                            "reloadAt": NEULADEN_STUNDE,   # nachts neu laden, wenn reloadHours fehlt
                             "night": {**_pm["night"], "on": app._night_on},
                             # Gerätetyp (leer = unbekannt): Handys regeln Helligkeit selbst, nachts kein Abdunkeln
                             "devModel": ((app.devices.get(dev) or {}) if dev else {}).get("model") or "",
@@ -80,7 +95,7 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
                             "iconAnim": _pm["fx"]["iconAnim"],
                             "saver": prof.get("saver"),
                             "ambBg": prof.get("ambBg", ""), "ambClock": prof.get("ambClock", ""),
-                            "bgImg": W.bg_url(prof["id"]) if prof.get("ambBg") == "image" else "",
+                            "bgImg": bg_url(prof["id"]) if prof.get("ambBg") == "image" else "",
                             "agent": W._has_agent(app, dev),
                             # ?panel=<unbekannt>: Standard wird gezeigt, Panel meldet das sichtbar
                             "missing": pid if (pid and pid not in app.panels) else ""})
@@ -104,7 +119,7 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
         await W._send_or_drop(app, ws, _sec)
         app._last_sent.setdefault(ws, {})["sec"] = _sec
         await W._send_or_drop(app, ws, {"t": "diag", "on": app.diag})
-        await W._send_or_drop(app, ws, {"t": "clock", **W.server_clock()})
+        await W._send_or_drop(app, ws, {"t": "clock", **server_clock()})
         # Klingelt es gerade noch (bell-Impuls steht an), bekommt auch ein neu
         # bzw. wieder verbundenes Panel das Klingeln. Ein Panel, das waehrend des
         # Klingelns schlief, hat sonst das Ende verpasst und klingelt ewig weiter
@@ -113,14 +128,14 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
             if app.states.get(_bu) and app._wants("ring", dev, prof, _cid):
                 _ent = app.intercom_cfg.get(_cid)
                 _snd = bool(_ent.get("sound")) if isinstance(_ent, dict) else False
-                _sf = W._sound_file_for(_cid) if _snd else None
+                _sf = _sound_file_for(_cid) if _snd else None
                 await W._send_or_drop(app, ws, {"t": "ring", "id": _cid, "on": True, "sound": _snd,
                                     "soundUrl": (f"/api/sound?id={_cid}" if _sf else None)})
         # Laeuft gerade ein Alarm, zeigt auch ein neu verbundenes Panel das Vollbild
         for _au in app.sec_alarms_active():
             if app.sec_alarm_wanted(prof, _au, dev):
                 await W._send_or_drop(app, ws, {**app.sec_alarm_msg(_au, True), "sound": bool(prof.get("alarmTone"))})
-        cmd_q: W.asyncio.Queue = W.asyncio.Queue()
+        cmd_q: asyncio.Queue = asyncio.Queue()
         cmd_task = None
 
         async def _cmd_worker() -> None:
@@ -175,7 +190,7 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
             if msg.type != WSMsgType.TEXT:
                 continue
             try:
-                data = W.json.loads(msg.data)
+                data = json.loads(msg.data)
             except ValueError:
                 continue
             if not isinstance(data, dict):
@@ -190,7 +205,7 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
                 except Exception:
                     # Detailseite wirft -> nicht die Verbindung abreissen lassen
                     # (sonst Reconnect-Loop). Fehler loggen, Hinweis anzeigen.
-                    W.log.exception("render() (nav) fehlgeschlagen fuer route %s", route)
+                    log.exception("render() (nav) fehlgeschlagen fuer route %s", route)
                     view_msg = {"t": "view", "title": "Fehler", "route": data["route"],
                                 "blocks": [{"k": "status", "text": "Diese Ansicht konnte nicht geladen werden."}]}
                 await W._send_or_drop(app, ws, view_msg)
@@ -205,18 +220,18 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
             elif data.get("t") == "ping":
                 # Lebenszeichen des Panels: es erkennt so eine tote Verbindung.
                 # Dazu die Serverzeit, damit falsch gestellte Geraete richtig anzeigen.
-                await W._send_or_drop(app, ws, {"t": "pong", "at": data.get("at"), **W.server_clock()})
+                await W._send_or_drop(app, ws, {"t": "pong", "at": data.get("at"), **server_clock()})
             elif data.get("t") == "devinfo" and uid:
                 # Steckbrief -> Geraet erkennen/anlegen. Neu benannt: Name an die
                 # Panel-Seite, die verbindet sich damit neu (Zoom/Wach-Sperre greifen).
-                info = W._clean_devinfo(data.get("info"))
+                info = _clean_devinfo(data.get("info"))
                 name, _new = W.device_detect(app, uid, dev, info, request.remote or "", request.host or "")
                 if name != dev:
                     await W._send_or_drop(app, ws, {"t": "setdevice", "name": name})
             elif data.get("t") == "clog":
                 # Diagnose: Ereignis vom Panel (Verbindungsabbruch, JS-Fehler ...)
                 if app.diag:
-                    W.log.info("Panel '%s': %s", dev or request.remote or "?", str(data.get("msg") or "")[:500])
+                    log.info("Panel '%s': %s", dev or request.remote or "?", str(data.get("msg") or "")[:500])
             elif data.get("t") == "idle":
                 # Panel-Seite ohne Kiosk-JS meldet Leerlauf -> Display ueber Treiber aus
                 if dev:
@@ -226,13 +241,13 @@ async def ws_handler(request: W.web.Request) -> W.web.WebSocketResponse:
                 # nach (schnelle +/- Tipps bleiben in Ordnung), aber die Verbindung
                 # bleibt waehrenddessen ansprechbar (Ping, Navigation).
                 if cmd_task is None or cmd_task.done():
-                    cmd_task = W.asyncio.create_task(_cmd_worker())
+                    cmd_task = asyncio.create_task(_cmd_worker())
                 cmd_q.put_nowait(data)
     finally:
         # Schon angetippte Befehle noch ausfuehren, dann endet die Warteschlange
         if locals().get("cmd_task") is not None:
             cmd_q.put_nowait(None)
         if app.diag:
-            W.log.info("Panel '%s' Verbindung beendet (Close-Code %s)", dev or request.remote or "?", ws.close_code)
+            log.info("Panel '%s' Verbindung beendet (Close-Code %s)", dev or request.remote or "?", ws.close_code)
         app.drop_conn(ws)
     return ws

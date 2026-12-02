@@ -4,6 +4,13 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import time
+from urllib.parse import quote, urlencode
+
+import aiohttp
+
+from gemeinsam import _clean, log
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -54,7 +61,7 @@ def detail_audiozone(app, uuid, c, t, route, tab, reihe):
     cover = app._state(c, "cover")
     blocks = []
     if cover:
-        blocks.append({"k": "cover", "src": "/cover?u=" + W.quote(str(cover), safe="")})
+        blocks.append({"k": "cover", "src": "/cover?u=" + quote(str(cover), safe="")})
     blocks += [
         {"k": "title", "text": title, "sub": sub},
         {"k": "row", "cells": [
@@ -72,7 +79,7 @@ def detail_audiozone(app, uuid, c, t, route, tab, reihe):
     blocks = _audio_extras(app, c, blocks)
     # Bedienleiste (Transport + Lautstaerke) unten andocken; Cover/Titel
     # oben zentriert. Ohne laufende Musik rutscht so nichts nach oben.
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": blocks}
 
 
@@ -118,7 +125,7 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     if blocks_cover_dyn:
         blocks.append({"k": "cover", "src": blocks_cover_dyn})
     elif cover:
-        blocks.append({"k": "cover", "src": "/cover?u=" + W.quote(str(cover), safe="")})
+        blocks.append({"k": "cover", "src": "/cover?u=" + quote(str(cover), safe="")})
     else:
         blocks.append({"k": "hero", "icon": "music"})
     blocks += [
@@ -135,7 +142,7 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     # 3-Punkte -> Quellen/Favoriten (Sonn via API, sonst Loxone-roomfav)
     blocks.append({"k": "more", "route": {"view": "sources", "id": uuid}})
     blocks = _audio_extras(app, c, blocks)
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route,
+    return {"t": "view", "title": _clean(c.get("name")), "route": route,
             "anchor": "bottom", "blocks": blocks}
 
 
@@ -153,8 +160,8 @@ def _song_cover(app, artist: str, title: str) -> str | None:
         return None
     key = f"{artist}\n{title}".lower()
     hit = app._cover_cache.get(key)
-    if hit and hit[1] > W.time.time():
-        return ("/cover?u=" + W.quote(hit[0], safe="")) if hit[0] else None
+    if hit and hit[1] > time.time():
+        return ("/cover?u=" + quote(hit[0], safe="")) if hit[0] else None
     if key not in app._cover_pending:
         app._cover_pending.add(key)
         app._spawn(_lookup_cover(app, artist, title, key))
@@ -167,10 +174,10 @@ async def _lookup_cover(app, artist: str, title: str, key: str) -> None:
     try:
         sess = app.icon_session
         if sess is not None:
-            api = "https://itunes.apple.com/search?" + W.urlencode(
+            api = "https://itunes.apple.com/search?" + urlencode(
                 {"term": f"{artist} {title}", "media": "music",
                  "entity": "song", "limit": 1})
-            async with sess.get(api, timeout=W.aiohttp.ClientTimeout(total=6)) as r:
+            async with sess.get(api, timeout=aiohttp.ClientTimeout(total=6)) as r:
                 if r.status == 200:
                     data = await r.json(content_type=None)
                     res = data.get("results") or []
@@ -178,10 +185,10 @@ async def _lookup_cover(app, artist: str, title: str, key: str) -> None:
                         art = res[0].get("artworkUrl100") or ""
                         url = art.replace("100x100bb", "600x600bb") or None
     except Exception as err:
-        W.log.debug("Cover-Lookup (%s): %s", key, err)
+        log.debug("Cover-Lookup (%s): %s", key, err)
     # Treffer lange cachen (gleicher Song -> gleiches Cover), Fehlschlag kurz
     # (aus Wortbeitrag wird spaeter wieder ein Titel).
-    now = W.time.time()
+    now = time.time()
     if len(app._cover_cache) > 300:          # ueber Tage nicht unbegrenzt wachsen: Abgelaufenes raus
         app._cover_cache = {k: v for k, v in app._cover_cache.items() if v[1] > now}
     app._cover_cache[key] = (url, now + (24 * 3600 if url else 900))
@@ -251,7 +258,7 @@ def _audio_extras(app, c: dict, blocks: list) -> list:
         gu = g.get("uuid") if isinstance(g, dict) else g
         gc = W._resolve_control_by_action(app, str(gu)) if gu else None
         if gc and gc is not c:
-            grp.append(W._clean((app.rooms.get(gc.get("room")) or {}).get("name")) or W._clean(gc.get("name")))
+            grp.append(_clean((app.rooms.get(gc.get("room")) or {}).get("name")) or _clean(gc.get("name")))
     if grp:   # unter Titel/Interpret (audiomid), nur Anzeige
         for b in blocks:
             if b.get("k") == "title":

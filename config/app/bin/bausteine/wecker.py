@@ -4,6 +4,12 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+import re
+from urllib.parse import quote
+
+from gemeinsam import _EPOCH_2009, _clean
+from mszeit import _ms_dt, _ms_now_dt
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -12,7 +18,7 @@ def kachel_alarmclock(app, uuid, c, it, t):
     ringing = bool(app._state(c, "isAlarmActive"))
     nxt = _alarm_next_text(app, c)
     has = bool(app._alarm_entries(c))
-    rn = W._clean((app.rooms.get(c.get("room")) or {}).get("name"))
+    rn = _clean((app.rooms.get(c.get("room")) or {}).get("name"))
     if rn:
         it["room"] = rn   # Raum auf der Kachel zeigen (mehrere Wecker unterscheidbar)
     if ringing:
@@ -32,7 +38,7 @@ def detail_alarmclock(app, uuid, c, t, route, tab, reihe):
     nxt = _alarm_next_text(app, c)
     entries = app._alarm_entries(c)
     if ringing:
-        return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
+        return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": [
             {"k": "state", "icon": "alarm", "tone": "crit", "text": "Weckt",
              "sub": " · ".join(x for x in next(((e["hm"], e["name"]) for e in entries
                                                 if e["id"] == str(app._state(c, "currentEntry"))), ("",)) if x)},
@@ -57,7 +63,7 @@ def detail_alarmclock(app, uuid, c, t, route, tab, reihe):
               {"k": "status", "text": "Nächster Wecker" if nxt else "Wecker"}]
     if items:
         blocks.append({"k": "mlist", "rows": items})
-    return {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 
 # ---- Hilfen (frueher App-Methoden) ----
@@ -77,10 +83,10 @@ def _alarm_next_text(app, c: dict) -> str:
     if ts <= 0:
         return ""
     try:
-        dt = W._ms_dt(W._EPOCH_2009 + ts)
+        dt = _ms_dt(_EPOCH_2009 + ts)
     except (OverflowError, OSError, ValueError):   # ausserhalb dessen, was die Uhr kennt
         return ""
-    today = W._ms_now_dt().date()
+    today = _ms_now_dt().date()
     d = (dt.date() - today).days
     hm = dt.strftime("%H:%M")
     if d == 0:
@@ -96,9 +102,9 @@ def _alarm_put(e: dict, active: bool | None = None, secs: int | None = None) -> 
     """entryList/put/{id}/{name}/{alarmTime s}/{isActive}/{modes|daily} (Doku AlarmClock).
     Eintraege mit Nachtlicht tragen statt der Betriebsarten "daily" (0/1). None, wenn der
     Name Zeichen enthaelt, die kein Befehl transportieren darf (Schraegstrich, ?, #, Backslash, "..", Steuerzeichen)."""
-    if not e.get("raw", e["name"]) or W.re.search(r"[/?#\\\x00-\x1f\x7f]|\.\.", e.get("raw", e["name"])):
+    if not e.get("raw", e["name"]) or re.search(r"[/?#\\\x00-\x1f\x7f]|\.\.", e.get("raw", e["name"])):
         return None
     act = e["active"] if active is None else active
     last = ("1" if e.get("daily") else "0") if e.get("nightLight") else ",".join(e.get("modes") or [])
-    return "entryList/put/%s/%s/%d/%d/%s" % (W.quote(str(e["id"]), safe=""), W.quote(e.get("raw", e["name"]), safe="-_.()").replace("~", "%7E"),
+    return "entryList/put/%s/%s/%d/%d/%s" % (quote(str(e["id"]), safe=""), quote(e.get("raw", e["name"]), safe="-_.()").replace("~", "%7E"),
                                              e["secs"] if secs is None else secs, 1 if act else 0, last)

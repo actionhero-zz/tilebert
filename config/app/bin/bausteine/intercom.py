@@ -4,6 +4,11 @@ verschoben; app ist die App (frueher self), W die Modulnamen aus webvisu
 (Konstanten, Helfer)."""
 from __future__ import annotations
 
+from datetime import datetime
+from urllib.parse import quote
+
+from gemeinsam import _clean
+
 from . import W, detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
 
@@ -36,19 +41,19 @@ def _intercom_live(app, uuid: str, c: dict, route: dict) -> dict:
     ent = app.intercom_cfg.get(uuid)
     has_url = bool(ent.get("url") if isinstance(ent, dict) else ent)
     subs = c.get("subControls") or {}
-    cells = [{"label": W._clean(sc.get("name")),
+    cells = [{"label": _clean(sc.get("name")),
               "cmd": {"uuid": sc.get("uuidAction"), "cmd": "pulse"}}
              for sc in subs.values()]
     # Livebild fuellt die Karte, Klingel-Hinweis im Bild; Tuer-Knoepfe
     # in der Aktionsreihe (einfacher Tipp). Klingelhistorie als Nebenaktion im Kopf.
     bell = bool(app._state(c, "bell"))
-    blocks = [{"k": "video", "src": f"/mjpeg?id={W.quote(uuid)}", "bell": bell,
+    blocks = [{"k": "video", "src": f"/mjpeg?id={quote(uuid)}", "bell": bell,
                "reconnectH": W._cam_reconnect_h(app, uuid)}] if has_url else \
              [{"k": "state", "icon": "cam", "tone": "crit" if bell else "idle",
                "text": "Es klingelt" if bell else "Kein Video", "sub": "" if bell else "Video-Adresse unter System → Kameras eintragen"}]
     if cells:
         blocks.append({"k": "row", "act": True, "cells": cells[:4]})
-    v = {"t": "view", "title": W._clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+    v = {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
     if _bell_events(app, c):
         v["side"] = [{"icon": "list", "label": "Klingelhistorie", "nav": {"view": "control", "id": uuid, "tab": "hist"}}]
     return v
@@ -59,7 +64,7 @@ def _bell_events(app, c: dict) -> list:
     for t in str(app._state(c, "lastBellEvents") or "").split("|"):
         t = t.strip()
         try:
-            out.append(W.datetime.strptime(t, "%Y%m%d%H%M%S"))
+            out.append(datetime.strptime(t, "%Y%m%d%H%M%S"))
         except ValueError:
             continue
     return sorted(out, reverse=True)
@@ -72,10 +77,10 @@ def _intercom_hist(app, uuid: str, c: dict) -> dict:
              "val": "verpasst", "vc": "crit"} for i, d in enumerate(ev)]   # Loxone liefert nur unbeantwortete
     subs = c.get("subControls") or {}
     cells = [{"label": "Live-Bild", "nav": {"view": "control", "id": uuid}}]
-    cells += [{"label": W._clean(sc.get("name")), "cmd": {"uuid": sc.get("uuidAction"), "cmd": "pulse"}}
+    cells += [{"label": _clean(sc.get("name")), "cmd": {"uuid": sc.get("uuidAction"), "cmd": "pulse"}}
               for sc in list(subs.values())[:2]]
     blocks = [{"k": "mlist", "rows": rows, "head": ["Klingelhistorie", f"{len(ev)} Einträge"], "fade": len(rows) > 3}
               if rows else {"k": "status", "text": "Keine verpassten Klingeln"},
               {"k": "row", "act": True, "cells": cells}]
-    return {"t": "view", "title": W._clean(c.get("name")), "anchor": "bottom",
+    return {"t": "view", "title": _clean(c.get("name")), "anchor": "bottom",
             "route": {"view": "control", "id": uuid, "tab": "hist"}, "blocks": blocks}

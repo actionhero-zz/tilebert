@@ -4,12 +4,56 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
+import json
 import os
 import re
+import shutil
+import time
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import quote
 
-from konfig import ADB_HOME, LAUNCHER_VERSION_FILE
+import aiohttp
 
 from bausteine import W
+from gemeinsam import (
+    _FULLY_APK_RE,
+    _PERSONAL_MODELS,
+    APP_VERSION,
+    BASE_SOUND,
+    DEVICE_MODELS,
+    FULLY_MAX_BYTES,
+    FULLY_PAGE,
+    FULLY_UPLOAD,
+    FX_BASE,
+    FX_KEYS,
+    KIOSKLAST_MAX,
+    LAUNCHER_PKG,
+    PREF_BASE,
+    PREF_SOUNDS,
+    SEC_ALARM_TYPES,
+    _clean,
+    _clean_prefs,
+    _clean_scale,
+    _connect_err,
+    _intercom_config,
+    _ua_parts,
+    _ver_tuple,
+    device_auto_name,
+    guess_device_model,
+    log,
+)
+from konfig import (
+    ADB_HOME,
+    DEVINFO_FILE,
+    FULLY_DIR,
+    KIOSKLAST_FILE,
+    LAUNCHER_VERSION_FILE,
+    _atomic_write,
+    _load_cfg,
+    _write_cfg,
+)
 
 # ---- Android-Panel einrichten (Shelly Wall Display u.a.) ----
 _adb_lock = asyncio.Lock()   # adb-Server im Container nur einmal gleichzeitig benutzen
@@ -129,7 +173,7 @@ def is_wall_device(app, dev: str) -> bool:
     d = app.devices.get(dev) if dev else None
     mk = (d or {}).get("model") if isinstance(d, dict) else ""
     mk = mk or ((device_summary(app, dev) or {}).get("guess") if dev else "") or ""
-    return mk not in W._PERSONAL_MODELS
+    return mk not in _PERSONAL_MODELS
 
 
 def device_reach(app, dev: str, prof: dict | None, memo: dict | None = None) -> dict:
@@ -144,13 +188,13 @@ def device_reach(app, dev: str, prof: dict | None, memo: dict | None = None) -> 
             t = c.get("type")
             if t in ("Intercom", "AlarmClock"):
                 by[t].append((u, c))
-            if t in W.SEC_ALARM_TYPES:
+            if t in SEC_ALARM_TYPES:
                 by["sec"].append((u, c))
 
     def names(typ, kind):
-        return sorted(W._clean(c.get("name")) for u, c in by[typ]
+        return sorted(_clean(c.get("name")) for u, c in by[typ]
                       if app._wants(kind, dev, prof, u, memo))
-    al = sorted(W._clean(c.get("name")) for u, c in by["sec"] if app._wants("alarm", dev, prof, u, memo))
+    al = sorted(_clean(c.get("name")) for u, c in by["sec"] if app._wants("alarm", dev, prof, u, memo))
     return {"ring": names("Intercom", "ring"), "wake": names("AlarmClock", "wake"), "alarm": len(al),
             "alarmNames": al, "intercoms": len(by["Intercom"])}
 
@@ -162,7 +206,7 @@ def _has_agent(app, name: str) -> bool:
     eigener Abschaltung und eigenem Reload zurueck."""
     if not name:
         return False
-    now = W.time.time()
+    now = time.time()
     return any(a.get("name") == name and (now - a.get("ts", 0)) < 600
                for a in app.agents.values())
 
@@ -173,7 +217,7 @@ def device_list(app) -> dict:
     panels.json konfigurierten Geraete (Betriebsmodus-Automatik). Browser
     ohne Kennung stehen getrennt unter `anonymous` (nach IP) und koennen
     aus den Einstellungen benannt werden (`/api/device/name`)."""
-    now = W.time.time()
+    now = time.time()
     devs: dict[str, dict] = {}
 
     def entry(name: str) -> dict:
@@ -226,11 +270,11 @@ def device_list(app) -> dict:
         e["model"] = model
         tbver = str(_tb_info(app, e["name"], idx).get("ver") or "")
         e["tbver"] = tbver                             # gemeldete TbViewer-Version (versionName)
-        e["tbold"] = bool(tbver) and W._ver_tuple(tbver) < W._ver_tuple(_launcher_bundled_name())
+        e["tbold"] = bool(tbver) and _ver_tuple(tbver) < _ver_tuple(_launcher_bundled_name())
         tbv = e["kiosk"] == "tbview" or (not e["kiosk"] and e["kiosk_last"] == "tbview")   # offline: zuletzt TbViewer
         e["type"] = "agent" if e["agent"] else ("tbview" if tbv else ("fully" if fully else "browser"))
         # Aktionen je Geraetetyp: Android -> adb; Fully nur wenn angegeben
-        os_ = (W.DEVICE_MODELS.get(model) or {}).get("os")
+        os_ = (DEVICE_MODELS.get(model) or {}).get("os")
         e["caps"] = ([c for c, ok in (("kioskrestart", os_ == "android" and fully_run),
                                       ("fullyinstall", os_ == "android"),
                                       ("brightness", os_ == "android"),
@@ -244,7 +288,7 @@ def device_list(app) -> dict:
                 prof = profs[pid or None] = app.resolve_profile(pid or None)
             e["reach"] = device_reach(app, e["name"], prof, memo)
         except Exception:
-            W.log.exception("Reichweite fuer Geraet %s fehlgeschlagen", e["name"])
+            log.exception("Reichweite fuer Geraet %s fehlgeschlagen", e["name"])
             e["reach"] = {"ring": [], "wake": [], "alarm": 0}
     anonymous.sort(key=lambda a: a["ip"])
     return {"devices": sorted(devs.values(), key=lambda e: e["name"].lower()),
@@ -276,8 +320,8 @@ async def display_drivers(app, on: bool, device: str = "", panel: str = "") -> l
 async def _drive_display(app, name: str, disp: dict, on: bool) -> dict:
     sess = app._drv_session
     if sess is None or sess.closed:
-        sess = app._drv_session = W.aiohttp.ClientSession(
-            timeout=W.aiohttp.ClientTimeout(total=6))
+        sess = app._drv_session = aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=6))
     drv = disp.get("driver")
     res = {"device": name, "driver": drv, "on": on}
     pw = str(disp.get("password") or "")
@@ -293,12 +337,12 @@ async def _drive_display(app, name: str, disp: dict, on: bool) -> dict:
             # Fully Kiosk Browser, Remote Admin: GET /?cmd=screenOn|screenOff&password=...
             url = (f"http://{disp['host']}:{disp['port']}/?cmd="
                    f"{'screenOn' if on else 'screenOff'}&type=json"
-                   f"&password={W.quote(str(disp.get('password') or ''), safe='')}")
+                   f"&password={quote(str(disp.get('password') or ''), safe='')}")
             async with sess.get(url) as r:
                 txt = (await r.text())[:300]
                 ok = r.status == 200
                 try:
-                    j = W.json.loads(txt)
+                    j = json.loads(txt)
                     if isinstance(j, dict) and str(j.get("status", "")).lower() == "error":
                         ok, txt = False, str(j.get("statustext") or txt)
                 except ValueError:
@@ -312,14 +356,14 @@ async def _drive_display(app, name: str, disp: dict, on: bool) -> dict:
                 ok = r.status == 200
         if not ok:
             res["error"] = f"HTTP {r.status}: {von_gegenstelle(txt)}".strip()
-    except (W.aiohttp.ClientError, W.asyncio.TimeoutError, OSError, ValueError) as err:
+    except (aiohttp.ClientError, W.asyncio.TimeoutError, OSError, ValueError) as err:
         # ValueError: Host, den die Namensaufloesung nicht annimmt
         ok = False
         # Ohne die Adresse: InvalidURL und ClientResponseError nennen sie
         # ganz, bei Fully samt Kennwort.
-        if isinstance(err, W.aiohttp.InvalidURL):
+        if isinstance(err, aiohttp.InvalidURL):
             res["error"] = f"ungültige Adresse {disp['host']}:{disp['port']}"
-        elif isinstance(err, W.aiohttp.ClientResponseError):
+        elif isinstance(err, aiohttp.ClientResponseError):
             res["error"] = f"HTTP {err.status}: {von_gegenstelle(err.message)}"
         else:
             res["error"] = str(err) or err.__class__.__name__
@@ -329,7 +373,7 @@ async def _drive_display(app, name: str, disp: dict, on: bool) -> dict:
         # Anfrage oder einer Meldung mit der ganzen Adresse. Ersetzt den
         # ganzen Wert, das Ergebnis haengt also nicht vom Kennwort ab.
         res["error"] = W.re.sub(r"password=[^&\s]*", "password=***", res["error"])
-        W.log.warning("Display-Treiber %s (%s): %s", name, drv, res["error"])
+        log.warning("Display-Treiber %s (%s): %s", name, drv, res["error"])
     return res
 
 
@@ -374,12 +418,12 @@ def fully_source(app) -> dict:
     """Woher kommt die Fully-APK? Reihenfolge: eigene hochgeladene Datei >
     eigene Adresse (Download-Seite oder direkter .apk-Link) > offizielle
     Seite fully-kiosk.com. Dazu die zuletzt geladene Version."""
-    cfg = W._load_cfg().get("fully") or {}
+    cfg = _load_cfg().get("fully") or {}
     url = cfg.get("url") if isinstance(cfg, dict) else ""
-    up = W.FULLY_DIR / W.FULLY_UPLOAD
-    cached = sorted(W.FULLY_DIR.glob("Fully-Kiosk-Browser-v*.apk")) if W.FULLY_DIR.is_dir() else []
+    up = FULLY_DIR / FULLY_UPLOAD
+    cached = sorted(FULLY_DIR.glob("Fully-Kiosk-Browser-v*.apk")) if FULLY_DIR.is_dir() else []
     return {
-        "default": W.FULLY_PAGE,
+        "default": FULLY_PAGE,
         "url": url or "",
         "upload": ({"size": up.stat().st_size, "date": int(up.stat().st_mtime * 1000)} if up.is_file() else None),
         "cached": (cached[-1].name.replace("Fully-Kiosk-Browser-v", "").replace(".apk", "") if cached else ""),
@@ -387,20 +431,20 @@ def fully_source(app) -> dict:
     }
 
 
-async def _fully_apk(app) -> tuple[W.Path | None, str, str]:
+async def _fully_apk(app) -> tuple[Path | None, str, str]:
     """Fully-Kiosk-APK bereitstellen -> (Datei, Version, Quelle) bzw.
     (None, Fehlertext, Quelle). Offizielle Seite: der Download-Link traegt die
     Version im Namen (".../Fully-Kiosk-Browser-v1.61.3.apk"), genommen wird
     die hoechste. Geladene Dateien bleiben liegen, bis eine neuere erscheint."""
     src = fully_source(app)
-    W.FULLY_DIR.mkdir(parents=True, exist_ok=True)
+    FULLY_DIR.mkdir(parents=True, exist_ok=True)
     if src["mode"] == "upload":
-        return W.FULLY_DIR / W.FULLY_UPLOAD, "eigene Datei", "Eigene hochgeladene Datei"
-    page = src["url"] or W.FULLY_PAGE
+        return FULLY_DIR / FULLY_UPLOAD, "eigene Datei", "Eigene hochgeladene Datei"
+    page = src["url"] or FULLY_PAGE
     hint = (" - Verbindung des Servers prüfen und später erneut versuchen")
     sess = app._drv_session
     if sess is None or sess.closed:
-        sess = app._drv_session = W.aiohttp.ClientSession(timeout=W.aiohttp.ClientTimeout(total=6))
+        sess = app._drv_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6))
     hdr = {"User-Agent": "Mozilla/5.0 LoxPanel"}
     if W.re.search(r"\.apk(\?.*)?$", page, W.re.I):   # direkter Link
         url = page
@@ -408,32 +452,32 @@ async def _fully_apk(app) -> tuple[W.Path | None, str, str]:
         ver = m.group(1) if m else "unbekannt"
     else:
         try:
-            async with sess.get(page, timeout=W.aiohttp.ClientTimeout(total=20), headers=hdr) as r:
+            async with sess.get(page, timeout=aiohttp.ClientTimeout(total=20), headers=hdr) as r:
                 html = await r.text()
-        except (W.aiohttp.ClientError, W.asyncio.TimeoutError, OSError) as err:
+        except (aiohttp.ClientError, W.asyncio.TimeoutError, OSError) as err:
             return None, f"Download-Seite nicht erreichbar ({err}){hint}", page
         links = {}
-        for m in W._FULLY_APK_RE.finditer(html):
+        for m in _FULLY_APK_RE.finditer(html):
             links[tuple(int(x) for x in m.group(2).split("."))] = (m.group(1), m.group(2))
         if not links:
             return None, "Kein Fully-Download-Link auf der Seite gefunden (Seite geändert?)" + hint, page
         url, ver = links[max(links)]
-    f = W.FULLY_DIR / f"Fully-Kiosk-Browser-v{ver}.apk"
+    f = FULLY_DIR / f"Fully-Kiosk-Browser-v{ver}.apk"
     if ver != "unbekannt" and f.is_file() and f.stat().st_size > 1_000_000:
         return f, ver, url
     try:
-        async with sess.get(url, timeout=W.aiohttp.ClientTimeout(total=180), headers=hdr) as r:
+        async with sess.get(url, timeout=aiohttp.ClientTimeout(total=180), headers=hdr) as r:
             if r.status != 200:
                 return None, f"Download fehlgeschlagen (HTTP {r.status}){hint}", url
-            data = await r.content.read(W.FULLY_MAX_BYTES + 1)
-    except (W.aiohttp.ClientError, W.asyncio.TimeoutError, OSError) as err:
+            data = await r.content.read(FULLY_MAX_BYTES + 1)
+    except (aiohttp.ClientError, W.asyncio.TimeoutError, OSError) as err:
         return None, f"Download fehlgeschlagen ({err}){hint}", url
-    if len(data) > W.FULLY_MAX_BYTES or not data.startswith(b"PK"):
+    if len(data) > FULLY_MAX_BYTES or not data.startswith(b"PK"):
         return None, "Download ist keine gültige APK" + hint, url
-    for old in W.FULLY_DIR.glob("Fully-Kiosk-Browser-v*.apk"):   # aeltere Versionen aufraeumen
+    for old in FULLY_DIR.glob("Fully-Kiosk-Browser-v*.apk"):   # aeltere Versionen aufraeumen
         old.unlink(missing_ok=True)
     f.write_bytes(data)
-    W.log.info("Fully Kiosk %s heruntergeladen von %s (%d KB)", ver, url, len(data) // 1024)
+    log.info("Fully Kiosk %s heruntergeladen von %s (%d KB)", ver, url, len(data) // 1024)
     return f, ver, url
 
 
@@ -443,10 +487,10 @@ async def fully_install(app, device: str, ip: str = "") -> dict:
     aktiv und diesem Server erlaubt."""
     ip = ip or _device_ip(app, device)
     try:
-        ip = str(W.ipaddress.ip_address(ip.strip()))
+        ip = str(ipaddress.ip_address(ip.strip()))
     except (ValueError, AttributeError):
         return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-    if not W.shutil.which("adb"):
+    if not shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     apk, ver, src = await _fully_apk(app)
     if apk is None:
@@ -455,7 +499,7 @@ async def fully_install(app, device: str, ip: str = "") -> dict:
     async with _adb_lock:
         code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
-            return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
+            return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
         code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
@@ -465,7 +509,7 @@ async def fully_install(app, device: str, ip: str = "") -> dict:
         if "Success" not in out and ("-g" in out or "Unknown option" in out or "unknown option" in out):
             code, out = await _adb("-s", target, "install", "-r", str(apk), timeout=240)
     ok = "Success" in out
-    W.log.info("Fully Kiosk %s auf %s (%s): %s", ver, device or ip, target, "ok" if ok else out[-200:])
+    log.info("Fully Kiosk %s auf %s (%s): %s", ver, device or ip, target, "ok" if ok else out[-200:])
     return {"ok": ok, "version": ver, "source": src,
             **({} if ok else {"error": "Installation fehlgeschlagen: " + out[-200:]})}
 
@@ -475,16 +519,16 @@ async def device_touch_sound(app, device: str, ip: str = "", on=None) -> dict:
     adb lesen bzw. setzen. Sie klicken bei jedem Antippen eines Bedienelements."""
     ip = ip or _device_ip(app, device)
     try:
-        ip = str(W.ipaddress.ip_address(ip.strip()))
+        ip = str(ipaddress.ip_address(ip.strip()))
     except (ValueError, AttributeError):
         return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-    if not W.shutil.which("adb"):
+    if not shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
     async with _adb_lock:
         code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
-            return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
+            return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
         code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
@@ -493,7 +537,7 @@ async def device_touch_sound(app, device: str, ip: str = "", on=None) -> dict:
                                    "sound_effects_enabled", "1" if on else "0", timeout=10)
             if code != 0:
                 return {"ok": False, "error": "Tipp-Töne nicht gesetzt: " + out[-200:]}
-            W.log.info("Tipp-Toene %s (%s): %s", device or ip, target, "an" if on else "aus")
+            log.info("Tipp-Toene %s (%s): %s", device or ip, target, "an" if on else "aus")
         code, out = await _adb("-s", target, "shell", "settings", "get", "system", "sound_effects_enabled", timeout=10)
     v = out.strip().splitlines()[-1] if out.strip() else ""
     return {"ok": True, "on": v != "0"}   # nicht gesetzt ("null") = Android-Standard an
@@ -507,16 +551,16 @@ async def device_brightness(app, device: str, ip: str = "", value=None, auto=Non
     Antwort: {value, auto}."""
     ip = ip or _device_ip(app, device)
     try:
-        ip = str(W.ipaddress.ip_address(ip.strip()))
+        ip = str(ipaddress.ip_address(ip.strip()))
     except (ValueError, AttributeError):
         return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-    if not W.shutil.which("adb"):
+    if not shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
     async with _adb_lock:
         code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
-            return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
+            return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
         code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
@@ -524,14 +568,14 @@ async def device_brightness(app, device: str, ip: str = "", value=None, auto=Non
             code, out = await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness_mode", "1", timeout=10)
             if code != 0:
                 return {"ok": False, "error": "Automatik nicht gesetzt: " + out[-200:]}
-            W.log.info("Helligkeit %s (%s) auf automatisch gestellt", device or ip, target)
+            log.info("Helligkeit %s (%s) auf automatisch gestellt", device or ip, target)
         elif value is not None:
             v = max(1, min(255, int(value)))
             await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness_mode", "0", timeout=10)
             code, out = await _adb("-s", target, "shell", "settings", "put", "system", "screen_brightness", str(v), timeout=10)
             if code != 0:
                 return {"ok": False, "error": "Helligkeit nicht gesetzt: " + out[-200:]}
-            W.log.info("Helligkeit %s (%s) auf %d gesetzt", device or ip, target, v)
+            log.info("Helligkeit %s (%s) auf %d gesetzt", device or ip, target, v)
         code, out = await _adb("-s", target, "shell", "settings", "get", "system", "screen_brightness", timeout=10)
         _c, mode = await _adb("-s", target, "shell", "settings", "get", "system", "screen_brightness_mode", timeout=10)
     try:
@@ -551,46 +595,46 @@ async def kiosk_restart(app, device: str, action: str = "app", ip: str = "") -> 
     (einmalig bei der Einrichtung des Launchers bestaetigt)."""
     ip = ip or _device_ip(app, device)
     try:
-        ip = str(W.ipaddress.ip_address(ip.strip()))
+        ip = str(ipaddress.ip_address(ip.strip()))
     except (ValueError, AttributeError):
         return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
     model = ((app.devices.get(device) or {}) if isinstance(app.devices.get(device), dict) else {}).get("model")
-    if action == "reboot" and (W.DEVICE_MODELS.get(model) or {}).get("shelly"):
+    if action == "reboot" and (DEVICE_MODELS.get(model) or {}).get("shelly"):
         # Shelly Wall Display: eigene lokale Schnittstelle (Shelly-RPC) -
         # klappt ohne adb; sonst weiter unten per adb.
         try:
             sess = app._drv_session
             if sess is None or sess.closed:
-                sess = app._drv_session = W.aiohttp.ClientSession(timeout=W.aiohttp.ClientTimeout(total=6))
+                sess = app._drv_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6))
             async with sess.get(f"http://{ip}/rpc/Shelly.Reboot") as r:
                 if r.status == 200:
-                    W.log.info("Shelly %s (%s) per Shelly-RPC neu gestartet", device, ip)
+                    log.info("Shelly %s (%s) per Shelly-RPC neu gestartet", device, ip)
                     return {"ok": True, "via": "shelly"}
-        except (W.aiohttp.ClientError, W.asyncio.TimeoutError, OSError):
+        except (aiohttp.ClientError, W.asyncio.TimeoutError, OSError):
             pass
-    if not W.shutil.which("adb"):
+    if not shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
     async with _adb_lock:
         code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
-            return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
+            return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
         code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
         if action == "reboot":
             code, out = await _adb("-s", target, "reboot", timeout=15)
-            W.log.info("Geraet %s (%s) per adb neu gestartet: %s", device, target, out or code)
+            log.info("Geraet %s (%s) per adb neu gestartet: %s", device, target, out or code)
             return {"ok": code == 0, "via": "adb", **({} if code == 0 else {"error": out})}
         await _adb("-s", target, "shell", "am", "force-stop", "de.ozerov.fully", timeout=15)
         # Ueber den Launcher starten (oeffnet Fully mit der Panel-URL); fehlt er,
         # Fully direkt starten - es laedt dann seine eigene Start-URL.
-        code, out = await _adb("-s", target, "shell", "am", "start", "-n", f"{W.LAUNCHER_PKG}/.Main", timeout=15)
+        code, out = await _adb("-s", target, "shell", "am", "start", "-n", f"{LAUNCHER_PKG}/.Main", timeout=15)
         if code != 0 or "rror" in out:
             code, out = await _adb("-s", target, "shell", "monkey", "-p", "de.ozerov.fully",
                                    "-c", "android.intent.category.LAUNCHER", "1", timeout=15)
     ok = code == 0 and "rror" not in out
-    W.log.info("Fully auf %s (%s) neu gestartet: %s", device, target, "ok" if ok else out)
+    log.info("Fully auf %s (%s) neu gestartet: %s", device, target, "ok" if ok else out)
     return {"ok": ok, "via": "adb", **({} if ok else {"error": out[-300:]})}
 
 
@@ -600,20 +644,20 @@ async def launcher_version(app, device: str, ip: str = "") -> dict:
     installed 0 = nicht installiert."""
     ip = ip or _device_ip(app, device)
     try:
-        ip = str(W.ipaddress.ip_address(ip.strip()))
+        ip = str(ipaddress.ip_address(ip.strip()))
     except (ValueError, AttributeError):
         return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-    if not W.shutil.which("adb"):
+    if not shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
     async with _adb_lock:
         code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
-            return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar")}
+            return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar")}
         code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben"}
-        code, out = await _adb("-s", target, "shell", "dumpsys", "package", W.LAUNCHER_PKG, timeout=15)
+        code, out = await _adb("-s", target, "shell", "dumpsys", "package", LAUNCHER_PKG, timeout=15)
     return {"ok": True, "installed": _launcher_ver_of(out) if code == 0 else 0,
             "installedName": _launcher_name_of(out) if code == 0 else "",
             "bundled": _launcher_bundled_ver()}
@@ -625,13 +669,13 @@ async def device_adblog(app, device: str, ip: str = "") -> dict:
     responding"), Speicher, CPU, Laufzeit. -> {ok, text|error}"""
     ip = ip or _device_ip(app, device)
     try:
-        ip = str(W.ipaddress.ip_address(ip.strip()))
+        ip = str(ipaddress.ip_address(ip.strip()))
     except (ValueError, AttributeError):
         return {"ok": False, "error": "IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät."}
-    if not W.shutil.which("adb"):
+    if not shutil.which("adb"):
         return {"ok": False, "error": "adb ist auf dem Server nicht installiert"}
     target = f"{ip}:5555"
-    parts = [f"tilebert Geräte-Log · {device} ({ip}) · {W.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} · Version {W.APP_VERSION}"]
+    parts = [f"tilebert Geräte-Log · {device} ({ip}) · {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} · Version {APP_VERSION}"]
     # Naeherungssensor 10 s mitschneiden (gleich zu Beginn - die Config bittet
     # dann um Annaeherung): Roh-Eingaben per getevent im Hintergrund, parallel
     # jede Sekunde die Proximity-Zeilen aus dumpsys sensorservice.
@@ -674,14 +718,14 @@ async def device_adblog(app, device: str, ip: str = "") -> dict:
     async with _adb_lock:
         code, out = await _adb("connect", target, timeout=15)
         if "connected" not in out or "failed" in out:
-            return {"ok": False, "error": W._connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
+            return {"ok": False, "error": _connect_err(out, "Gerät per adb nicht erreichbar. Ist ADB über WLAN am Gerät eingeschaltet?")}
         code, out = await _adb("-s", target, "get-state", timeout=10)
         if out != "device":
             return {"ok": False, "error": "adb nicht freigegeben. Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“."}
         for title, cmd in steps:
             code, out = await _adb("-s", target, "shell", *cmd, timeout=40)
             parts.append(f"\n===== {title} =====\n{out[-400000:] if out else '(leer)'}")
-    W.log.info("Geräte-Log von %s (%s) geholt", device, ip)
+    log.info("Geräte-Log von %s (%s) geholt", device, ip)
     # Das Log landet u. U. im Forum: Geraetekennungen (Seriennummer, android_id,
     # MAC-Adressen, IPv6-Privacy-Secret ...) schwaerzen
     return {"ok": True, "text": _devlog_redact("\n".join(parts))}
@@ -691,12 +735,12 @@ async def _agent_start(app, agent: dict, profile: str) -> bool:
     """Startet den Kiosk eines Panel-Agenten mit einem Profil (Fernbefehl)."""
     url = f"http://{agent['ip']}:{agent['port']}/start"
     try:
-        async with W.aiohttp.ClientSession() as s:
+        async with aiohttp.ClientSession() as s:
             async with s.post(url, json={"panel": profile},
-                              timeout=W.aiohttp.ClientTimeout(total=8)) as r:
+                              timeout=aiohttp.ClientTimeout(total=8)) as r:
                 return r.status == 200
     except Exception as err:
-        W.log.warning("Agent %s Start(%s) fehlgeschlagen: %s",
+        log.warning("Agent %s Start(%s) fehlgeschlagen: %s",
                     agent.get("name"), profile, err)
         return False
 
@@ -710,16 +754,16 @@ def note_kiosk(app, dev: str, kiosk: str) -> None:
         return
     app.kiosk_last.pop(dev, None)
     app.kiosk_last[dev] = kiosk          # ans Ende = zuletzt gesehen
-    while len(app.kiosk_last) > W.KIOSKLAST_MAX:
+    while len(app.kiosk_last) > KIOSKLAST_MAX:
         del app.kiosk_last[next(iter(app.kiosk_last))]   # aeltesten raus
     _save_kiosk_last(app)
 
 
 def _save_kiosk_last(app) -> None:
     try:
-        W._atomic_write(W.KIOSKLAST_FILE, W.json.dumps(app.kiosk_last, indent=1, ensure_ascii=False) + "\n")
+        _atomic_write(KIOSKLAST_FILE, json.dumps(app.kiosk_last, indent=1, ensure_ascii=False) + "\n")
     except OSError as err:
-        W.log.warning("kiosk_last.json nicht geschrieben: %s", err)
+        log.warning("kiosk_last.json nicht geschrieben: %s", err)
 
 
 def drop_kiosk_last(app, old: str, new: str = "") -> None:
@@ -735,9 +779,9 @@ def drop_kiosk_last(app, old: str, new: str = "") -> None:
 def _save_devinfo(app) -> None:
     try:
         # ohne indent: der C-Encoder ist ~4x schneller (266 KB blockierten sonst ~40 ms den Event-Loop)
-        W._atomic_write(W.DEVINFO_FILE, W.json.dumps(app.devinfo, ensure_ascii=False) + "\n")
+        _atomic_write(DEVINFO_FILE, json.dumps(app.devinfo, ensure_ascii=False) + "\n")
     except OSError as err:
-        W.log.warning("devinfo.json nicht geschrieben: %s", err)
+        log.warning("devinfo.json nicht geschrieben: %s", err)
 
 
 def devinfo_name(app, uid: str) -> str:
@@ -751,7 +795,7 @@ def device_detect(app, uid: str, dev: str, info: dict, ip: str, srv: str = "") -
     Ohne Namen bekommt das Geraet einen Vorschlag (eindeutig gemacht); ist
     der Geraetetyp noch nicht gesetzt, wird er aus dem Steckbrief erkannt
     und mit seinen Vorgaben (Fully, Zoom ueber den Typ) eingetragen."""
-    now = W.time.time()
+    now = time.time()
     e = app.devinfo.get(uid) if isinstance(app.devinfo.get(uid), dict) else {}
     name = dev or e.get("name") or ""
     created = False
@@ -761,13 +805,13 @@ def device_detect(app, uid: str, dev: str, info: dict, ip: str, srv: str = "") -
         # -> das ist dieses Geraet; Name und Einstellungen bleiben.
         named = {v.get("name") for v in app.devinfo.values() if isinstance(v, dict)}
         online = {i.get("dev") for i in app.conn_info.values() if i.get("dev")}
-        guess = W.guess_device_model(info)
+        guess = guess_device_model(info)
         cand = [n for n, c in app.devices.items() if isinstance(c, dict) and n not in named
                 and n not in online and guess != "other" and c.get("model") == guess]
         if len(cand) == 1:
             name = cand[0]
     if not name:
-        base = W.device_auto_name(info)
+        base = device_auto_name(info)
         taken = set(app.devices) | {v.get("name") for v in app.devinfo.values() if isinstance(v, dict)}
         name, n = base, 2
         while name in taken:
@@ -785,18 +829,18 @@ def device_detect(app, uid: str, dev: str, info: dict, ip: str, srv: str = "") -
                          "first": e.get("first") or now, "last": now}
     cfg = app.devices.get(name) if isinstance(app.devices.get(name), dict) else None
     if cfg is None or not cfg.get("model"):
-        model = W.guess_device_model(info)
+        model = guess_device_model(info)
         ncfg = dict(cfg or {"auto": True, "modes": {}})
         ncfg["model"] = model
-        if info.get("fully") and W.DEVICE_MODELS[model]["os"] == "android":
+        if info.get("fully") and DEVICE_MODELS[model]["os"] == "android":
             ncfg["fully"] = True
         devs = dict(app.devices)
         devs[name] = ncfg
         try:
             _write_devices(app, devs)
-            W.log.info("Geraet erkannt: '%s' -> %s", name, model)
+            log.info("Geraet erkannt: '%s' -> %s", name, model)
         except Exception as err:
-            W.log.warning("Geraet '%s' nicht gespeichert: %s", name, err)
+            log.warning("Geraet '%s' nicht gespeichert: %s", name, err)
         created = created or cfg is None
     if changed or created:
         _save_devinfo(app)
@@ -823,14 +867,14 @@ async def device_rename(app, old: str, new: str) -> dict:
     drop_kiosk_last(app, old, new)
     _ring_targets_rename(app, old, new)
     n = await W._push(app, {"t": "setdevice", "name": new}, "", old)
-    W.log.info("Geraet umbenannt: '%s' -> '%s' (%d verbunden)", old, new, n)
+    log.info("Geraet umbenannt: '%s' -> '%s' (%d verbunden)", old, new, n)
     return {"ok": old in devs or new in devs or n_info > 0 or n > 0, "online": n}
 
 
 def _ring_targets_rename(app, old: str, new: str = "") -> None:
     """Gerätename in intercom[*].ringTargets mitziehen (new) bzw. entfernen (leer)."""
     try:
-        cfg = W._load_cfg()
+        cfg = _load_cfg()
         ic = cfg.get("intercom")
         hit = False
         for e in (ic.values() if isinstance(ic, dict) else []):
@@ -839,10 +883,10 @@ def _ring_targets_rename(app, old: str, new: str = "") -> None:
                 e["ringTargets"] = sorted({(new if n == old else n) for n in rt} - {""})
                 hit = True
         if hit:
-            W._write_cfg(cfg)
-            app.intercom_cfg = W._intercom_config()
+            _write_cfg(cfg)
+            app.intercom_cfg = _intercom_config()
     except Exception:
-        W.log.exception("ringTargets fuer Geraet %s nicht nachgezogen", old)
+        log.exception("ringTargets fuer Geraet %s nicht nachgezogen", old)
 
 
 async def device_delete(app, name: str) -> dict:
@@ -860,7 +904,7 @@ async def device_delete(app, name: str) -> dict:
     drop_kiosk_last(app, name)
     _ring_targets_rename(app, name, "")
     n = await W._push(app, {"t": "forget"}, "", name)
-    W.log.info("Geraet geloescht: '%s' (%d Steckbrief(e), %d verbunden)", name, len(uids), n)
+    log.info("Geraet geloescht: '%s' (%d Steckbrief(e), %d verbunden)", name, len(uids), n)
     return {"ok": had or bool(uids) or n > 0, "online": n}
 
 
@@ -889,7 +933,7 @@ def device_summary(app, name: str, idx: dict | None = None) -> dict | None:
         return None
     uid, e = best
     i = e.get("info") or {}
-    osn, br = W._ua_parts(i)
+    osn, br = _ua_parts(i)
     f = i.get("fully") or {}
     hw = " ".join(x for x in (f.get("manuf"), f.get("model") or i.get("model")) if x)
     scr = ""
@@ -899,7 +943,7 @@ def device_summary(app, name: str, idx: dict | None = None) -> dict | None:
             "view": f"{i['vw']}×{i['vh']}" if i.get("vw") else "",
             "cores": i.get("cores"), "mem": i.get("mem"), "touch": bool(i.get("touch")),
             "mac": f.get("mac", ""), "pwa": bool(i.get("pwa")), "ip": e.get("ip", ""), "srv": e.get("srv", ""),
-            "first": e.get("first"), "last": e.get("last"), "guess": W.guess_device_model(i)}
+            "first": e.get("first"), "last": e.get("last"), "guess": guess_device_model(i)}
 
 
 def effective_scale(app, dev: str) -> str | float:
@@ -908,10 +952,10 @@ def effective_scale(app, dev: str) -> str | float:
     d = app.devices.get(dev) if dev else None
     if not isinstance(d, dict):
         return "off"
-    sc = W._clean_scale(d.get("scale"))
+    sc = _clean_scale(d.get("scale"))
     if sc is not None:
         return sc
-    return (W.DEVICE_MODELS.get(d.get("model") or "") or {}).get("scale", "off")
+    return (DEVICE_MODELS.get(d.get("model") or "") or {}).get("scale", "off")
 
 
 def _tb_info(app, name: str, idx: dict | None = None) -> dict:
@@ -941,7 +985,7 @@ def _type_defaults(app, dev: str, d: dict) -> dict:
     """Typ-Vorgabe eines Geraets (DEVICE_MODELS[..]["defaults"]); ohne gewaehlten Typ der
     erkannte (Steckbrief), Tablet je nach Sensor (caps) bzw. Browser statt TbViewer."""
     mk = d.get("model") or ((device_summary(app, dev) or {}).get("guess") if dev else "") or ""
-    m = W.DEVICE_MODELS.get(mk) or {}
+    m = DEVICE_MODELS.get(mk) or {}
     td = dict(m.get("defaults") or {})
     cp = device_caps(app, dev)
     if m.get("defaults_sensor") and (cp.get("prox") or cp.get("light")):
@@ -963,18 +1007,18 @@ def effective_prefs(app, dev: str, pid: str | None, ignore_dev: bool = False) ->
     p = d.get("prefs") if isinstance(d.get("prefs"), dict) and not ignore_dev else {}
     td = _type_defaults(app, dev, d)
     dp = W.panel_dpms(app, pid)
-    base = {**W.PREF_BASE, **W.FX_BASE}
+    base = {**PREF_BASE, **FX_BASE}
     if not dev:                                    # Browser ohne Kennung: Panel-Werte wie bisher
         night, sens = W.panel_night(app, pid), W.panel_sensors(app, pid)
         base.update({"nightDim": night["dim"], "prox": sens["prox"] != "off", "autoBright": sens["auto"],
                      "brightMin": sens["min"], "brightMax": sens["max"]})
     v: dict = {"sound": {}}
     src: dict = {}
-    for k in W.PREF_SOUNDS:
+    for k in PREF_SOUNDS:
         if k in (p.get("sound") or {}):
             v["sound"][k], src["sound." + k] = p["sound"][k], "geändert"
         else:
-            v["sound"][k] = (td.get("sound") or {}).get(k, W.BASE_SOUND[k])
+            v["sound"][k] = (td.get("sound") or {}).get(k, BASE_SOUND[k])
             src["sound." + k] = "standard"
 
     def pick(key):
@@ -994,7 +1038,7 @@ def effective_prefs(app, dev: str, pid: str | None, ignore_dev: bool = False) ->
     v["brightFix"] = pick("brightFix")
     v["panel"] = p.get("panel", "")
     src["panel"] = "geändert" if p.get("panel") else "standard"
-    for k in W.FX_KEYS:                              # Effekte (Animation, Kontrast ...)
+    for k in FX_KEYS:                              # Effekte (Animation, Kontrast ...)
         v[k] = pick(k)
     return {"v": v, "src": src}
 
@@ -1004,28 +1048,28 @@ def _fx_mig_init(app) -> set:
     bis dahin bekannten Geraete merken. Nur sie uebernehmen beim naechsten Verbinden die alten
     Panel-/Global-Effekte (migrate_fx); spaeter neue Geraete starten mit der Typ-Vorgabe."""
     try:
-        cfg = W._load_cfg()
+        cfg = _load_cfg()
         if isinstance(cfg.get("fxMig"), list):
             return {n for n in cfg["fxMig"] if isinstance(n, str)}
         names = {n for n in app.devices if isinstance(n, str)}
         names |= {e.get("name") for e in app.devinfo.values() if isinstance(e, dict) and isinstance(e.get("name"), str)}
         names = {n for n in names if n and not (app.devices.get(n) or {}).get("fxm")}
         cfg["fxMig"] = sorted(names)
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
         return names
     except Exception:
-        W.log.exception("Effekte-Migration: Start fehlgeschlagen")
+        log.exception("Effekte-Migration: Start fehlgeschlagen")
         return set()
 
 
 def _fx_mig_done(app, dev: str) -> None:
     app._fx_pending.discard(dev)
     try:
-        cfg = W._load_cfg()
+        cfg = _load_cfg()
         cfg["fxMig"] = sorted(app._fx_pending)
-        W._write_cfg(cfg)
+        _write_cfg(cfg)
     except Exception as err:
-        W.log.warning("Effekte-Migration: Merker nicht gespeichert: %s", err)
+        log.warning("Effekte-Migration: Merker nicht gespeichert: %s", err)
 
 
 def migrate_fx(app, dev: str, pid: str | None) -> None:
@@ -1059,7 +1103,7 @@ def migrate_fx(app, dev: str, pid: str | None) -> None:
         return
     ent = dict(cfg) if cfg else {"auto": True, "modes": {}}
     ent["fxm"] = True
-    pr = W._clean_prefs({**have, **mig}, set(app.panels))
+    pr = _clean_prefs({**have, **mig}, set(app.panels))
     if pr:
         ent["prefs"] = pr
     try:
@@ -1067,15 +1111,15 @@ def migrate_fx(app, dev: str, pid: str | None) -> None:
         devs[dev] = ent
         _write_devices(app, devs)
         _fx_mig_done(app, dev)
-        W.log.info("Geraet %s: Effekte uebernommen: %s", dev, ", ".join(mig) or "-")
+        log.info("Geraet %s: Effekte uebernommen: %s", dev, ", ".join(mig) or "-")
     except Exception as err:
-        W.log.warning("Effekte von %s nicht uebernommen: %s", dev, err)
+        log.warning("Effekte von %s nicht uebernommen: %s", dev, err)
 
 
 def fx_of(app, dev: str, pid: str | None) -> dict:
     """Wirksame Effekte eines Geraets fuer das Panel (Browser ohne Kennung: Standard)."""
     v = effective_prefs(app, dev, pid)["v"]
-    return {k: v[k] for k in W.FX_KEYS}
+    return {k: v[k] for k in FX_KEYS}
 
 
 def migrate_panel_prefs(app, dev: str, pid: str | None) -> None:
@@ -1090,7 +1134,7 @@ def migrate_panel_prefs(app, dev: str, pid: str | None) -> None:
     cfg = cfg if isinstance(cfg, dict) else {}
     ui = {**app.theme.get("ui", {}), **((app.panels.get(pid) or {}).get("ui") or {})}
     mk = cfg.get("model") or ((device_summary(app, dev) or {}).get("guess")) or ""
-    td = (W.DEVICE_MODELS.get(mk) or {}).get("defaults") or {} if mk in ("phone", "other") else {}   # Handy/PC: Typ-Vorgabe geht vor
+    td = (DEVICE_MODELS.get(mk) or {}).get("defaults") or {} if mk in ("phone", "other") else {}   # Handy/PC: Typ-Vorgabe geht vor
     have = cfg.get("prefs") or {}
     mig: dict = {}
     # nightDim wird bewusst NICHT uebernommen: das alte Panel-Abdunkeln war eine Staerke auf
@@ -1107,16 +1151,16 @@ def migrate_panel_prefs(app, dev: str, pid: str | None) -> None:
         return
     ent = dict(cfg) if cfg else {"auto": True, "modes": {}}
     ent["pm"] = True
-    pr = W._clean_prefs({**have, **mig}, set(app.panels))
+    pr = _clean_prefs({**have, **mig}, set(app.panels))
     if pr:
         ent["prefs"] = pr
     try:
         devs = dict(app.devices)
         devs[dev] = ent
         _write_devices(app, devs)
-        W.log.info("Geraet %s: Panel-Werte uebernommen: %s", dev, ", ".join(mig) or "-")
+        log.info("Geraet %s: Panel-Werte uebernommen: %s", dev, ", ".join(mig) or "-")
     except Exception as err:
-        W.log.warning("Panel-Werte von %s nicht uebernommen: %s", dev, err)
+        log.warning("Panel-Werte von %s nicht uebernommen: %s", dev, err)
 
 
 def migrate_ring_targets(app) -> None:
@@ -1128,7 +1172,7 @@ def migrate_ring_targets(app) -> None:
         return
     app._ring_mig = True
     try:
-        cfg = W._load_cfg()
+        cfg = _load_cfg()
         if cfg.get("ringMig"):
             return
         pers = sorted(n for n, e in app.devices.items() if isinstance(e, dict)
@@ -1148,11 +1192,11 @@ def migrate_ring_targets(app) -> None:
                 cur["ringTargets"] = sorted(set(rt if isinstance(rt, list) else walls) | set(pers))
                 ic[u] = cur
             cfg["intercom"] = ic
-            W.log.info("Klingel-Migration: %s in ringTargets aufgenommen", ", ".join(pers))
-        W._write_cfg(cfg)
-        app.intercom_cfg = W._intercom_config()
+            log.info("Klingel-Migration: %s in ringTargets aufgenommen", ", ".join(pers))
+        _write_cfg(cfg)
+        app.intercom_cfg = _intercom_config()
     except Exception:
-        W.log.exception("Klingel-Migration fehlgeschlagen")
+        log.exception("Klingel-Migration fehlgeschlagen")
 
 
 def prefs_msg(app, dev: str, pid: str | None) -> dict:
@@ -1165,7 +1209,7 @@ def prefs_msg(app, dev: str, pid: str | None) -> dict:
             "night": {**W.panel_night(app, pid), "dim": min(90, v["nightDim"])},
             "sensors": {**sens, "prox": "wake" if v["prox"] else "off", "auto": bool(v["autoBright"]),
                         "min": v["brightMin"], "max": v["brightMax"], "fix": v["brightFix"]},
-            "dpmsOff": v["dpmsOff"], "fx": {k: v[k] for k in W.FX_KEYS}}
+            "dpmsOff": v["dpmsOff"], "fx": {k: v[k] for k in FX_KEYS}}
 
 
 async def prefs_push(app, dev: str) -> int:
