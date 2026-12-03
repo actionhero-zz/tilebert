@@ -29,6 +29,8 @@ installierten Original-LoxPanel-Version**, ohne Kollision:
 
 ## Eigene Funktionen dieses Forks
 
+- **Panel und Konfiguration in Teildateien (0.21.9)** — Interner Umbau ohne neue Funktionen: CSS und JavaScript von `panel.html` und `config.html` liegen in thematischen Dateien unter `webfrontend/html/panel/` und `.../config/`. Der Server setzt sie beim Ausliefern wieder zu einer Seite zusammen; Geräte bekommen dieselben Bytes wie vorher (eine Anfrage, kein Cache-Mischstand).
+
 - **Server in Module aufgeteilt (0.21.8)** — Interner Umbau ohne neue Funktionen: `webvisu.py` (vorher rund 15.000 Zeilen) ist nur noch der Startpunkt; Konfiguration, Prüfungen, Zugang, Miniserver-Zeit, Verteilung, Seiten, Dienste (Geräte, Statistik, Audio, Kamera, Wetter) und Routen liegen in eigenen Modulen unter `bin/`. URLs und Antworten bleiben gleich (Golden-Master-Vergleich). Neu: Selbsttest `tools/zeit_selftest.py` für die Miniserver-Zeitbasis.
 
 - **Kachel-Optionen, Fenster-Sammelansicht, tägliche Sicherung (0.21.7)** — Kacheln bekommen im Kachel-Editor einen Kurznamen, „Warnen wenn an/aus“ (rot mit „!“) und Grenzwerte unten/oben (gelb mit „!“). Eine Fensterüberwachung, die andere Überwachungen enthält, zeigt deren offene und gekippte Fenster einzeln mit Etage; Kachel und Statusleiste zählen dieselben Fenster. LoxBerry legt täglich eine Sicherung der Konfiguration an, nur wenn sich etwas geändert hat (eigene Rotation, 14 Stück). Intern: Kacheln je Bausteinfamilie in `bin/bausteine/`, Golden-Master-Vergleich `qa/golden/`, alte Einzeltests nach `qa/archiv/`, Umbauplan in `docs/plans/`.
