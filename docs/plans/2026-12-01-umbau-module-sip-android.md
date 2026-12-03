@@ -101,6 +101,8 @@ Fertig, wenn: keine Datei ueber 2.000 Zeilen, Golden + Vertragstest + Quickcheck
 
 ## 7. Phase 3: Konfiguration (2 Sitzungen)
 Gleiches Verfahren; `i18n.js` bleibt; QC-S09 liest alle Teile.
+- Erledigt (2026-12-03): CSS in 5, JavaScript in 6 Teile unter `config/`, `config.html` 404 Zeilen. Auslieferung
+  byte-gleich (auch gzip), QC-S09 unveraendert 896 Texte, Quickcheck gruen.
 
 ## 8. Danach: SIP-Gegensprechen (eigener Plan)
 Original: Server spricht SIP mit der Loxone Intercom Gen 1 (`sip_call.py`, `intercom_talk.py`), die App bringt Mikrofon/Lautsprecher per RTP/G.711.

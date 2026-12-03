@@ -281,6 +281,16 @@ i18n: das Panel lädt `i18n.js` NICHT (nur Admin-UI `config.html`/`settings.html
 
 ## 4. Config `config.html` (5 708 Z.)
 
+**Stand Umbau 3:** `config.html` ist nur noch Kopf und Markup (404 Zeilen). CSS in `config/01-grund.css`
+(Leiste, Hauptbereich, Karten, Dashboard-Editor, Übersicht, Gerätekatalog), `02-editor.css` (Raster-Editor),
+`03-bedienung.css` (moderne Bedienung, Handy), `04-design.css` (Designsystem, Feinschliff P1), `05-harmonie.css`
+(Harmonie E1/E2, Abnahme, Bedienmuster). JavaScript in `config/10-kern.js` (Helfer, Navigation, ?-Hilfe,
+Startseite, Zugriffsschutz, Befehlspalette), `11-rubriken.js` (Rubriken/Reiter, Einstellungen, Design),
+`12-raster.js` (Dashboard-Editor, Raster, Tabs, Sortieren, Dialog-Verlauf, Such- und Filterliste),
+`13-editor.js` (Raster-Editor, Schnellstart, Kachel-Editor), `14-assistent.js` (Panel-Assistent u. a.),
+`15-geraete.js` (Kalender, Panels, Betriebsmodus-Assistent, Geräte, Test-Ton, Gerät hinzufügen, Start).
+Zeilennummern unten sind die alten.
+
 Lädt `/i18n.js` (`T('…')`, `I18N.autoChrome`). Start: `load()` (C:2069) → `/api/meta` → `PANELS` (inkl. Pseudo-Profil `__global__` = theme.json) → `setRubric('overview')`.
 Navigation: zentrale Tabelle `NAV` (C:2003) Rubrik → Reiter → Karten (Hash-Schlüssel `k`, interner Ort `at`, Karten mit `sel`/`kw` = alte Namen/`open`/`need`); sie speist Reiterleisten (`navBar` 2060, `PCONF_TABS`/`DEV_TABS`/`SYS_TABS()` 2557), Hash, Weiterleitung und Suche. Alte Sprungziele (`#settings`, `devices:newpanel`, `pconf:profile` …) über `NAV_OLD`/`NAV_PTAB_OLD` → `navNorm(r,sub,x,y)` (2432) → `navGo` (2453, Karte per `navCard` 2470: aufklappen, scrollen, markieren). `goTo(r,sub,…)` (2488) und `data-goto` gehen denselben Weg; jeder Reiterwechsel schreibt den Hash per `replaceState` (`navHashWrite` 2486, Deep Links).
 Rubriken (Hash · intern, `setRubric` 2381):

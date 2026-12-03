@@ -1,0 +1,346 @@
+  /* ==== Harmonie E1: ein Baukasten (Schalter, Auswahlmarke, Höhenskala, Fokus, Innenbox, Typo). Steht zuletzt und gilt vor Älterem. ==== */
+  button,input,select,textarea{font-family:inherit;}
+  b,strong,h1,h2,h3,h4{font-weight:600;}
+  a{color:var(--sel);}
+  /* 1) Ein Schalter: Bahn 38x22, aus = Kontur, an = --prim (Knopf --prim-ink); Tippfläche über Label bzw. Hülle >= 44 px */
+  .chk input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:38px;height:22px;margin:0;cursor:pointer;border-radius:var(--r-pill);
+    box-shadow:inset 0 0 0 2px var(--muted);background:radial-gradient(circle at 11px 50%,var(--muted) 6.5px,transparent 7px);transition:background-color .12s;}
+  .chk input[type=checkbox]:checked{box-shadow:none;background:radial-gradient(circle at 27px 50%,var(--prim-ink) 8px,transparent 8.5px),var(--prim);}
+  .chk input[type=checkbox]:disabled{opacity:.4;cursor:default;}
+  .gdsw{position:relative;display:inline-block;width:38px;height:22px;flex:none;}
+  .gdsw input{position:absolute;inset:-11px -4px;width:calc(100% + 8px);height:calc(100% + 22px);opacity:0;margin:0;cursor:pointer;z-index:1;}
+  .gdsw i{position:absolute;inset:0;border-radius:var(--r-pill);box-shadow:inset 0 0 0 2px var(--muted);background:transparent;transition:background-color .12s;}
+  .gdsw i::after{content:"";position:absolute;left:4.5px;top:4.5px;width:13px;height:13px;border-radius:50%;background:var(--muted);transition:left .12s,top .12s,width .12s,height .12s,background-color .12s;}
+  .gdsw input:checked+i{background:var(--prim);box-shadow:none;}
+  .gdsw input:checked+i::after{left:19px;top:3px;width:16px;height:16px;background:var(--prim-ink);}
+  .gdsw input:focus-visible+i{outline:2px solid var(--prim);outline-offset:2px;}
+  .gdsw input:disabled+i{opacity:.4;}
+  /* eine Auswahlmarke (Mehrfachwahl in Listen): 18 px, Radius 32 %, an = --prim mit Haken */
+  .apit input[type=checkbox],.camopt input[type=checkbox]{
+    -webkit-appearance:none;appearance:none;flex:none;width:18px;height:18px;margin:0;cursor:pointer;border:2px solid var(--muted);border-radius:var(--r-round);
+    background:transparent;box-shadow:none;transition:background-color .12s,border-color .12s;}
+  .apit input[type=checkbox]:checked,.camopt input[type=checkbox]:checked{
+    background:var(--prim) var(--chk-ink) center/12px no-repeat;border-color:var(--prim);box-shadow:none;}
+  .apit:has(input:checked),.camopt:has(input:checked){border-color:var(--prim);box-shadow:inset 0 0 0 1px var(--prim);}
+  /* 2) Höhenskala: M 40 (Speichern, Felder, Aktionen) und S 32 (Nebenbuttons, Reiter, Chips); Touch/schmal >= 44 */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 22px;line-height:1.2;}
+  .btn.sm{min-height:32px;padding:0 14px;}
+  .minibtn,.minibtn.pick{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;}
+  .minibtn{background:var(--field);} .minibtn:hover{background:var(--panel2);}
+  .stab{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;}
+  .chip,.itab{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;}
+  .mzchip{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;}
+  .addbtn{min-height:40px;padding:0 9px;}
+  .palbtn,.donate{min-height:40px;}
+  .iopt{height:40px;}
+  .tgl{height:32px;}
+  .wzx{width:32px;height:32px;}
+  .sved .seg,.tedit .seg,.g2ed .libtabs,.dbseg,.themesw{padding:2px;}
+  .sved .seg button,.tedit .seg button,.g2ed .libtabs button,.dbseg button,.themesw button{min-height:28px;height:28px;padding:0 10px;}
+  .sidefoot .themesw button,.wrap .sidefoot .themesw button{height:28px;min-height:28px;}
+  .sidefoot .langsel{height:32px;}
+  .sved .side select,.sved .side input[type=text],.sved .side input[type=number],.libfilt select,.g2ed .libq{height:32px;}
+  .gdseg button{min-height:32px;}
+  .gd select,.gd input[type=text],.gd input[type=password]{min-height:40px;}
+  .gd .gdback,.gd .gdlink{min-height:32px;}
+  .gd .btn,.gd .tbv .drow .btn{min-height:40px;}
+  #np_back,#np_copy,#np_go,#np_flow input[type=text],#np_flow select{min-height:40px;}
+  @media (pointer:coarse),(max-width:760px){
+    .btn,.btn.sm,.minibtn,.minibtn.pick,.stab,.chip,.itab,.mzchip,.addbtn,.palbtn,.donate,.tgl,.iopt,.gdseg button,.gd .btn,.gd .gdback,.gd .gdlink,
+    #np_back,#np_copy,#np_go,.gd .tbv .drow .btn{min-height:44px;}
+    .tgl,.iopt{height:44px;}
+    input[type=text],input[type=number],input[type=password],input[type=search],select,.sidefoot .langsel,
+    .sved .side select,.sved .side input[type=text],.sved .side input[type=number],.libfilt select,.g2ed .libq,.gd select,.gd input[type=text],.gd input[type=password]{height:44px;min-height:44px;}
+    .sved .seg button,.tedit .seg button,.g2ed .libtabs button,.dbseg button,.themesw button,.sidefoot .themesw button,.wrap .sidefoot .themesw button{min-height:44px;height:44px;}
+    .wzx{width:44px;height:44px;}
+  }
+  /* 3) Ein Fokusring: 2 px --prim, 2 px Abstand; auf dem dunklen Rahmen heller Ring; Felder zusätzlich Rand in --prim */
+  :where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--prim);outline-offset:2px;}
+  aside.side :focus-visible,.topbar :focus-visible,.snack :focus-visible{outline-color:var(--bezel-strong);}
+  input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--prim);}
+  .gd .gdback:focus-visible,.gdlink:focus-visible,.gdreset:focus-visible,.gdseg button:focus-visible{outline:2px solid var(--prim);outline-offset:2px;border-radius:var(--r-s);}
+  .crpopt:has(input:focus-visible),.apit:has(input:focus-visible){outline:2px solid var(--prim);outline-offset:2px;}
+  /* 4) Eine Innenbox für Listenzeilen in Karten: --panel2, 1 px --line, r-m 14, kein Schatten */
+  .icbox,.icwrap .icbox,.tbchip,.ovp,.devanon,#ag_list .devanon,.sizepick button,.nptile{
+    background:var(--panel2);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:none;}
+  /* dieselbe Box auf der Seitenfläche (Geräteliste/-detail stehen nicht in einer Karte): --panel statt --panel2 */
+  .gdrow{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:none;}
+  .gdrow:hover,.tbchip:hover,.ovp:hover,.nptile:hover{background:var(--field);border-color:var(--muted);box-shadow:none;outline:0;}
+  .gdrow:hover{background:var(--panel2);}
+  .tbchip.add{background:transparent;border-style:dashed;}
+  .tbstrip{background:transparent;padding:0;}
+  /* 5) Typografie: Größen 10-11-12-13-14-15-18-20-22-26-30, Gewichte 400/600, Versalien-Label eine Laufweite */
+  .sectlbl,.sflbl,.grph,.dcols .dgh,.g2ed .libgrp,.wzq,.ovcard .ovk,.ovoptrow .ovk,.gdhd,.gds h3,.ovw .p2h{letter-spacing:.06em;}
+  /* Suche: Symbole aus dem Linien-Satz */
+  .palit .pic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+
+  /* ==== Harmonie E2: Flächen angleichen (Karten, Editor-Rahmen, Speicherleiste, Kartenkopf, Links, Auswahlfarbe). Steht zuletzt und gilt vor Älterem. ==== */
+  /* 1) Gerätedetail und Geräteliste: jede Gruppe eine Karte (r-l 22, Schatten wie alle Karten), Titel wie jede Kartenüberschrift */
+  .gdgrid{gap:0 24px;margin-top:14px;}
+  .gds,.gdadv{background:var(--panel);border:0;border-radius:var(--radius);box-shadow:var(--shadow);padding:20px 22px;margin:0 0 14px;}
+  .gds h3{font-family:var(--font-head);font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none;color:var(--fg);
+    display:flex;align-items:center;gap:8px;min-height:26px;margin:0 0 12px;padding:0;border:0;}
+  .gds .gr:first-of-type{padding-top:0;} .gds .gr:last-child{border-bottom:0;padding-bottom:0;}
+  .gds.gdplain{background:none;box-shadow:none;padding:0;} .gds.gdplain .ddel{margin-top:0;}
+  .gdadv{margin-top:0;}
+  .gdadv>summary{display:flex;align-items:center;min-height:26px;font-family:var(--font-head);font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--fg);margin:0;}
+  .gdadv[open]>summary{margin-bottom:12px;}
+  .gdadv .gr:last-child{border-bottom:0;}
+  .gdlistcard{margin-bottom:14px;}
+  .gdlistcard .gdrow:last-child{margin-bottom:0;}
+  .gdlistcard .gdoffh{margin:0 0 8px;padding:0 2px;}
+  .gdlistcard .gdhd+.gdoffh,.gdlistcard>.gdoffh:first-child{margin-top:0;}
+  .gdoff{margin-top:0;}
+  /* Innenboxen in Karten: --panel2, Haarlinie, r-m, kein Schatten */
+  .gdrow{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:none;}
+  .gdrow:hover{background:var(--field);border-color:var(--muted);}
+  .gdoffh{margin:4px 0 8px;}
+  @media (max-width:760px){ .gds,.gdadv,.gdlistcard{padding:16px;} .gdgrid{gap:0;} }
+  /* 2) Panel-Editor: Beschriftungen im Rahmen folgen der Rahmenfarbe des Panels (.frame.light = heller Rahmen); Linien aus --bezel-ink (im Rahmen = Rahmenschriftfarbe des Panels) */
+  .g2ed .frame{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bezel-ink) 10%,transparent);}
+  .g2ed .egrid .pgl{color:color-mix(in srgb,var(--bezel-ink) 82%,transparent);}
+  .g2ed .egrid .pgl small{color:color-mix(in srgb,var(--bezel-ink) 62%,transparent);}
+  .g2ed .pgbg.empty{border-color:color-mix(in srgb,var(--bezel-ink) 22%,transparent);}
+  .g2ed .pgbg.empty span{color:color-mix(in srgb,var(--bezel-ink) 62%,transparent);}
+  .g2ed .pgbg.empty ~ .bg{border-color:color-mix(in srgb,var(--bezel-ink) 14%,transparent);}
+  .g2ed .frame.light .egrid .pgl{color:color-mix(in srgb,var(--bezel-ink) 90%,transparent);}
+  .g2ed .frame.light .egrid .pgl small{color:color-mix(in srgb,var(--bezel-ink) 72%,transparent);}
+  .sved .egrid .bg.pg{box-shadow:0 -4px 0 -2px color-mix(in srgb,var(--bezel-ink) 18%,transparent);}
+  .sved .egrid.split::after{background:color-mix(in srgb,var(--bezel-ink) 18%,transparent);}
+  /* 3) Speicherleiste: Kartenfarbe leicht zum Grund gemischt, Haarlinie oben, nie reines Weiß */
+  .savebar{background:color-mix(in srgb,var(--panel) 92%,var(--bg));border-top:1px solid var(--line);box-shadow:0 -6px 20px color-mix(in srgb,var(--fg) 5%,transparent);}
+  :root[data-theme="dunkel"] .savebar{box-shadow:none;}
+  /* 4) Kartenkopf: Titel links, ? rechts, 12 px zum Inhalt; Knopfreihen 12 px unter Feldern */
+  .card>h3,.cardhead{display:flex;align-items:center;gap:8px;min-height:26px;margin:0 0 12px;}
+  .cardhead h3{margin:0;}
+  .cardhead .qhelp{margin-left:auto;}
+  .cardhead>.secst{margin-left:auto;} .cardhead>.secst+.qhelp{margin-left:0;}
+  .card>h3+.hint,.card>h3+.note{margin-top:-6px;}
+  .card .actions,.card .actions:has(> .sectsave):not(:has(> .btn:not(.sectsave):not([hidden]))){margin-top:12px;}
+  .npchoice .nptiles+.note.keep{margin:12px 0 0;}
+  /* 5) Dunkel: Karten heben sich vom Grund ab (Tokens leicht angehoben) */
+  :root[data-theme="dunkel"]{--bg:#131a15; --panel:#27342b; --panel2:#2f3e34; --line:#3d4e42; --shadow:0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.28);}
+  /* 6) Panel-Kopf ohne zweite Zeile: Rubriken | Panel-Name, Adresse, Aktionen | Suche in einer 56-px-Zeile */
+  @media (min-width:1240px){
+    .topbar{display:flex;align-items:center;gap:6px;}
+    .rubrics{display:contents;}
+    .palbtn{order:2;margin-left:auto;flex:0 0 150px;}
+  }
+  /* 7) Handy: Seitenleiste nur zwei schmale Zeilen (Marke + Panels, darunter Sprache/Schema); eingeklappt nur die Panel-Zeile */
+  @media (max-width:760px){
+    .wrap aside.side{gap:6px;padding:8px 14px;}
+    .wrap .brandrow{display:contents;}
+    .wrap .brand{order:0;flex:0 0 auto;} .wrap .brand .btx{display:none;}
+    .wrap .plist{order:1;} .wrap .addbtn{order:2;} .wrap .sidetog{order:3;flex:none;}
+    .wrap .sidefoot{order:4;padding-top:6px;}
+    .wrap.slim .sidefoot{display:none;}
+    .wrap .sidetog{width:36px;height:36px;}
+  }
+  /* 8) Ein Link-Stil: Petrol, ohne Unterstreichung, beim Zeigen unterstrichen */
+  a,.gdlink,.ovlnk,.gchg{color:var(--sel);text-decoration:none;}
+  a:hover,.ovlnk:hover,.gdlink:hover{text-decoration:underline;text-underline-offset:3px;}
+  .gchg{text-decoration:none;}
+  /* 9) Auswahl = Petrol (--sel), Schalter = --prim (an/aus). Auswahlmarken in Listen auf --sel */
+  .apit input[type=checkbox]:checked,.camopt input[type=checkbox]:checked{
+    background:var(--sel) var(--chk-ink) center/12px no-repeat;border-color:var(--sel);}
+  .apit:has(input:checked),.camopt:has(input:checked){border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel);}
+  .chip.on,.itab.on,.iopt.sel,.tgl.on{background:color-mix(in srgb,var(--sel) 11%,var(--field));border-color:var(--sel);color:var(--fg);}
+  /* ==== Abnahme R1: Kontraste, Klickziele, Feinschliff ==== */
+  /* Feldrand >= 3:1 gegen die Karte (WCAG 1.4.11), Statustexte >= 4,5:1 als eigene Text-Toene */
+  :root{--field-line:#7c819f; --good-txt:#1f6b45; --warn-txt:#855600; --crit-txt:#b03a30;}
+  :root[data-theme="dunkel"]{--field-line:#74897a; --warn-txt:var(--accent);}
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{border-color:var(--field-line) !important;}
+  input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--prim) !important;}
+  .gs.ok{color:var(--good-txt);} .gs.warn{color:var(--warn-txt);} .gs.bad{color:var(--crit-txt);}
+  /* Klickziele: sichtbar klein, Tippflaeche >= 44 px */
+  .themesw button,.g2ed .libtabs button,.sved .seg button,.dbseg button{position:relative;}
+  .themesw button::after,.g2ed .libtabs button::after,.dbseg button::after{content:'';position:absolute;inset:-8px 0;}
+  .pitem .pdel::after,.pitem .popen::after{inset:-8px;}
+  .pitem .popen{z-index:1;}
+  .appver{position:relative;} .appver::after{content:'';position:absolute;inset:-10px -3px;}
+  .note a::after,.hint a::after,.lead a::after,.hintp a::after{inset:-14px -4px;}
+  details>summary,.gdadv>summary,.apex>summary{min-height:44px;}
+  input[type=color]{min-width:44px;min-height:44px;}
+  /* Aussehen: Schrift & Groessen unter "Farben anpassen" statt allein in Spalte 2 */
+  .sizes>details.xdet,.sizes>.field[style*="flex:1 1 100%"]{grid-column:1/-1;}
+  /* Bausteintypen: Link eigene Zeile */
+  #typesCard .note a{display:inline-block;margin-bottom:2px;}
+  #icCard.icnone>h3,#icCard.icnone>.cardhead{display:flex !important;}
+  #cam_list>.muted,.camcard .muted{padding:0;margin:0 0 4px;}
+  #cal_status:empty{display:none;}
+  #calViewCard .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:end;}
+  #calViewCard .row2 .field{max-width:none !important;min-width:0;}
+  /* Dialoge: kein Leerraum zwischen Titel und Text */
+  .dlgask .wzhd{padding-bottom:0;} .dlgask .wzbody{padding-top:8px;}
+  /* Suche: Feld wie die anderen Felder, Schliessen-x aus Token */
+  .palbox input{margin:12px 12px 4px;width:calc(100% - 24px);border:1px solid var(--field-line) !important;border-radius:var(--r-m);background:var(--field);padding:12px 14px;}
+  .palbox input:focus{border-color:var(--prim) !important;box-shadow:0 0 0 1px var(--prim);}
+  .palbox input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;width:16px;height:16px;cursor:pointer;background:var(--muted);
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E") center/contain no-repeat;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E") center/contain no-repeat;}
+  /* Tabs-Leiste: gleichmaessige Spalten, kein einzelnes Umbrechen */
+  .tbstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));}
+  .tbstrip .tbsep,.tbstrip .tbspacer{display:none;}
+  .tbstrip .tbchip{min-width:0;}
+  /* Seitenleiste: ✕ (loeschen) und ↗ (oeffnen) klein, ohne Tippflaeche ueber den Chip hinaus, nie unsichtbar-klickbar;
+     ✕ nur mit Maus (Hover/aktiv), auf Touch/schmal nur im Panel unter Einstellungen > Allgemein */
+  .pitem .pdel,.pitem .popen{width:24px;height:24px;line-height:24px;font-size:12px;}
+  .pitem .pdel{top:3px;right:6px;pointer-events:none;visibility:hidden;}
+  .pitem .popen{bottom:3px;right:6px;z-index:auto;}
+  .pitem .pdel::after,.pitem .popen::after{content:none;display:none;}
+  .pitem:hover .pdel,.pitem.active .pdel{pointer-events:auto;visibility:visible;}
+  .pitem:not(:hover):not(.active) .popen{pointer-events:none;visibility:hidden;}
+  @media (max-width:480px),(pointer:coarse){ .pitem .pdel,.pitem .popen{display:none !important;} }
+  .btn.crit{background:transparent;color:var(--crit-txt,var(--crit));border:1px solid var(--crit);}
+  /* Platzhalter-Ton (>= 4,5:1) je Schema */
+  :root{--ph:#555a78;} :root[data-theme="hell"]{--ph:#46564b;} :root[data-theme="dunkel"]{--ph:#b4c3b8;}
+  /* Karten Tuerstationen/Agenten: Kopf wie andere Karten */
+  #ag_list .devanon.card{padding:22px;}
+  #ag_list .devanon.card>h3{margin:0 0 4px;}
+  /* ===== 0.22.5 UI ===== */
+  /* Seitenkopf mit Untermenue (0.20.39): eine Zeile - Art-Marke + Name (nur Panel), 16 px, Untermenue-Pillen 32 px.
+     Gleiche Masse in Panel, System, Geraete; Touch: Pille unsichtbar auf 44 px erweitert. Schmal: Menue in eigener Zeile, seitlich scrollend. */
+  .pagehead{display:flex;align-items:center;flex-wrap:wrap;column-gap:16px;row-gap:6px;padding:16px 28px 8px;background:var(--bg);min-width:0;flex:none;}
+  .pagehead #phead{padding:0;flex:0 1 auto;min-width:120px;max-width:min(480px,50%);align-items:center;}
+  #phead .phtxt{flex-direction:row;align-items:baseline;gap:8px;}
+  .pagehead .subtabs{padding:0;flex:0 0 auto;gap:4px;max-width:100%;}
+  .pagehead .subtabs .stab{min-height:32px;padding:0 12px;position:relative;}
+  @media (pointer:coarse),(max-width:760px){ .pagehead .subtabs .stab{min-height:32px;} .pagehead .subtabs .stab::after{content:"";position:absolute;inset:-6px 0;} }
+  @media (max-width:760px){
+    .pagehead{padding:14px 14px 4px;row-gap:4px;}
+    .pagehead #phead{max-width:none;flex:1 1 100%;}
+    .pagehead .subtabs{flex:1 1 100%;min-width:0;padding:6px 0;}
+  }
+  /* Start-Adresse: kleiner Link "Oeffnen" neben Kopieren */
+  .pstartopen{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 4px;font-size:13px;font-weight:600;color:var(--sel,var(--accent));text-decoration:none;}
+  .pstartopen:hover{text-decoration:underline;}
+  .pstartopen:focus-visible{outline:2px solid var(--sel,var(--accent));outline-offset:2px;border-radius:var(--r-s);}
+  .pstartopen svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+  @media (pointer:coarse),(max-width:760px){ .pstartopen{min-height:44px;padding:0 8px;} }
+  @media (max-width:480px){ .pstartrow code{flex:1 1 100%;} }   /* schmal: Adresse allein, Kopieren und Oeffnen darunter nebeneinander */
+  /* Raster-Editor, Bausteinlisten: Symbol | Name (bis 2 Zeilen) ueber Raum/Groesse | Haken, Zeile mind. 44 px */
+  .g2ed .libit{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;column-gap:10px;min-height:44px;padding:6px 10px;box-sizing:border-box;}
+  .g2ed .libit:hover{transform:none;background:var(--panel2);box-shadow:none;}
+  .g2ed .libit .ltx{display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .g2ed .libit .lnm{font-size:13px;font-weight:500;line-height:1.3;white-space:normal;overflow:hidden;text-overflow:ellipsis;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:break-word;hyphens:auto;}
+  .g2ed .libit .lsub{font-size:12px;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;}
+  .g2ed .libit.used::after{grid-column:3;}
+  .g2ed .liblist{gap:6px;} .g2ed .liblist>*{flex:none;}
+  .g2ed .libgrp{margin:12px 4px 2px;}
+  /* Spalte etwas breiter, wo Platz ist */
+  .sved.g2ed{grid-template-columns:260px minmax(0,1fr) 250px;}
+  @container (max-width:1400px){ .sved.g2ed{grid-template-columns:230px minmax(0,1fr) 230px;} }
+  @container (max-width:1060px){ .sved.g2ed{grid-template-columns:220px minmax(0,1fr);} }
+  @container (max-width:560px){ .sved.g2ed{grid-template-columns:minmax(0,1fr);}
+    /* untereinander: Suche/Filter stehen fest, die Liste selbst scrollt (etwa 5 Zeilen) */
+    .sved.g2ed>.lib{max-height:none;} .g2ed .liblist{flex:none;max-height:270px;} }
+  @supports not (container-type:inline-size){
+    @media (max-width:1700px){ .sved.g2ed{grid-template-columns:230px minmax(0,1fr) 230px;} }
+    @media (max-width:1360px){ .sved.g2ed{grid-template-columns:220px minmax(0,1fr);} }
+    @media (max-width:860px){ .sved.g2ed{grid-template-columns:minmax(0,1fr);} .sved.g2ed>.lib{max-height:none;} .g2ed .liblist{flex:none;max-height:270px;} }
+  }
+  /* Raster-Editor Feinschliff (0.20.26): Suche/Filter schrumpfen nicht, Filter volle Breite,
+     Einstellungen direkt unter dem Raster (keine Luecke, wenn die Liste links hoeher ist) */
+  .g2ed .lib>*:not(.liblist){flex-shrink:0;}
+  .g2ed .libq,.g2ed .libfilt select{min-height:32px;max-width:none;}
+  .g2ed .libfilt{margin-top:0;}
+  .sved.g2ed{grid-template-rows:auto 1fr;}
+  .sved.g2ed>.side{align-self:start;}
+  .g2ed .libgrp{margin:14px 4px 4px;}
+  /* viele Bausteine: Zeilen ausserhalb des sichtbaren Bereichs nicht layouten (Neuzeichnen ~2,5x schneller) */
+  .g2ed .liblist>.libit{content-visibility:auto;contain-intrinsic-size:auto 44px;}
+  /* Kacheln: ruhig wie am Panel (kein Hochspringen), Fokus sichtbar, Entfernen nur als Kontur */
+  .g2ed .ew{box-shadow:0 1px 2px rgba(0,0,0,.12);}
+  .g2ed .ew:hover{transform:none;box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 2px color-mix(in srgb,var(--sel,var(--prim)) 45%,transparent);}
+  .g2ed .ew:focus{outline:none;} .g2ed .ew:focus-visible{outline:2px solid var(--sel,var(--prim));outline-offset:2px;}
+  .g2ed .edel{background:var(--panel);color:var(--crit);box-shadow:inset 0 0 0 1.5px var(--crit);}
+  .g2ed .edel:hover{transform:none;background:var(--crit);color:var(--on-crit);}
+  .g2ed .edel::after{content:'';position:absolute;inset:-10px;}
+  /* Touch: Ecke nur an der gewaehlten Kachel greifbar, dort mit groesserer Trefferflaeche */
+  @media (pointer:coarse){ .g2ed .ew:not(.sel) .rs{pointer-events:none;} .g2ed .ew.sel .rs::after{content:'';position:absolute;inset:-12px;} }
+  /* kleine Zellen (Handy): Raumzeile weg, Name darf umbrechen */
+  .g2ed .egrid.small .ew{padding:6px 7px;} .g2ed .egrid.small .ew .erm{display:none;}
+  .g2ed .egrid.small .ew .enm{font-size:11px;line-height:1.2;display:block;white-space:nowrap;text-overflow:ellipsis;}   /* nicht mitten im Wort trennen */
+  .g2ed .egrid.small .edel{top:2px;right:2px;width:20px;height:20px;line-height:20px;font-size:10px;}
+  .g2ed .liblist{padding-bottom:56px;}   /* letzte Zeile nicht unter der Speichern-Leiste */
+  .g2ed .egrid.small .ew .sz{display:none;}
+  /* leere Seite: Hinweis gut lesbar ueber den Zellen */
+  .g2ed .pgbg.empty{z-index:2;pointer-events:none;}
+  .g2ed .pgbg.empty span{position:relative;font-size:12px;padding:4px 12px;border-radius:var(--r-pill);
+    background:var(--bezel);color:color-mix(in srgb,var(--bezel-ink) 78%,transparent);}
+  .g2ed .egrid .pgl small{color:color-mix(in srgb,var(--bezel-ink) 72%,transparent);}
+  /* Ziehen: Cursor und keine Textauswahl */
+  body.tbdragging,body.tbdragging *{cursor:grabbing !important;user-select:none;}
+  /* Touch: ueber Liste und Raster scrollen; gezogen wird nach kurzem Halten (Ecke sofort) */
+  .g2ed .libit,.g2ed .egrid,.g2ed .ew{touch-action:pan-x pan-y;-webkit-touch-callout:none;}
+  .g2ed .ew{user-select:none;-webkit-user-select:none;}
+  .g2ed .ew .rs{touch-action:none;}
+  .g2ed .ew.armed,.g2ed .libit.armed{outline:2px solid var(--sel,var(--prim));outline-offset:2px;}
+  @media (pointer:coarse),(max-width:760px){
+    .dpwrap .dphd,.g2ed .tbsech,.tbicobtn{min-height:44px;}
+  }
+  @media (max-width:760px){ .g2ed .liblist{padding-bottom:2px;}
+    .g2ed .libfilt{flex-direction:row;} .g2ed .libfilt select{flex:1 1 0;}
+  }
+  /* ===== Einheitliche Bedienmuster (0.20.37) =====
+     ✕-Entfernen: immer .rmx (rmBtn), aria-label „<Name> entfernen“, Trefferflaeche 44 px.
+       In Listen und Chips: 44 x 44, gedaempftes ✕, beim Zeigen rot.
+       .badge: Ecke auf gewaehlten Objekten (Tab, Kachel, Panel): 24 px rote Marke, unsichtbar auf 44 px erweitert. */
+  .rmx{flex:none;position:relative;display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--r-s);
+    background:transparent;color:var(--muted);font:inherit;font-size:14px;line-height:1;cursor:pointer;}
+  .rmx:hover{background:color-mix(in srgb,var(--crit) 10%,transparent);color:var(--crit);}
+  .rmx:focus-visible{outline:2px solid var(--sel);outline-offset:-2px;}
+  .rmx.badge:focus-visible{outline:2px solid var(--fg);outline-offset:2px;}   /* Ring neben der roten Marke, sonst kaum sichtbar */
+  .rmx.badge,.tbchip .rmx.badge,.g2ed .rmx.badge,.pitem .rmx.badge{position:absolute;width:24px;height:24px;line-height:24px;border-radius:50%;
+    background:var(--crit);color:var(--on-crit);font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.25);}
+  .rmx.badge:hover{transform:scale(1.1);background:var(--crit);color:var(--on-crit);}
+  .rmx.badge::after,.tbchip .rmx.badge::after,.g2ed .rmx.badge::after,.pitem .rmx.badge::after{content:'';display:block;position:absolute;inset:-10px;}
+  .tbchip .rmx.badge{top:-10px;right:-10px;}
+  .g2ed .rmx.badge{top:5px;right:5px;}
+  /* Chip mit eigenem ✕ (nur das ✕ entfernt, nicht der ganze Chip) */
+  .rmchip{display:inline-flex;align-items:center;gap:0;padding-right:0!important;cursor:default;}
+  .rmchip .rmx{width:44px;height:44px;border-radius:999px;margin:-6px -2px -6px 0;}
+  /* Hinzufuegen: an Listen immer .minibtn.qsadd (gestrichelt, volle Breite, 44 px), Text „+ … hinzufügen“, bei Grenze Zaehler n/max im Knopf */
+  .qsadd{min-height:44px;display:flex;align-items:center;gap:6px;margin-top:8px;}
+  .qsadd .sbcnt{margin-left:4px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;}
+  .tbchip.add:disabled{opacity:.55;cursor:default;}
+  .tbchip.add .tbtx{flex:0 1 auto;align-items:center;text-align:center;} .tbchip.add .tbtx b{white-space:normal;font-weight:500;} .tbchip.add .sbcnt{margin:0;}
+  /* ===== Standards fuer Bedienmuster (0.20.38, design-system/README.md) ===== */
+  /* Abstands-Helfer statt Inline-Styles (wirken wie Inline: !important) */
+  .mt4{margin-top:4px !important;} .mt8{margin-top:8px !important;} .mt10{margin-top:10px !important;} .mt12{margin-top:12px !important;} .m0{margin:0 !important;} .fw{flex:1 1 100% !important;}
+  /* Entfernen eines ganzen Objekts: letzte Zeile, Trennlinie oben, Hinweis links, .btn.del rechts */
+  .delrow{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;}
+  .delrow .hint{margin:0;padding:0;flex:1 1 220px;}
+  .sved .box.delrow{margin-top:4px;padding-top:12px;}
+  .sved .selall+.tbblk{margin-top:0;}
+  /* Leerzustand: ein Satz mit Punkt, optional ein Knopf darunter */
+  .leer{grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px 2px;font-size:13px;line-height:1.45;color:var(--muted);}
+  .palbox .leer{align-items:center;padding:18px;text-align:center;}
+  /* ✕ an Faltkarten-Kopf, Bild und Datei */
+  .xfold .xhd>.rmx{margin-left:auto;}
+  .icsndst .rmx,.dbgimg .rmx{margin:-10px 0;}
+  /* Icon-Knoepfe: Trefferflaeche mindestens 44 x 44 */
+  .ovx{width:44px;height:44px;flex:none;}
+  .snack .sx{min-width:44px;min-height:44px;display:inline-grid;place-items:center;padding:0;}
+  /* Haekchen-Listen in schmalen Spalten */
+  .tbblk .apit,.dexits .apit,.icrdevs .apit{min-height:40px;padding:4px 10px;font-size:13px;}
+  .dashprops .dexits{gap:4px;} .sved .tbblk{gap:4px;}
+  /* ===== Bausteinbibliothek im Raster-Editor wie der Auswahldialog (0.20.39): gleiche Chips, Treffer, Gruppen; Zeilen sind Knoepfe ===== */
+  .g2ed .libit{font:inherit;font-size:13px;color:var(--fg);text-align:left;width:100%;margin:0;}
+  .g2ed .libit:focus{outline:none;} .g2ed .libit:focus-visible{outline:2px solid var(--sel);outline-offset:-2px;}
+  .g2ed .libit[aria-disabled="true"]{cursor:default;}
+  .g2ed .libchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;padding:2px 0;flex:none;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent);}
+  .g2ed .libchips::-webkit-scrollbar{display:none;}
+  .g2ed .libchips .mzchip{flex:none;white-space:nowrap;min-height:32px;padding:5px 12px;font-size:12.5px;}
+  .g2ed .libchips .mzchip:last-child{margin-right:20px;}
+  @media (pointer:coarse),(max-width:760px){ .g2ed .libchips .mzchip{min-height:44px;} }
+  .g2ed .liblist .qsgrp{overflow-wrap:break-word;}
+  .g2ed .libit .qssr{position:absolute;}
+  /* zweite Zeile („Raum · Kategorie“) bricht wie im Dialog um statt mitten im Wort abzuschneiden */
+  .g2ed .libit .lsub{white-space:normal;overflow-wrap:break-word;hyphens:auto;}
+  .g2ed .libchips{gap:8px;} .g2ed .libfilt select{font-size:13px;} .g2ed .libchips .mzchip{font-size:13px;}
+  .g2ed .libhint{font-size:12px;}
+  /* Zeilen kommen blockweise (PICK_CHUNK) - content-visibility nicht mehr noetig; es verfaelscht Hoehen ueber dem Sichtbereich (Liste springt beim Ablegen) */
+  .g2ed .liblist>.libit{content-visibility:visible;}
