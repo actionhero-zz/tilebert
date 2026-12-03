@@ -1,0 +1,487 @@
+  /* ---- Screensaver-Raster (eigene Belegung je Profil) ----
+     3x3 Zellen je 480er-Display (160 px), 6x3 bei Split. Der Inhalt driftet
+     nur um wenige Pixel (Einbrennschutz), damit das Raster ruhig wirkt. */
+  .saver .sv-grid{display:none;}
+  /* !important: .saver.split .sv-wrap.rich{display:grid} ist spezifischer und
+     liess sonst auf Split-Panels die klassische Uhr mittig durchscheinen. */
+  .saver.layout .sv-wrap{display:none !important;}
+  /* Raster genau ueber der Ansichtsflaeche (wie der klassische Screensaver und das
+     Original): die Zellen bleiben quadratisch (160 px je 480er-Display), auch
+     wenn Browser/Geraet groesser sind als die Visu. Wischgesten selbst
+     auswerten (kein Scrollen/Zoomen des Browsers). */
+  .saver.layout{touch-action:none;}
+  /* Dashboard im selben Rahmen wie ein Tab: oben die Menueleiste (Status +
+     Schliessen), darunter die Karte mit gleichem Rand und Radius. */
+  .saver.layout .sv-grid{display:grid;position:absolute;inset:70px 12px 12px;padding:14px;gap:10px;border-radius:var(--r-xl);
+    background:rgba(var(--bezel-ink-rgb,255,255,255),.035);
+    grid-template-columns:repeat(var(--svc,3),minmax(0,1fr));grid-template-rows:repeat(var(--svr,3),minmax(0,1fr));
+    transform:translate(-3px,-2px);}   /* Einbrennschutz: Stufe setzt svDrift() direkt am Element (alle 120 s) */
+  /* Eigene Ebene nur bei sichtbarem Dashboard: der Drift-Schritt verschiebt sie dann ohne Neuzeichnen */
+  .saver.layout:not(.hidden) .sv-grid{will-change:transform;}
+  .svw{min-width:0;min-height:0;position:relative;display:flex;}
+  /* Tabs als Raster: 3 Spalten x 3 Zeilen je Seite (160 px je 480er-Display),
+     gleiche Zellen wie der Screensaver; mehrere Seiten rasten beim Wischen ein. */
+  .grid.cells{grid-template-columns:repeat(var(--cc,3),minmax(0,1fr));
+    grid-auto-rows:calc((100% - (var(--gr,3) - 1) * var(--gap)) / var(--gr,3));}
+  .grid .pgap{grid-column:1 / -1;pointer-events:none;}
+  .grid.cells .cpage{grid-column:1 / -1;pointer-events:none;scroll-snap-align:start;min-height:0;}
+  .grid.cells .empty{grid-column:1 / -1;grid-row:1 / span var(--gr,3);}
+  .grid.cells .svw .tile{height:100%;}
+  /* Kacheln im Raster: eine Zeile ist auf dem 4"-Panel ~117 px hoch -> 1x1/2x1
+     kompakt (Symbol 28 px, Name max. 2 Zeilen, Status darunter); 2x2 = grosse
+     Kachel, Symbol und Schrift wachsen mit. */
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile,.grid.cells.g3 .svw[data-sz="2x1"] .tile{padding:10px 12px;--ico-size:28px;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile .room,.grid.cells.g3 .svw[data-sz="2x1"] .tile .room{font-size:calc(var(--room-size,12px) * .85);margin-bottom:1px;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile .name,.grid.cells.g3 .svw[data-sz="2x1"] .tile .name{font-size:calc(var(--name-size,18px) * .8);line-height:1.12;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile .sub,.grid.cells.g3 .svw[data-sz="2x1"] .tile .sub{font-size:calc(var(--sub-size,15px) * .82);margin-top:2px;}
+  .grid.cells.g3 .svw[data-sz="2x1"] .tile .name{-webkit-line-clamp:1;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile,.grid.cells.g3 .svw[data-sz="2x1"] .tile{--rm-s:calc(var(--room-size,12px) * .85);--rm-mb:1px;
+    --nm-s:calc(var(--name-size,18px) * .8);--nm-lh:1.12;--sb-s:calc(var(--sub-size,15px) * .82);--sb-mt:2px;--nm-n:2;}
+  .grid.cells.g3 .svw[data-sz="2x2"] .tile{--nm-s:calc(var(--name-size,18px) * 1.3);--sb-s:calc(var(--sub-size,15px) * 1.15);--nm-n:2;}
+  .grid.cells.g3 .svw[data-sz="2x2"] .tile{--ico-size:56px;padding:18px;}
+  .grid.cells.g3 .svw[data-sz="2x2"] .tile .name{font-size:calc(var(--name-size,18px) * 1.3);}
+  .grid.cells.g3 .svw[data-sz="2x2"] .tile .sub{font-size:calc(var(--sub-size,15px) * 1.15);}
+  .grid.cells.g2 .svw .tile .name{white-space:nowrap;display:block;}
+  .grid.cells.g2 .svw[data-sz="2x2"] .tile{--ico-size:72px;padding:22px;}
+  .grid.cells.g2 .svw[data-sz="2x2"] .tile .name{font-size:calc(var(--name-size,18px) * 1.5);}
+  .grid.cells.g2 .svw[data-sz="2x2"] .tile{--nm-s:calc(var(--name-size,18px) * 1.5);--nm-n:1;}
+  .svw>*{flex:1;min-width:0;}
+  /* Gleicher Aufbau und gleiche Groessen wie im Raster (Raum, Name, Status).
+     Die Zellen sind schmaler als normale Kacheln: lange Namen duerfen deshalb
+     auf zwei Zeilen umbrechen (mit Silbentrennung) statt abgeschnitten zu werden. */
+  .svw .tile{height:100%;animation:none;--nm-n:2;}
+  .svw .tile .name{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere;}
+  .svw-empty{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);
+    font-size:13px;background:var(--tile);border:1px dashed var(--line);border-radius:var(--r-tile,16px);padding:8px;}
+  /* Uhr: Groesse folgt der Zellbelegung */
+  .svw-clock{display:flex;flex-direction:column;justify-content:center;gap:6px;color:var(--ink);}
+  .svw-clock.al-left{align-items:flex-start;padding-left:10px;} .svw-clock.al-center{align-items:center;}
+  .svw-clock.al-right{align-items:flex-end;padding-right:10px;}
+  .svw-clock .t{font-weight:300;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums;font-size:46px;white-space:nowrap;}
+  .svw-clock .d{color:var(--muted);font-size:13px;text-transform:capitalize;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* Nie breiter als die Zelle: Obergrenze aus Zellbreite / Zeichenzahl (--n, "07:46 AM" ist laenger als "07:46") */
+  .svw-clock{container-type:size;min-height:0;overflow:hidden;}
+  .svw-clock .t{max-width:100%;}
+  @supports (width:1cqw){ .svw-clock .t{font-size:min(var(--clk-px,46px),calc(100cqw / (var(--n,5) * .7)),58cqh);}
+    .svw-clock .d{font-size:min(var(--clk-d,13px),14cqh);} }
+  .svw[data-sz="2x1"] .svw-clock{--clk-px:84px;--clk-d:15px;} .svw[data-sz="3x1"] .svw-clock{--clk-px:100px;--clk-d:18px;}
+  .svw[data-sz="2x2"] .svw-clock{--clk-px:124px;--clk-d:20px;}
+  .svw[data-sz="2x1"] .svw-clock .t{font-size:84px;} .svw[data-sz="2x1"] .svw-clock .d{font-size:15px;}
+  .svw[data-sz="3x1"] .svw-clock .t{font-size:100px;} .svw[data-sz="3x1"] .svw-clock .d{font-size:18px;}
+  .svw[data-sz="2x2"] .svw-clock .t{font-size:124px;} .svw[data-sz="2x2"] .svw-clock .d{font-size:20px;}
+  @supports (width:1cqw){ .svw[data-sz] .svw-clock .t{font-size:min(var(--clk-px,46px),calc(100cqw / (var(--n,5) * .7)),58cqh);}
+    .svw[data-sz] .svw-clock .d{font-size:min(var(--clk-d,13px),14cqh);} }
+  /* Wetter/Kalender: gleiche Bausteine wie der klassische Screensaver, in einer Karte */
+  .svw .svw-wx,.svw .svw-cal{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-tile,16px);
+    padding:12px;gap:10px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;}
+  .svw .svw-wx .now .ico{width:40px;height:40px;} .svw .svw-wx .now .t{font-size:30px;}
+  .svw .svw-wx .now .cond{font-size:14px;} .svw .svw-wx .now .hl{font-size:12px;}
+  /* Vorschau-Kacheln fuellen die restliche Hoehe der Karte; das Piktogramm
+     waechst mit (max. 64 px), Schrift folgt "Vorhersage-Kacheln" (--sv-fc-size). */
+  .svw .svw-wx .fore{gap:8px;flex:1;min-height:0;min-width:0;grid-template-columns:repeat(var(--fc,3),minmax(0,1fr));}   /* gleich breite Spalten, nie seitwaerts */
+  .svw .svw-wx .fc{min-width:0;overflow:hidden;}
+  .svw .svw-wx .fc{padding:6px 4px;gap:4px;border-radius:var(--r-m);justify-content:center;min-height:0;}
+  /* Schrift waechst mit der Einstellung, aber nie ueber die Kachel hinaus (Containerhoehe) */
+  .svw.svw-weather-cell{container-type:size;}
+  .svw .svw-wx .fc .d{font-size:min(calc(var(--sv-fc-size,12.5) * 0.8 * 1px), 13px);font-size:min(calc(var(--sv-fc-size,12.5) * 0.8 * 1px), 9cqh, calc(((100cqw - 40px) / var(--fc,3) - 8px) / 5.4));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}   /* dritte Grenze: Tagesname ("Mo 26.10.") passt in die Spaltenbreite */
+  .svw .svw-wx .fc .ico{flex:1 1 0;width:100%;height:auto;min-height:14px;max-height:64px;}
+  /* Tag und Temperaturen behalten ihre Hoehe; nur das Symbol passt sich an
+     (sonst drueckte ein grosses Symbol die Tageszeile auf wenige Pixel). */
+  .svw .svw-wx .fc .d,.svw .svw-wx .fc .tt{flex:none;line-height:1.2;}
+  .svw .svw-wx .fc .tt{font-size:min(calc(var(--sv-fc-size,12.5) * 1 * 1px), 18px);font-size:min(calc(var(--sv-fc-size,12.5) * 1 * 1px), 12cqh);white-space:nowrap;}
+  /* 1x1: Zustand/Hoch-Tief unter die Temperatur (sonst auf 0 px gequetscht);
+     reicht die Hoehe nicht fuer die Tagesvorschau, entfaellt sie. */
+  .svw[data-sz="1x1"] .svw-wx{padding:10px 12px;gap:6px;}
+  .svw[data-sz="1x1"] .svw-wx .now{flex-wrap:wrap;row-gap:2px;column-gap:6px;}
+  .svw[data-sz="1x1"] .svw-wx .now .ico{width:min(40px,33px);height:min(40px,33px);width:min(40px,22cqh);height:min(40px,22cqh);}
+  .svw[data-sz="1x1"] .svw-wx .now .t{font-size:min(32px,36px);font-size:min(32px,24cqh);}
+  .svw[data-sz="1x1"] .svw-wx .now .meta{flex-basis:100%;min-width:0;}
+  .svw[data-sz="1x1"] .svw-wx .now .meta>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  @container (max-width:220px) and (max-height:170px){ .svw .svw-wx .fore{display:none !important;} }
+  /* Flach und breit (3x1 im 3x3-Raster, ~430x130): Jetzt-Wert links, Vorschau-
+     Pillen rechts daneben in voller Hoehe - uebereinander waeren beide gequetscht. */
+  @container (min-aspect-ratio:5/2) and (min-width:300px){
+    .svw .svw-wx,.saver .svw .svw-wx{flex-direction:row;align-items:stretch;gap:10px;}   /* .saver: schlaegt .saver .sv-wx (Spalte) */
+    .svw .svw-wx .now{flex:none;align-self:center;flex-direction:column;gap:2px;}
+    .svw .svw-wx .now .meta{display:none;}   /* Zustand/Hoch-Tief stehen in den Pillen */
+    .svw .svw-wx .now .ico{width:min(40px,26cqh);height:min(40px,26cqh);}
+    .svw .svw-wx .now .t{font-size:min(32px,26cqh);}
+    .svw .svw-wx .fore{flex:1;min-width:0;grid-template-columns:repeat(var(--fc,3),minmax(0,1fr));}
+    .svw .svw-wx .fc .d{font-size:min(calc(var(--sv-fc-size,12.5) * 0.8 * 1px), 12cqh);}
+    .svw .svw-wx .fc .tt{font-size:min(calc(var(--sv-fc-size,12.5) * 1 * 1px), 14cqh);}
+  }
+  /* Wenig Hoehe und schmal (2x1): je Tag Symbol links, Tag + Max/Min rechts daneben -
+     untereinander bliebe fuer Max/Min kein Platz (Forum #74.1). */
+  @container (max-height:140px) and (max-width:299px){
+    .svw .svw-wx .fc{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"i d" "i t";
+      column-gap:5px;row-gap:1px;align-items:center;justify-items:start;padding:4px 6px;}
+    .svw .svw-wx .fc .ico{grid-area:i;flex:none;width:min(26px,22cqh);height:min(26px,22cqh);min-height:0;}
+    .svw .svw-wx .fc .d{grid-area:d;} .svw .svw-wx .fc .tt{grid-area:t;}
+  }
+  /* Schmale Spalten: Jetzt-Temperatur passt sich der Breite an */
+  @container (max-width:240px){ .svw .svw-wx .now .t{font-size:min(30px,19cqw);} }
+  /* Passt "Max Min" nicht in die Tageskachel, bleibt nur Max (wxFit setzt die Klasse) */
+  .svw .svw-wx.wx-maxonly .fc .tt .mn{display:none;}
+  /* Ohne Container-Queries (Safari < 16): dieselben Regeln ueber die Kachelgroesse */
+  @supports not (container-type:size){
+    .svw[data-sz="1x1"] .svw-wx .fore{display:none !important;}
+    .svw[data-sz="3x1"] .svw-wx{flex-direction:row;align-items:stretch;gap:10px;}
+    .svw[data-sz="3x1"] .svw-wx .now{flex:none;align-self:center;flex-direction:column;gap:2px;}
+    .svw[data-sz="3x1"] .svw-wx .now .meta{display:none;}
+    .svw[data-sz="3x1"] .svw-wx .now .ico{width:34px;height:34px;}
+    .svw[data-sz="3x1"] .svw-wx .now .t{font-size:32px;}
+    .svw[data-sz="3x1"] .svw-wx .fore{flex:1;min-width:0;grid-template-columns:repeat(var(--fc,3),minmax(0,1fr));}
+    .svw[data-sz="3x1"] .svw-wx .fc .d{font-size:min(calc(var(--sv-fc-size,12.5) * 0.8 * 1px), 15px);}
+    .svw[data-sz="3x1"] .svw-wx .fc .tt{font-size:min(calc(var(--sv-fc-size,12.5) * 1 * 1px), 18px);}
+  }
+  .svw .svw-curve svg{width:100%;height:auto;max-height:150px;display:block;}
+  /* Nacht ohne Annaeherung: Kamera angehalten -> Standbild abgedunkelt + Hinweis */
+  canvas.camstill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(6px) brightness(.45) saturate(.6);
+    transform:scale(1.08);pointer-events:none;z-index:1;}
+  .camnightov{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    color:rgba(255,255,255,.85);font-size:14px;font-weight:500;text-align:center;padding:12px;pointer-events:none;
+    background:radial-gradient(ellipse at center,rgba(0,0,0,.25),rgba(0,0,0,.55));}
+  .camnightov svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.6;opacity:.9;}
+  html.camnight .camnightov{display:flex;}
+  html:not(.camnight) canvas.camstill{display:none;}
+  /* Mit Verlauf (3x2/2x2): Tageskacheln behalten ihre Inhaltshoehe, der Verlauf nimmt den Rest
+     (sonst schneidet grosse Vorschau-Schrift Tag und Max/Min ab). */
+  .svw .svw-wx.wx-curve .fore{flex:none;}
+  .svw .svw-wx.wx-curve .fc .ico{flex:none;width:100%;height:min(calc(var(--sv-fc-size,12.5) * 2.2 * 1px),40px);}
+  .svw .svw-wx.wx-curve .svw-curve{flex:1;min-height:0;display:flex;align-items:flex-end;}
+  .svw .svw-wx.wx-curve .svw-curve svg{height:100%;}
+  .svw .svw-cal{justify-content:flex-start;gap:6px;}
+  .svw .svw-cal .sv-ev{padding:7px 12px;gap:10px;border-radius:var(--r-m);}
+  .svw .svw-cal .sv-ev .when .tm{font-size:14px;} .svw .svw-cal .sv-ev .ttl{font-size:13px;}
+  /* Tuerstation: wie das "Fenster zur Aussenwelt" des klassischen Screensavers
+     (Label-Zeile + abgerundetes Livebild), ohne Tuer-Buttons. */
+  .svw .svw-cam{display:flex;flex-direction:column;gap:8px;}
+  .svw .svw-cam .sv-cam-frame{flex:1;min-height:0;aspect-ratio:auto;}
+  .svw .svw-cam .sv-cam-img{position:absolute;inset:0;}
+  /* Widgets wie im Original 0.6 (Wetter-Details, Energiefluss, Verlauf, Audio):
+     gleiche Bausteine wie in Pane 2, in einer Karte je Zelle. */
+  .svw .svw-card{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-tile,16px);
+    padding:12px;overflow:hidden;display:flex;flex-direction:column;gap:8px;min-height:0;}
+  .svw .svw-card .lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);}
+  .svw .svw-wxd .fp-curve{flex:1;min-height:0;display:flex;align-items:center;}
+  .svw .svw-wxd .fp-curve svg{max-height:100%;}
+  .svw .svw-wxd .fp-det{grid-template-columns:repeat(3,1fr);gap:6px;}
+  .svw .svw-wxd .fp-det>div{padding:6px 8px;}
+  .svw .svw-energy .epane-host{flex:1;min-height:0;display:flex;flex-direction:column;}
+  /* Diagramme teilen sich die Kartenhoehe wie in der Verlaufs-Pane (paintChart misst .chsvg) */
+  .svw .svw-chart{overflow:hidden;}
+  .svw .svw-chart .chart{flex:1 1 0;min-height:0;display:flex;flex-direction:column;padding:4px 0 0;}
+  .svw .svw-chart .chbody,.svw .svw-chart .chsvg{flex:1 1 0;min-height:0;}
+  .svw .svw-chart .chbody{display:flex;flex-direction:column;}
+  /* Karte zeigt nur das Hauptdiagramm (weitere stehen in der Detailansicht); einzeilig ohne Legende */
+  .svw .svw-chart .chart~.chart{display:none;}
+  .svw[data-sz$="x1"] .svw-chart .chleg{display:none;}
+  .svw .svw-chart .cphead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+  .svw .svw-chart .cpname{font-weight:650;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .svw .svw-chart .cpval{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  /* Audio-Widget = Detailansicht des Audio-Bausteins im Kleinen (dcover, dhead, amid, avol, brow.act).
+     Groessen folgen der Kartenbreite (cqi); alte WebViews ohne cqi nehmen die festen Werte davor. */
+  .svw .svw-player{position:relative;container-type:inline-size;gap:8px;
+    display:grid;grid-template:"h v" auto "t v" minmax(0,1fr) "r r" auto / minmax(0,1fr) auto;}
+  /* Lautstaerke rechts ueber volle Hoehe (Kopf+Titel), sonst bleibt der Balken in flachen Karten ein Stummel */
+  .svw .svw-player .amid{display:contents;} .svw .svw-player .amid .amsp{display:none;}
+  .svw .svw-player .dhead{grid-area:h;min-width:0;} .svw .svw-player .amt{grid-area:t;min-height:0;}
+  .svw .svw-player .avol{grid-area:v;} .svw .svw-player .sptr{grid-area:r;}
+  .svw .svw-player>:not(.dcover),.svw .svw-player .amid>*{position:relative;z-index:1;}
+  .svw .svw-player{--cov-bg:var(--tile);}
+  .svw .svw-player .dcover::after{background:linear-gradient(90deg,transparent 0%,var(--tile) 85%);}
+  .saver .svw .svw-player{--cov-bg:var(--bg);}
+  .saver .svw .svw-player .dcover::after{background:linear-gradient(90deg,transparent 0%,var(--bg) 85%);}   /* Dashboard-Karte ist durchscheinend */
+  .svw .svw-player .dhead .droom{font-size:11px;}
+  .svw .svw-player .dhead .dname{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .svw .svw-player .amt{gap:2px;}
+  .svw .svw-player .amt b{font-size:18px;font-size:clamp(16px,7cqi,26px);max-width:100%;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+  .svw .svw-player .amt span{font-size:13px;font-size:clamp(13px,4.5cqi,18px);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .svw .svw-player .avol{width:36px;gap:4px;}
+  .svw .svw-player .avol .btn{height:36px;width:36px;position:relative;}
+  .svw .svw-player .avol .btn::after{content:"";position:absolute;inset:-4px 0;}   /* Tippflaeche 44 px */
+  .svw .svw-player .avol .btn svg{width:18px;height:18px;}
+  .svw .svw-player .avbar{min-height:24px;}
+  .svw .svw-player .avbar b{font-size:13px;margin-bottom:4px;}
+  .svw .svw-player .brow.act{min-height:0;gap:6px;flex:none;}
+  .svw .svw-player .brow.act .btn{height:44px;padding:0 6px;}
+  .svw .svw-player .brow.act .btn.icon.mini{height:44px;}
+  .svw .svw-player .brow.act .btn svg{width:22px;height:22px;}
+  /* Ohne Cover liegt alles auf tile: Flaechen leicht getoent statt tile auf tile */
+  .svw .svw-player:not(.hascov) :is(.brow.act .btn:not(.on),.avol .btn){background:rgba(var(--wash,255,255,255),.10);}
+  /* Schmale Karte (2x2 im 3er-Raster, Handy): alle Knoepfe gleich breit */
+  @container (max-width:320px){
+    .svw .svw-player .brow.act{gap:4px;}
+    .svw .svw-player .brow.act .btn,.svw .svw-player .brow.act .btn.icon.mini{flex:1 1 0;height:38px;padding:0;}
+    .svw .svw-player .brow.act .btn svg{width:20px;height:20px;}
+  }
+  /* Menueleiste des Dashboards: links Statussymbole, rechts das X (optional
+     je Profil) im Stil eines Tab-Symbols */
+  .saver .sv-bar{display:none;}
+  .saver.layout .sv-bar{display:flex;position:absolute;left:12px;right:12px;top:8px;height:52px;align-items:center;gap:8px;z-index:3;
+    transform:translate(-3px,-2px);}   /* Einbrennschutz wie das Raster (immer, auch bei Animation "Keine"), Stufe per svDrift() */
+  .sv-st{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;
+    align-self:stretch;}   /* volle Leistenhoehe: Platz fuer die Zahlen-Bubble ueber dem Symbol (sonst abgeschnitten) */
+  .sv-st .svsti{height:100%;max-height:52px;}
+  .sv-st .cbw{margin-top:calc(var(--sv-ico,20px) * .3);margin-right:calc(var(--sv-ico,20px) * .3);}   /* Symbol samt Bubble optisch mittig */
+  .svsti{display:flex;align-items:center;gap:6px;height:36px;padding:0 10px;border:0;border-radius:var(--r-m);background:transparent;
+    color:var(--tab-idle,var(--muted));font:inherit;font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer;touch-action:manipulation;}
+  .svsti .stci{width:var(--sv-ico,20px);height:var(--sv-ico,20px);} .svsti .cbw{--cbs:var(--sv-ico,20px);}
+  .sv-st.many{gap:2px;} .sv-st.many .svsti{padding:0 7px;gap:4px;font-size:12px;}
+  /* Status-Baustein mit Text: Text max. ~120 px mit Ellipse; Leiste darf umbrechen statt ueberzulaufen */
+  .svsti .svstt{max-width:120px;overflow:hidden;text-overflow:ellipsis;}
+  .sv-st.txt{flex-wrap:wrap;align-content:flex-start;} .sv-st.txt .svsti{height:36px;align-self:center;}
+  .saver.layout .sv-bar:has(.sv-st.txt){height:auto;min-height:52px;}
+  .sv-st.tight .svsti>span:not(.stci){display:none;} .sv-st.tight .svsti{padding:0 8px;}
+  /* Zustand nur ueber die Symbolfarbe (kein Hintergrund, kein Text); Anzahl als
+     kleine Plakette oben rechts am Symbol */
+  .svsti.lv-hint{color:#f0c27a;} .svsti.lv-alarm{color:#ff9d9b;} .svsti.lv-info{color:#9cc4ea;}
+  /* Zahlen-Plakette mit "ausgebissenem" Symbol: das Piktogramm bekommt um die
+     Plakette eine Aussparung (Maske), egal auf welchem Hintergrund. Plakette als
+     viereckige Pille, moeglichst quadratisch (1-2 Stellen gleich gross, kleinere
+     Schrift bei 2). --cbs = Symbolgroesse; n1/n2/n3 = Stellen. */
+  .cbw{position:relative;display:inline-grid;place-items:center;--cbs:var(--ico-size,38px);width:var(--cbs);height:var(--cbs);}   /* quadratisch -> Plakette quadratisch */
+  .cbw>.cbi{display:inline-grid;place-items:center;-webkit-mask:var(--cbm) 0 0/100% 100% no-repeat;mask:var(--cbm) 0 0/100% 100% no-repeat;}
+  .cbw.n1{--cbm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M-50 -50H150V150H-50ZM82 -35H116A25 25 0 0 1 141 -10V24A25 25 0 0 1 116 49H82A25 25 0 0 1 57 24V-10A25 25 0 0 1 82 -35Z'/%3E%3C/svg%3E");--cbw:70%;--cbf:0.47;}
+  .cbw.n2{--cbm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M-50 -50H150V150H-50ZM82 -35H116A25 25 0 0 1 141 -10V24A25 25 0 0 1 116 49H82A25 25 0 0 1 57 24V-10A25 25 0 0 1 82 -35Z'/%3E%3C/svg%3E");--cbw:70%;--cbf:0.38;}
+  .cbw.n3{--cbm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M-50 -50H150V150H-50ZM66 -35H116A25 25 0 0 1 141 -10V24A25 25 0 0 1 116 49H66A25 25 0 0 1 41 24V-10A25 25 0 0 1 66 -35Z'/%3E%3C/svg%3E");--cbw:86%;--cbf:0.32;}
+  .cbn{position:absolute;top:-28%;right:-34%;height:70%;width:var(--cbw,70%);display:grid;place-items:center;box-sizing:border-box;
+    border-radius:calc(var(--cbs) * .21);font-size:max(11px,calc(var(--cbs) * var(--cbf,.47)));letter-spacing:-.02em;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;
+    font-family:var(--font-num,"Sora",var(--font,"Manrope",sans-serif));background:var(--glow,var(--accent));color:var(--on-glow,var(--tile,#fff));}
+  .cbn.hint{background:var(--st-hint,#f0c27a);color:#2a2208;} .cbn.crit{background:var(--st-alarm,#ff9d9b);color:#3d0c0b;}
+  html.ianim:not([data-motion="off"]) .cbn{animation:cbIn .28s cubic-bezier(.2,.8,.3,1.3);}
+  @keyframes cbIn{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+  /* Statusleiste: Bubble groesser (82 % des Symbols), eigene Aussparungen */
+  .cbw.big.n1{--cbm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M-50 -50H150V150H-50ZM79 -41H119A28 28 0 0 1 147 -13V27A28 28 0 0 1 119 55H79A28 28 0 0 1 51 27V-13A28 28 0 0 1 79 -41Z'/%3E%3C/svg%3E");--cbw:82%;} .cbw.big.n2{--cbm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M-50 -50H150V150H-50ZM79 -41H119A28 28 0 0 1 147 -13V27A28 28 0 0 1 119 55H79A28 28 0 0 1 51 27V-13A28 28 0 0 1 79 -41Z'/%3E%3C/svg%3E");--cbw:82%;} .cbw.big.n3{--cbm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M-50 -50H150V150H-50ZM61 -41H119A28 28 0 0 1 147 -13V27A28 28 0 0 1 119 55H61A28 28 0 0 1 33 27V-13A28 28 0 0 1 61 -41Z'/%3E%3C/svg%3E");--cbw:100%;}
+  .cbw.big .cbn{top:-34%;right:-40%;height:82%;border-radius:calc(var(--cbs) * .24);font-size:calc(var(--cbs) * var(--cbf,.47) * 1.15);}
+  .svsico{position:relative;display:inline-grid;place-items:center;}
+  .svsti .cbn{background:var(--tab-idle,var(--muted));color:#1f2430;} .svsti.lv-hint .cbn{background:#f0c27a;color:#2a2208;}
+  .svsti.lv-alarm .cbn{background:#ff9d9b;color:#3d0c0b;} .svsti.lv-info .cbn{background:#9cc4ea;color:#0b2338;}
+  .sv-close{position:relative;margin-left:auto;flex:none;width:64px;height:52px;border-radius:var(--r-pill);border:0;
+    background:transparent;color:var(--tab-idle,var(--muted));font-size:0;cursor:pointer;}
+  .sv-close:active{background:rgba(var(--bezel-ink-rgb,255,255,255),.06);}
+  .sv-close::before,.sv-close::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:2px;background:currentColor;border-radius:1px;}
+  .sv-close::before{transform:translate(-50%,-50%) rotate(45deg);} .sv-close::after{transform:translate(-50%,-50%) rotate(-45deg);}
+  /* Wetter oben: aktuelle Lage + Vorschau-Streifen (je Tag Icon + Max/Min). */
+  .saver .sv-wx{display:flex;flex-direction:column;gap:10px;align-self:stretch;}
+  .sv-wx .now{display:flex;align-items:center;gap:12px;}
+  .sv-wx .now .ico{width:34px;height:34px;flex:none;}
+  .sv-wx .now .t{font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1;
+    font-variant-numeric:tabular-nums;}
+  .sv-wx .now .meta{display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .sv-wx .now .cond{font-size:15px;font-weight:500;}
+  .sv-wx .now .hl{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .sv-wx .fore{display:grid;grid-template-columns:repeat(var(--fc,4),minmax(0,1fr));gap:8px;}
+  .sv-wx .fc{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-m);
+    padding:6px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;}
+  .sv-wx .fc .d{font-size:calc(var(--sv-fc-size,12.5) * 0.88 * 1px);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);}
+  .sv-wx .fc .ico{width:calc(var(--sv-fc-size,12.5) * 1.76 * 1px);height:calc(var(--sv-fc-size,12.5) * 1.76 * 1px);}
+  .sv-wx .fc .tt{font-size:calc(var(--sv-fc-size,12.5) * 1 * 1px);font-variant-numeric:tabular-nums;}
+  .sv-wx .fc .tt .mx{font-weight:600;} .sv-wx .fc .tt .mn{color:var(--muted);}
+  /* Handy: Vorhersage-Kacheln sind nur ~95 px breit -> Schrift/Symbol deckeln, sonst wird "MORGEN" zu "MOR..." */
+  html.phone .sv-wx .fc .d{font-size:min(calc(var(--sv-fc-size,12.5) * 0.88 * 1px), 12px);letter-spacing:.02em;white-space:nowrap;}
+  html.phone .sv-wx .fc .ico{width:min(calc(var(--sv-fc-size,12.5) * 1.76 * 1px), 32px);height:min(calc(var(--sv-fc-size,12.5) * 1.76 * 1px), 32px);}
+  html.phone .sv-wx .fc .tt{font-size:min(calc(var(--sv-fc-size,12.5) * 1 * 1px), 16px);}
+  .sv-wx .ico{display:grid;place-items:center;color:var(--ink);}
+  .sv-wx .ico svg{width:100%;height:100%;}
+  .sv-wx .ico.sun{color:var(--glow);}
+  .sv-wx .ico.rain,.sv-wx .ico.drizzle,.sv-wx .ico.snow,.sv-wx .ico.storm{color:var(--cool,#7fb2e6);}
+  /* Termine unten: die naechsten Eintraege aus dem iCal-Abo. */
+  .saver .sv-cal{display:flex;flex-direction:column;gap:8px;align-self:stretch;}
+  .sv-cal .lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--muted);display:flex;align-items:center;gap:8px;}
+  .sv-cal .lbl::after{content:"";flex:1;height:1px;background:var(--line);}
+  .sv-ev{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;
+    background:var(--tile);border:1px solid var(--line);border-radius:var(--r-m);padding:7px 11px;}
+  .sv-ev .when{display:flex;flex-direction:column;gap:1px;min-width:52px;}
+  .sv-ev .when .day{font-size:12px;color:var(--muted);}
+  .sv-ev .when .tm{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;}
+  .sv-ev .ttl{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sv-ev .tag{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);
+    border:1px solid rgba(var(--accent-rgb,82,184,129),.4);background:rgba(var(--accent-rgb,82,184,129),.10);
+    border-radius:999px;padding:2px 8px;white-space:nowrap;}
+  /* "Fenster zur Aussenwelt": Intercom-Livebild statt Kalender, wenn kein iCal
+     genutzt wird (Settings -> Kalender & Wetter). Gleicher Aufbau wie .sv-cal
+     (Label-Zeile + abgerundete Tile-Flaeche), damit es sich nahtlos einfuegt. */
+  .saver .sv-cam{display:flex;flex-direction:column;gap:8px;align-self:stretch;}
+  .sv-cam .lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--muted);display:flex;align-items:center;gap:8px;}
+  .sv-cam .lbl::after{content:"";flex:1;height:1px;background:var(--line);}
+  .sv-cam-frame{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-m);
+    overflow:hidden;aspect-ratio:4/3;position:relative;}
+  .sv-cam-img{width:100%;height:100%;object-fit:cover;display:block;}
+  /* Kamera-Widget: Pillen zum Durchschalten oben rechts, Name unten links */
+  .svw-camsw .sv-cam-frame{flex:1;min-height:0;}
+  .svw-camsw .camimg{opacity:0;transition:opacity .15s;} .svw-camsw .camimg.on{opacity:1;}
+  /* Statischer Ladeplatzhalter: keine Animation, keine zusaetzlichen Streams. */
+  .camskel{display:none;position:absolute;inset:0;place-content:center;justify-items:center;gap:10px;background:var(--tile);color:var(--ink);pointer-events:none;}
+  .camloading>.camskel{display:grid;}
+  .camskel svg{width:44px;height:44px;opacity:.18;}
+  .camskel::after{content:"";width:80px;height:8px;border-radius:var(--r-s);background:currentColor;opacity:.1;}
+  /* Tuerstation-Widget: Aktionen (Tueroeffner, Licht) unten im Kamerabild */
+  .icacts{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;z-index:2;justify-content:center;flex-wrap:wrap;}
+  .icab{height:var(--pill-m);min-width:0;flex:0 1 auto;padding:0 12px;border-radius:var(--r-pill);border:1px solid rgba(255,255,255,.28);
+    background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;
+    font:600 13px/1 var(--font,inherit);cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%;}
+  .icab:active{transform:scale(.96);background:rgba(255,255,255,.55);color:#15182a;}
+  .campills{position:absolute;top:8px;right:8px;display:flex;gap:6px;z-index:2;}
+  .campill{min-width:var(--pill-s);height:var(--pill-s);padding:0 8px;border-radius:var(--r-pill);   /* wie die Minibuttons (.ub) der Licht-/Rollladen-Kacheln */border:1px solid rgba(255,255,255,.28);
+    background:rgba(0,0,0,.16);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;
+    font:600 14px/1 var(--font-num,inherit);cursor:pointer;touch-action:manipulation;}
+  .campill.on{background:rgba(255,255,255,.62);color:#15182a;border-color:transparent;}
+  .camlbl{position:absolute;left:8px;bottom:8px;z-index:2;color:#fff;font-size:13px;padding:3px 9px;border-radius:var(--r-s);
+    background:rgba(0,0,0,.3);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);pointer-events:none;}
+  .camlbl:empty{display:none;}
+  .svw-camsw .sv-cam-status{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink);background:var(--tile);text-shadow:none;pointer-events:none;}
+  .sv-cam-status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:var(--muted);font-size:12px;text-align:center;padding:10px;pointer-events:none;}
+  .sv-cam-status:empty,.svw-camsw .sv-cam-status:empty{display:none;}
+  /* Groessere Panels/Tablets/Browser: die Front nutzt den Platz statt als kleine
+     440px-Saeule in der Mitte zu haengen. Nur der Screensaver (.saver) skaliert
+     hoch — die reine 480x480-Ansicht bleibt unveraendert kompakt. */
+  @media (min-width:640px) and (min-height:560px){
+    .saver .sv-wrap{width:min(90%,680px);gap:24px;}
+    .sv-wrap.rich{gap:20px;}
+    .sv-wrap.rich .sv-time{font-size:76px;}
+    .sv-wrap.rich .sv-date{font-size:22px;}
+    .saver .sv-wx{gap:16px;}
+    .sv-wx .now{gap:16px;}
+    .sv-wx .now .ico{width:56px;height:56px;}
+    .sv-wx .now .t{font-size:42px;}
+    .sv-wx .now .cond{font-size:20px;}
+    .sv-wx .now .hl{font-size:15px;}
+    .sv-wx .fore{gap:12px;}
+    .sv-wx .fc{padding:13px 8px 14px;gap:6px;border-radius:var(--r-m);}
+    .sv-wx .fc .d{font-size:calc(var(--sv-fc-size,12.5) * 1.04 * 1px);}
+    .sv-wx .fc .ico{width:calc(var(--sv-fc-size,12.5) * 2.56 * 1px);height:calc(var(--sv-fc-size,12.5) * 2.56 * 1px);}
+    .sv-wx .fc .tt{font-size:calc(var(--sv-fc-size,12.5) * 1.28 * 1px);}
+    .saver .sv-cal{gap:11px;}
+    .sv-cal .lbl{font-size:12px;}
+    .sv-ev{padding:12px 18px;gap:18px;border-radius:var(--r-m);}
+    .sv-ev .when{min-width:70px;}
+    .sv-ev .when .day{font-size:14px;}
+    .sv-ev .when .tm{font-size:18px;}
+    .sv-ev .ttl{font-size:18px;}
+    .sv-ev .tag{font-size:12px;padding:3px 11px;}
+  }
+  /* ---- Ausfuehrliche "Wetter & Kalender"-Ansicht (eigene Seite / Split-Pane) ---- */
+  .frontpage.hidden{display:none;}
+  .frontpage{position:absolute;inset:0;z-index:5;background:var(--screen);
+    display:flex;flex-direction:column;gap:14px;padding:16px;overflow-y:auto;}
+  .fp-h{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--muted);display:flex;align-items:center;gap:8px;}
+  .fp-h::after{content:"";flex:1;height:1px;background:var(--line);}
+  .fp-now{display:flex;align-items:center;gap:18px;padding:2px 4px 6px;}
+  .fp-now .ico{width:72px;height:72px;flex:none;display:grid;place-items:center;color:var(--ink);}
+  .fp-now .ico svg{width:100%;height:100%;}
+  .fp-now .ico.sun{color:var(--glow);}
+  .fp-now .ico.rain,.fp-now .ico.drizzle,.fp-now .ico.snow,.fp-now .ico.storm{color:var(--cool,#7fb2e6);}
+  .fp-now .t{font-size:58px;font-weight:600;letter-spacing:-.02em;line-height:1;
+    font-variant-numeric:tabular-nums;color:var(--ink);}
+  .fp-now .meta{display:flex;flex-direction:column;gap:3px;min-width:0;}
+  .fp-now .cond{font-size:18px;font-weight:600;color:var(--ink);}
+  .fp-now .sub{font-size:13px;color:var(--muted);}
+  .fp-curve{width:100%;color:var(--accent);}
+  .fp-curve svg{width:100%;height:auto;display:block;}
+  .fp-curve .fpx{fill:var(--muted);font-size:11px;}
+  .fp-curve .fpt{fill:var(--ink);font-size:11px;font-weight:600;}
+  .fp-fore{display:grid;grid-template-columns:repeat(var(--fc,5),1fr);gap:8px;}
+  .fp-fc{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-m);
+    padding:10px 4px 11px;display:flex;flex-direction:column;align-items:center;gap:5px;}
+  .fp-fc .d{font-size:12px;color:var(--muted);}
+  .fp-fc .ico{width:26px;height:26px;display:grid;place-items:center;color:var(--ink);}
+  .fp-fc .ico svg{width:100%;height:100%;}
+  .fp-fc .ico.sun{color:var(--glow);}
+  .fp-fc .ico.rain,.fp-fc .ico.drizzle,.fp-fc .ico.snow,.fp-fc .ico.storm{color:var(--cool,#7fb2e6);}
+  .fp-fc .tt{font-size:13px;font-variant-numeric:tabular-nums;}
+  .fp-fc .tt .mx{font-weight:600;} .fp-fc .tt .mn{color:var(--muted);}
+  .fp-fc .pop{font-size:11px;color:var(--cool,#7fb2e6);}
+  .fp-cal{display:flex;flex-direction:column;gap:6px;}
+  .fp-day{font-size:13px;font-weight:600;color:var(--muted);margin-top:8px;}
+  .fp-ev{display:grid;grid-template-columns:70px 1fr;align-items:baseline;gap:12px;
+    background:var(--tile);border:1px solid var(--line);border-radius:var(--r-s);padding:8px 12px;}
+  .fp-ev .tm{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);}
+  .fp-ev .tm.all{color:var(--muted);font-weight:500;font-size:12px;}
+  .fp-ev .ttl{font-size:15px;overflow:hidden;text-overflow:ellipsis;}
+  .fp-empty{color:var(--muted);font-size:14px;padding:6px 0;}
+  /* Wetter-Detailkacheln (Luftfeuchte, Wind, Sonne, UV, ...) */
+  .fp-det{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .fp-det>div{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-s);
+    padding:8px 11px;display:flex;flex-direction:column;gap:2px;}
+  .fp-det>div span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
+  .fp-det>div b{font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink);}
+  /* Monatsraster im Kalender-Pane — als eigene Karte */
+  .fp-mon{display:flex;flex-direction:column;background:var(--tile);
+    border:1px solid var(--line);border-radius:var(--r-m);padding:14px 14px 16px;
+    box-shadow:0 1px 4px rgba(0,0,0,.18);}
+  .fp-mon-h{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding-bottom:11px;margin-bottom:9px;border-bottom:1px solid var(--line);}
+  .fp-mtitle{font-size:15px;font-weight:700;text-transform:capitalize;color:var(--ink);
+    letter-spacing:.01em;text-align:center;flex:1;}
+  .fp-mnav{cursor:pointer;user-select:none;color:var(--muted);font-size:22px;line-height:1;
+    width:34px;height:34px;display:grid;place-items:center;border-radius:50%;}
+  .fp-mnav:active{background:rgba(var(--wash,255,255,255),.08);}
+  .fp-mon-g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;}
+  .fp-mon-wd{font-size:11px;font-weight:600;color:var(--muted);text-align:center;
+    text-transform:uppercase;letter-spacing:.06em;padding-bottom:5px;}
+  .fp-mon-wd.sun{color:var(--crit,#e2695f);}
+  .fp-mon-c{min-height:34px;padding:5px 0;display:grid;place-items:center;font-size:13px;
+    border-radius:var(--r-s);font-variant-numeric:tabular-nums;position:relative;color:var(--ink);cursor:pointer;}
+  .fp-mon-c.sat{color:var(--muted);}                 /* Samstag dezent */
+  .fp-mon-c.sun{color:var(--crit,#e2695f);}                       /* Sonntag + Feiertag rot */
+  .fp-mon-c.holi{font-weight:700;}                    /* Feiertag zusaetzlich fett */
+  .fp-mon-c.empty{visibility:hidden;}
+  .fp-mon-c.ev{font-weight:600;}
+  .fp-mon-c.ev::after{content:"";position:absolute;bottom:4px;left:50%;transform:translateX(-50%);
+    width:5px;height:5px;border-radius:var(--r-round,32%);background:var(--accent);}
+  .fp-mon-c.holi.ev::after{background:var(--crit,#e2695f);}
+  .fp-mon-c.sel{outline:2px solid var(--accent);outline-offset:-2px;}
+  .fp-mon-c.today{background:var(--accent);color:var(--on-accent,#fff);font-weight:700;
+    box-shadow:0 2px 8px rgba(0,0,0,.28);}
+  .fp-mon-c.today.ev::after{background:var(--on-accent,#fff);}
+  /* Kalenderfarben: ein Punkt vor dem Titel sagt, aus welchem Abo der Termin
+     kommt. Schaltet die Einstellung sie ab, entfaellt der Punkt ersatzlos. */
+  .cdot{display:inline-block;width:7px;height:7px;border-radius:var(--r-round,32%);margin-right:7px;
+    vertical-align:1px;flex:none;}
+  .fp-ev .note{font-size:12px;color:var(--muted);margin-left:8px;white-space:nowrap;}
+  .fp-ev .cal{font-size:11px;color:var(--muted);margin-left:8px;white-space:nowrap;
+    border:1px solid var(--line);border-radius:999px;padding:1px 7px;}
+  .fp-leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:2px 0 8px;}
+  .fp-mon + .fp-leg{margin-top:10px;justify-content:center;}
+  .fp-leg span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);}
+  .fp-leg i{width:8px;height:8px;border-radius:var(--r-round,32%);flex:none;}
+  /* Monatsraster mit mehreren Kalendern: je Tag bis zu drei Farbpunkte statt
+     des einen Akzentpunkts aus .ev::after. */
+  .fp-mon-c .mdots{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);
+    display:flex;gap:2px;pointer-events:none;}
+  .fp-mon-c .mdots i{width:5px;height:5px;border-radius:var(--r-round,32%);background:var(--accent);}
+  .fp-mon-c.ev.dots::after{display:none;}
+  /* Auf dem Akzent-Hintergrund des heutigen Tages waeren farbige Punkte kaum
+     zu sehen — dort gewinnt die Lesbarkeit gegen die Inline-Farbe. */
+  .fp-mon-c.today .mdots i{background:var(--on-accent,#fff) !important;}
+  .fp-allbtn{background:none;border:none;color:var(--accent);font-size:13px;cursor:pointer;padding:2px 4px;}
+  .fp-ev.holi .tm{color:var(--crit,#e2695f);}
+  .moreb{position:absolute;top:6px;right:8px;z-index:6;width:34px;height:34px;border-radius:50%;
+    display:grid;place-items:center;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;
+    background:rgba(var(--wash,255,255,255),.06);}
+  .moreb:active{transform:scale(.92);}
+  /* PIN-Eingabe im Kartenstil: grosse Pillen, Punkte-Anzeige, Abbrechen = x oder daneben tippen */
+  /* PIN ueber dem Alarm-Vollbild: Quittieren/Unscharf eines gesicherten Alarms fragt dort die PIN ab */
+  .pinov{position:absolute;inset:0;z-index:calc(var(--z-alarm) + 1);background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;}
+  .pinbox{background:var(--face-1,var(--screen));color:var(--ink);border-radius:var(--r-xl);padding:var(--shp,18px);
+    box-sizing:border-box;width:var(--shw,440px);max-height:100%;box-shadow:0 20px 50px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:10px;}
+  .pinhd{display:flex;align-items:center;justify-content:space-between;min-height:56px;flex:none;}
+  .pinttl{font-weight:700;font-size:18px;padding-left:6px;}
+  .pinx{position:relative;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:rgba(var(--wash,255,255,255),.10);font-size:16px;}
+  .pinx::after{content:"";position:absolute;inset:-4px;}
+  .pindisp{font-family:var(--font-num,"Sora",sans-serif);font-size:30px;text-align:center;letter-spacing:.35em;min-height:40px;line-height:40px;}
+  .pinmsg{color:var(--crit-txt);font-size:14px;text-align:center;min-height:0;}
+  .pinmsg:empty{display:none;}
+  .pinpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+  .pinkey{height:56px;border-radius:var(--r-pill);display:grid;place-items:center;font-family:var(--font-num,"Sora",sans-serif);
+    font-size:22px;font-weight:600;cursor:pointer;user-select:none;background:var(--tile);color:var(--ink);}
+  .pinkey:active{transform:scale(.96);}
+  .pinkey.ok{background:var(--ink);color:var(--screen);font-size:18px;}
+  .pinov.short .pinkey{height:44px;}

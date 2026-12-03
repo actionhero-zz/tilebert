@@ -39,8 +39,11 @@ mit `app` als erstem Parameter. Pfade zu LoxBerry/Docker/adb nur in `konfig.py` 
 (Voraussetzung für den Server in der Android-App).
 
 **Frontend:** klassische Skripte mit gemeinsamem globalem Scope, keine ES-Module (Shelly-WebView), kein
-Build-Schritt. Quelle in `webfrontend/html/<seite>/*.css|*.js`, ausgeliefert als höchstens 5 Teile je
-Seite mit `?v=<Version>-<Hash>`. Prüfungen lesen Seiten nur über `pageFiles()`/`pageText()` in
+Build-Schritt. Quelle in `webfrontend/html/<seite>/*.css|*.js`; die Seite bindet sie per Zeile
+`<!--#teil <seite>/<datei>-->` ein, der Server setzt sie beim Laden ein (`konfig.seite_bauen`) und liefert
+weiter EINE Datei aus (byte-gleich, ein Request, ETag über das Ganze; Cache und Build-Kennung über
+`seite_stand`, also auch bei Änderung nur eines Teils). Der Testproxy (`tools/proxy/lpproxy.mjs`) setzt
+die Teile genauso ein. Prüfungen lesen Seiten nur über `pageFiles()`/`pageText()` in
 `qa/quickcheck/lib.mjs`, Server-Quellen über `pyFiles()`.
 
 **Je Schritt:** ein Commit, mechanisch verschieben (Skript), nicht gleichzeitig umschreiben.
@@ -237,6 +240,9 @@ Config: `loxpanel.cfg intercom`. `mjpeg_handler` (W:10539) → `CamHub` (W:10393
 LoxBerry-Auto-Update liest `release.cfg` (GitHub `main`); bei neuerer VERSION lädt es das Release-ZIP (`ARCHIVEURL`; Prerelease-Kanal: `prerelease.cfg`), preroot/postroot sichern/restaurieren Config, `loxpanel-ctl.sh start` baut das Image neu. Rückfall (ab 0.21.8): vor dem Bau wird das laufende Image als `loxpanelfav:previous` markiert; antwortet die neue Version 120 s lang nicht auf `/api/version`, startet wieder die vorige, Zeitpunkt in `loxpanelfav_rueckfall.cfg`. `/api/update` (W:8711) vergleicht `APP_VERSION` mit `release.cfg` (5 min Cache) nur für den Hinweis in C. `/api/version` zeigt Version + Commit (`bin/version.json`). Panels laden bei geändertem `clock.build` (W:428, `_code_build` W:415) selbst neu.
 
 ## 3. Panel `panel.html` (6 031 Z., eine Datei, kein Build)
+
+**Stand Umbau 2.1:** CSS liegt in `panel/01-grund.css` … `06-bedienelemente.css` (Reihenfolge = Kaskade);
+die Zeilennummern unten sind die alten (vor dem Aufteilen).
 
 Aufbau: Zeile 1-21 Kopf/Manifest-Link · `<style>` 22-1976 · `<body>` 1978-2013 · `<script>` 2014-5983.
 CSS-Abschnitte (Auswahl): Variablen/Bewegung 35-84, Screensaver-Raster 718, Wetter&Kalender-Ansicht 1045, Layout-Redesign/Tabs 1164, Status-Widget 1427, Alarm-Vollbild 1522, animierte Symbole 1586, Handy 1627, Detail-Listenzeilen 1708, Raumregler 1745, Handy quer `html.pls` 1878, Werte gross 1945.

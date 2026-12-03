@@ -87,6 +87,11 @@ Fertig, wenn: keine Datei ueber 2.000 Zeilen, Golden + Vertragstest + Quickcheck
 
 ## 6. Phase 2: Panel (2 bis 3 Sitzungen)
 - Quelle `webfrontend/html/panel/*.css|*.js`, Auslieferung `/panel/teil/<n>?v=…` (hoechstens 5 Teile, Server fuegt zusammen).
+  - Geaendert (2026-12-03): statt Teil-URLs setzt der Server die Teile wieder zu EINER Datei zusammen
+    (`<!--#teil panel/x.css-->`, `konfig.seite_bauen`). Ausgeliefert byte-gleich wie vorher: ein Request auf
+    dem Shelly, kein Cache-Mischstand, kein `?v=` noetig; Pruefung je Schritt per Byte-Vergleich.
+  - 2.1 erledigt (2026-12-03): Mechanismus + CSS in 6 Teile (`panel/01-grund.css` … `06-bedienelemente.css`),
+    Schnitte nur auf oberster Ebene. Auslieferung, gzip und ETag byte-gleich, Golden 308/0, Quickcheck gruen.
 - Reihenfolge: CSS, dann JS: kern (Zustand, WebSocket, Navigation), oberflaeche (Popups, Brotkrumen, Alarm), kacheln + detail, dashboard + widgets, geraet (Kamera, Nacht, Kiosk-Bruecke).
 - Je Schritt: Quickcheck-Browser, Screenshot-Vergleich 480×480, 960×480, 1024×768, Handy; Konsole fehlerfrei; Boot-Test auf dem echten Shelly X2i mit Ladezeit vorher/nachher.
 

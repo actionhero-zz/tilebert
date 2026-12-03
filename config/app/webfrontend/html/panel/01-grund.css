@@ -1,0 +1,652 @@
+  :root{
+    color-scheme:dark light;   /* siehe <meta name="color-scheme"> */
+    --bg:#0d120e; --screen:#0f1512; --line:rgba(var(--wash,255,255,255),.08);
+    --ink:#e7ede7; --muted:#9fb0a4; --glow:#e0a24d; --accent:#52b881;
+    --good:#52b881; --crit:#e2695f; --good-txt:var(--good); --crit-txt:var(--crit);
+    --tile:rgba(var(--wash,255,255,255),.045);
+    /* Deckfarbe der Auflagen: Weiss hebt auf dunklem Grund ab, Schwarz auf
+       hellem. Ein helles Theme schickt "0,0,0" und dreht damit saemtliche
+       Auflagen auf einen Schlag um. */
+    --wash:255,255,255;
+    --mono:ui-monospace,"Cascadia Code",Consolas,monospace;
+    --nudge-x:0px;    /* Feinversatz der ganzen Panel-Seite; live via ?x=-6 (negativ=links) */
+    /* ---- Bewegung als Variable: ein Schalter (Settings -> Global ->
+       Darstellung -> "Animationen": An/Aus) steuert alle Dauern zentral ueber
+       --anim-scale, ohne Code zu aendern. --r-tile/--r-ctrl bleiben als freie
+       Rundungs-Variablen stehen (per CSS ueberschreibbar). Farben unberuehrt -
+       die sind schon laenger frei einstellbar. */
+    /* Rundungen nach goldenem Schnitt, konzentrisch: Karte 36 - Abstand 14 = Kachel 22,
+       Kachel 22 / phi = Innenbox 14, 14 / phi = Detail 8. Pillen = halbe Hoehe. */
+    --r-xl:36px; --r-l:22px; --r-m:14px; --r-s:8px; --r-pill:999px;
+    --r-tile:var(--r-l); --r-ctrl:var(--r-m);         /* Kachel-/Button-Rundung */
+    --pill-l:56px; --pill-m:44px; --pill-s:30px;      /* Pillen-Hoehen (Designsystem) */
+    /* Ebenen der Ueberlagerungen: Menue < Sheet (Status/Wetter/PIN) < Hinweis < Alarm-Vollbild < Nachtabdunklung */
+    --z-menu:60; --z-sheet:70; --z-toast:80; --z-alarm:90; --z-night:100000;
+    /* Alarm-Vollbild (Rot bewusst fest, pulsierend) */
+    --al-bg:#2a0607; --al-card:#C62F2D; --al-on:#8E1F1D; --al-press:#f3d3d3; --al-pulse:rgba(255,90,90,.65);
+    --anim-scale:1;                                   /* 0=aus, 1=an */
+    --anim-fast:calc(120ms * var(--anim-scale));       /* Tastendruck, Fokus */
+    --anim-med:calc(220ms * var(--anim-scale));        /* Tabwechsel, Kachel-Einblendung */
+    --anim-slow:calc(420ms * var(--anim-scale));       /* Screensaver-Ein-/Ausblendung */
+    --ease:cubic-bezier(.4,0,.2,1);
+  }
+  /* Manuelle wie System-Praeferenz respektieren: Bewegung ganz aus. */
+  @media (prefers-reduced-motion:reduce){ :root{ --anim-scale:0 !important; } }
+  *{box-sizing:border-box;}
+  [hidden]{display:none !important;}   /* el.hidden zuverlaessig, trotz eigener display-Regeln */
+  /* Touch-Panel (Wandpanel/Tablet): keinen Mauszeiger anzeigen — auch nicht die
+     pointer-Hand ueber Kacheln. Am Desktop (echte Maus) bleibt der Cursor.
+     Zwei Trigger: Media-Query (Touch-Geraet) + .touch-Klasse (erste Beruehrung). */
+  @media (hover:none),(pointer:coarse){ *{cursor:none !important;} }
+  body.touch *{cursor:none !important;}
+  /* Self-gehostete Standardschrift (Manrope, SIL OFL) - an TPD-Optik
+     angelehnt, kein CDN/Internet noetig. --font ueberschreibt weiterhin frei
+     (Settings -> Aussehen -> Schriftart). font-display:swap: Text erscheint
+     sofort in einem Systemfont, springt beim Nachladen auf Manrope um -
+     kein Warten auf einen unsichtbaren Ladebalken. */
+  @font-face{font-family:"Manrope";src:url("/fonts/Manrope.woff2") format("woff2");
+    font-weight:200 800;font-style:normal;font-display:swap;}
+  /* Zahlen & Titel (UI-Mockup): Sora, ebenfalls self-hosted (SIL OFL).
+     Frei waehlbar ueber Aussehen -> "Schrift Zahlen & Titel" (--font-num). */
+  @font-face{font-family:"Sora";src:url("/fonts/Sora.woff2") format("woff2");
+    font-weight:100 800;font-style:normal;font-display:swap;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:var(--font,"Manrope","Inter","Roboto","Segoe UI Variable Text",-apple-system,"Segoe UI",system-ui,sans-serif);
+    display:grid;place-items:center;-webkit-font-smoothing:antialiased;}
+  .screen{
+    position:relative;
+    width:100vw;height:100vh;
+    max-width:calc(var(--cols,2) * 240px);max-height:calc(var(--rows,2) * 240px);
+    border-radius:0;overflow:hidden;background:var(--screen);
+    box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 0 60px rgba(0,0,0,.5);
+    /* --ui-scale: Skalierung des Geraets (applyScale). Der Kasten behaelt seine
+       Layout-Groesse aus 240er Kacheln, die Anzeige waechst gleichmaessig mit. */
+    transform:translateX(var(--nudge-x,0)) scale(var(--ui-scale,1));
+    display:grid;grid-template-rows:minmax(0,1fr) auto;}
+  /* Erststart: Marke + "Verbinde ..." bis zur ersten Ansicht (bootDone). Nicht tippbar,
+     liegt unter Screensaver (z 30) und Nacht-Abdunklung; keine Animation. */
+  #boot{position:absolute;inset:0;z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    background:var(--bezel,var(--bg));color:var(--tab-idle,var(--ink-2,var(--muted)));font-size:15px;pointer-events:none;}
+  #boot svg{width:96px;height:96px;display:block;}
+  @media (max-height:480px),(max-width:480px){ #boot svg{width:72px;height:72px;} }
+  /* Skaliert: Rundung darf keine Scrollleiste erzeugen (nur html, nicht body). */
+  html.scaled{overflow:hidden;}
+  /* Gezoomt (Tablet/iPad): Kasten bleibt im 240er-Raster (quadratische Kacheln),
+     der Rand um ihn traegt dieselbe Farbe wie die Visu - wirkt wie ein groesserer
+     Hintergrund statt wie ein Rahmen. */
+  html.scaled,html.scaled body{background:var(--bezel,var(--bg));}
+  html.sqfit .screen>#grid{
+    height:var(--sq-h);max-height:var(--sq-h);align-self:start;margin-top:var(--sq-g,10px);margin-bottom:0;}
+  html.sqfit .screen{padding-top:calc(var(--sqtop,0px) + var(--sq-e,0px) + env(safe-area-inset-top,0px) / var(--ui-scale,1));
+    padding-bottom:var(--sq-e,0px);box-sizing:border-box;}
+  html.sqfit .screen>.tabs{margin-top:0;}
+  /* Tablet: Leiste mit ✕ bleibt oben (mit Abstand zur iPad-Statuszeile), nur die
+     Status-Symbole wandern an den unteren Rand. position:fixed bezieht sich hier
+     auf den gezoomten .screen (transform) - also dessen unteren Rand. */
+  html.sqfit .saver.layout .sv-bar{top:calc(var(--sqtop,0px) + var(--sq-e,0px) + env(safe-area-inset-top,0px) / var(--ui-scale,1));height:var(--sq-t,60px);}
+  /* Tablet: Status-Symbole als eigene Zeile am unteren Rand - in JEDEM Tab und im
+     Dashboard (ueber dem Dashboard-Overlay, z-index > .saver) */
+  .screen>.sv-st{display:none;}
+  /* left 16 + 10 Innenabstand der Symbole = buendig mit der Kachelkante (12 + 14) */
+  html.sqfit .screen>.sv-st{display:flex;position:absolute;left:16px;right:16px;bottom:calc(var(--sq-e,6px) + env(safe-area-inset-bottom,0px) / var(--ui-scale,1));
+    height:60px;z-index:35;justify-content:flex-start;}
+  html.sqfit.sqst .screen{padding-bottom:calc(var(--sq-e,0px) + 60px + var(--sq-g,0px));}
+  /* Dashboard: Raster beginnt auf derselben Linie wie die Kacheln in den Tabs */
+  html.sqfit .saver.layout .sv-grid{top:calc(var(--sqtop,0px) + var(--sq-e,0px) + var(--sq-t,60px) + var(--sq-g,0px) + env(safe-area-inset-top,0px) / var(--ui-scale,1));
+    bottom:auto;height:var(--sq-sv);}
+  /* Platz uebrig: Tab- und Statusleiste etwas groesser (Symbole gut treffbar) */
+  .screen>.tabs .tab .tlbl{display:none;}
+  html.sqbig .screen>.tabs{height:72px;} html.sqbig .screen>.tabs .tab,html.sqbig .screen>.tabs .tabback,html.sqbig .crumb{height:72px;}
+  html.sqbig .screen>.tabs .tab{flex-basis:84px;gap:4px;}
+  html.sqbig .screen>.tabs .tab::after{display:none;}   /* aktiv = Flaeche + Farbe, statt Punkt */
+  html.sqbig .screen>.tabs .tab .tlbl{display:block;max-width:100%;padding:0 4px;box-sizing:border-box;font-size:11px;font-weight:600;
+    line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit;}
+  html.sqbig .screen>.tabs .tab svg,html.sqbig .screen>.tabs .tab .tico,html.sqbig .crumb svg,
+  html.sqbig .screen>.tabs .tabback svg{width:36px;height:36px;}
+  html.sqbig{--sv-ico:29px;}
+  html.sqfit .sv-close{height:100%;}
+  /* "Bildschirm fuellen": ganzen Tablet-Schirm nutzen (Voll-Zoom). Die Kacheln
+     passen sich der Geraeteform an (koennen leicht rechteckig werden) statt als
+     zentrierter cols:rows-Kasten mit Rand zu stehen. Gilt auch fuer Vollbreit. */
+  .screen.fill{max-width:none;max-height:none;width:100vw;height:100vh;}
+  /* Split-Layout (grosse Tablets): EIN Panel = links navigierbare Ansicht, rechts
+     fester Player, unten EINE gemeinsame Tab-Leiste ueber die volle Breite. */
+  /* Energiefluss-Pane (Radial, Loxone-Standard). Erzeugung=Akzent, Verbrauch=Glow. */
+  .epane{flex:1;display:flex;flex-direction:column;min-height:0;}
+  .epane .etop{display:flex;justify-content:center;padding:2px 0 2px;}
+  .epane .ettl{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);}
+  .epane .ewrap{flex:1;min-height:0;position:relative;}
+  .epane .ewrap svg{width:100%;height:100%;display:block;position:relative;}
+  .epane .ebot{text-align:center;color:var(--muted);font-size:12px;padding-top:2px;}
+  .epane .ebot b{color:var(--ink);font-weight:600;}
+  .epane .spoke{stroke:var(--line);stroke-width:1.85;}   /* Energie-Masse: Proportionen nach goldenem Schnitt, siehe EPHI (JS) */
+  .epane .ehub{fill:var(--screen);stroke:var(--line);stroke-width:1.15;}
+  .epane .ering{fill:var(--screen);stroke-width:3;}
+  .epane .ering.prod{stroke:var(--accent);} .epane .ering.cons{stroke:var(--glow);} .epane .ering.grid{stroke:var(--crit);}
+  .epane .ering.idle{stroke:var(--muted);opacity:.55;}
+  .epane .eic{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;}
+  .epane .eic.prod{stroke:var(--accent);} .epane .eic.cons{stroke:var(--glow);} .epane .eic.grid{stroke:var(--crit);} .epane .eic.idle{stroke:var(--muted);}
+  /* echtes Loxone-Icon: SVG-<mask> (Alpha des Bildes), Rechteck in Rollenfarbe darunter */
+  .epane .emask.prod{fill:var(--accent);} .epane .emask.cons{fill:var(--glow);} .epane .emask.grid{fill:var(--crit);} .epane .emask.idle{fill:var(--muted);}
+  .epane .enval{fill:var(--ink);font-size:19px;font-weight:600;text-anchor:middle;}
+  .epane .enval.idle{fill:var(--muted);}
+  .epane .enlab{fill:var(--muted);font-size:12px;text-anchor:middle;}
+  .epane svg.px .enval,.epane svg.px .enlab{text-anchor:middle;}
+  /* Fluss-Punkte = HTML-Elemente in einem Overlay HINTER dem SVG (.eov, Groesse = viewBox, per JS
+     skaliert): transform/opacity laufen so auf dem Compositor statt im Hauptthread (schwacher Shelly). */
+  .epane .eov{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;}
+  .epane .eov .edot{position:absolute;box-sizing:border-box;display:block;margin:0;padding:0;border:0;border-radius:50%;opacity:0;will-change:transform,opacity;}
+  /* eigene Farbklassen d-*: ein Klassenname 'grid' traf sonst die Kachelraster-Regel .grid (padding 10px -> roter Punkt 20 px, nicht mittig) */
+  .epane .eov .edot.d-prod{background:var(--accent);} .epane .eov .edot.d-cons{background:var(--glow);} .epane .eov .edot.d-grid{background:var(--crit);}
+  /* Animationsstufe "Keine": stehende Chevrons statt Punkte (Anzahl nach Leistung), Welle nur bei Aenderung */
+  .epane .echev{display:none;}
+  html[data-motion="off"] .epane .echev{display:inline;}
+  html[data-motion="off"] .epane .eov{display:none;}
+  .epane .chev{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:.9;}
+  .epane .chev.prod{stroke:var(--accent);} .epane .chev.cons{stroke:var(--glow);} .epane .chev.grid{stroke:var(--crit);}
+  html[data-motion="off"] .epane .echev.once .chev{animation:cwave .5s ease-out 2 both;animation-delay:calc(var(--k)*.16s);}
+  @keyframes cwave{0%{opacity:.45}45%{opacity:1;stroke-width:4}100%{opacity:.9;stroke-width:2.6}}
+  /* Fluss-Punkte laufen dauerhaft (Bewegung = Flussrichtung, also Info, kein
+     Deko-Effekt). Farbe = Rolle (prod/cons/grid), Richtung = Fluss (fin/fout) –
+     entkoppelt: z.B. Einspeisung ist gruen UND laeuft nach aussen (fout). Die Pane
+     wird nur bei Strukturaenderung neu gezeichnet, sonst laufen die Punkte
+     ununterbrochen weiter (siehe paintEnergy/updateEnergyPane). */
+  .epane .eov .edot{animation:2.6s linear infinite;}
+  .epane .eov .edot.fin{animation-name:eflowin;} .epane .eov .edot.fout{animation-name:eflowout;}
+  .epane .eov .edot.d-idle{animation:none;opacity:0;}
+  /* Radial in der Detailansicht (Antippen der Energie-Kachel; auch 4"-Panel ohne Split) */
+  .epane-detail{width:min(100%,440px);margin:6px auto 0;}
+  .epane-detail .epane{height:clamp(280px,58vh,460px);}
+  @keyframes eflowout{0%{transform:translate(0,0);opacity:0}12%{opacity:1}80%{opacity:1}100%{transform:translate(var(--dx),var(--dy));opacity:0}}
+  @keyframes eflowin{0%{transform:translate(var(--dx),var(--dy));opacity:0}12%{opacity:1}80%{opacity:1}100%{transform:translate(0,0);opacity:0}}
+  /* Scrollbarer Kachelbereich: var(--cols) Spalten x var(--rows) Reihen sichtbar */
+  .grid{--gap:10px;grid-area:1/1;
+    display:grid;grid-template-columns:repeat(var(--cols,2),1fr);
+    grid-auto-rows:calc((100% - (var(--rows,2) - 1) * var(--gap)) / var(--rows,2));gap:var(--gap);padding:10px;
+    overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;}
+  /* Schlanke Scrollleiste im Theme fuer JEDEN scrollenden Bereich. Ohne das
+     zeichnet der Browser in der Split-Pane seine Standardleiste (16 px, grau)
+     direkt neben das 5-px-Band des Kachelrasters - und nimmt der Pane die
+     Breite weg. Die Pane scrollt seit dem Seiten-Snapping immer, weil Wetter
+     und Kalender zwei Seiten hoch sind. */
+  .grid,.frontpage,.menubox{
+    scrollbar-width:thin;scrollbar-color:rgba(var(--wash,255,255,255),.18) transparent;}
+  .grid::-webkit-scrollbar,
+  .frontpage::-webkit-scrollbar,.menubox::-webkit-scrollbar{width:5px;}
+  .grid::-webkit-scrollbar-thumb,
+  .frontpage::-webkit-scrollbar-thumb,.menubox::-webkit-scrollbar-thumb{
+    background:rgba(var(--wash,255,255,255),.18);border-radius:3px;}
+  /* Eigene, garantiert sichtbare Scroll-Anzeige zusaetzlich zur ::-webkit-
+     scrollbar oben: viele Android-Kiosk-Browser (u.a. Fully Kiosk) stellen
+     Pseudo-Element-Scrollbars gar nicht dar, gerade auf kleinen quadratischen
+     Panels faellt das ohne jeden Hinweis auf, dass unten noch mehr kommt.
+     Eigenes Grid-Item in DERSELBEN Zelle wie #grid (wie frueher die Panes
+     auch) - liegt oben drauf, ist aber selbst kein Kind des scrollenden
+     Elements und scrollt darum nicht mit weg. Rein informativ (kein Ziehen),
+     schmal und dezent, blendet sich nur ein, wenn tatsaechlich mehr Kacheln
+     da sind als auf den Screen passen (siehe updateScrollInd()). */
+  .scrollind{grid-area:1/1;justify-self:end;align-self:stretch;width:4px;margin:10px 4px;
+    border-radius:2px;background:rgba(var(--wash,255,255,255),.08);
+    opacity:0;transition:opacity var(--anim-fast) var(--ease);pointer-events:none;
+    z-index:6;position:relative;}
+  .scrollind.show{opacity:1;}
+  .scrollind.dots{background:transparent;width:10px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;}
+  .scrollind.dots .thumb{display:none;}
+  /* Geblaetterte Raster: rechts eine eigene Spur fuer die Seitenpunkte, damit sie die Kacheln nicht beruehren */
+  .screen>.grid.paged,.screen>.grid.hasdots{padding-right:28px;}
+  .grid{scrollbar-width:none;} .grid::-webkit-scrollbar{display:none;}   /* klassischer Balken entfaellt, Punkte zeigen die Position */
+  .screen>.scrollind.dots{margin-right:21px;}
+  .scrollind.dots i{width:9px;height:9px;border-radius:50%;background:var(--ink);opacity:.32;transition:opacity var(--anim-fast) var(--ease);}
+  .scrollind.dots i.on{opacity:.75;}
+  .scrollind .thumb{position:absolute;left:0;width:100%;border-radius:2px;
+    top:0;background:rgba(var(--wash,255,255,255),.34);will-change:transform;}
+  /* Seiten-Snapping: Kachelraster rastet hart in Vierer-Seiten ein (4 oben/4
+     unten, nie dazwischen), lange Listen rasten nur sanft ein. Snap-Punkte
+     setzt render() per .snap auf jede 4. Kachel. */
+  .grid.snapy{scroll-snap-type:y mandatory;scroll-padding-top:10px;}
+  .grid.list.snapy{scroll-snap-type:y proximity;}
+  .tile.snap{scroll-snap-align:start;}
+  /* manipulation: kein Doppeltipp-Zoom und keine 300-ms-Klickverzoegerung
+     (wichtig fuer den Doppeltipp auf Lichtkacheln), Scrollen bleibt. */
+  .tile{touch-action:manipulation;-webkit-user-select:none;user-select:none;}
+  .tile.dblflash{filter:brightness(1.35);}
+  .tile{background:linear-gradient(180deg,var(--tile),rgba(var(--wash,255,255,255),.015));
+    border:1px solid var(--line);border-radius:var(--r-tile,16px);padding:16px;
+    display:flex;flex-direction:column;justify-content:space-between;
+    cursor:pointer;user-select:none;overflow:hidden;
+    box-shadow:var(--tile-shadow,0 3px 10px rgba(0,0,0,.14));
+    transition:background var(--anim-fast) var(--ease),border-color var(--anim-fast) var(--ease),transform var(--anim-fast) var(--ease);
+    animation:tileIn var(--anim-med) var(--ease) both;}
+  .tile:active{transform:scale(.97);}
+  /* Kachel-Einblendung beim (Neu-)Rendern (Tabwechsel, Reinnavigieren, Zurueck):
+     render() baut das Grid jedesmal komplett neu auf, darum spielt diese
+     Animation automatisch bei jeder Navigation - ohne eigenen JS-Hook. Rein
+     Transform/Opacity (billig fuer schwache Panel-Hardware); --anim-scale:0
+     (Animationen aus) macht daraus einen Sprung ohne Bewegung. */
+  /* Nur opacity: laeuft auf dem Grafikprozessor, auch bei vielen Kacheln gleichzeitig (Shelly). */
+  @keyframes tileIn{from{opacity:0;}to{opacity:1;}}
+  .tile .head{display:flex;justify-content:space-between;align-items:flex-start;}
+  /* Mini-Verlauf (it.spark): fuellt die freie Mitte zwischen Icon und Text */
+  .tile .tspark{flex:1 1 auto;min-height:0;margin:6px 0 4px;overflow:hidden;}
+  .tile .tspark svg{display:block;}
+  .tile .tspark .mm{font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums;}
+  /* Enge Kachel (kleines Panel, viele Zeilen): die Mitte ist zu niedrig -> der
+     Verlauf rueckt in die Kopfzeile neben das Icon, die Angabe ersetzt die Raumzeile.
+     Schmale Kachel (sparkbadge): die Angabe passt nicht in den Kopf -> ebenfalls
+     in die Raumzeile, dort hat sie die ganze Breite. Kacheln ohne Raumzeile
+     (Raum-Ansicht, alle Bausteine in einem Raum) bekommen die Zeile dafuer. */
+  .tile .tsline{display:none;}
+  .tile.sparktight .head .tspark{flex:1 1 0;min-width:0;align-self:stretch;margin:0 8px;}
+  .tile.sparktight .tsbadge,.tile.sparktight .room:not(.tsline),
+  .tile.sparkbadge .tsbadge,.tile.sparkbadge .room:not(.tsline){display:none;}
+  .tile.sparktight .tsline,
+  .tile.sparkbadge .tsline{display:block;text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums;}
+  /* Kurzangabe zum Mini-Verlauf im Kopf der Kachel (vom Server formuliert) */
+  .tile .tsbadge{flex:1 1 auto;min-width:0;text-align:right;margin:3px 6px 0;font-size:12px;
+    color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;}
+  .tile .ico,.tile .icowrap{color:var(--ico,var(--muted));}
+  .tile.on .ico,.tile.on .icowrap{color:var(--ico-fixed,var(--glow));}
+  .tile .ico svg{width:var(--ico-size,38px);height:var(--ico-size,38px);}
+  /* Positionsring: Stellung von Rollladen, Tor, Fenster und Dimmer als Bogen
+     um das Icon. Der Server schickt "pos" nur fuer diese Bausteine; ohne den
+     Wert entsteht gar kein Element und die Kachel sieht aus wie immer.
+     Fester viewBox 0..100, Groesse ueber --ico-size - der Ring waechst also
+     mit, wenn die Icon-Groesse verstellt wird. Farbe ueber currentColor, damit
+     er dem Zustand UND dem Theme folgt, ohne eigene Farbregel. */
+  .tile .icowrap{position:relative;display:inline-grid;place-items:center;}
+  .favs{display:flex;gap:10px;overflow-x:auto;padding:6px 2px;-webkit-overflow-scrolling:touch;}
+  .favs.wrap{flex-wrap:wrap;overflow-x:visible;justify-content:flex-start;gap:12px;}
+  .phead{font-weight:650;font-size:15px;margin:10px 2px 2px;padding-bottom:6px;border-bottom:1px solid var(--line);text-align:left;}
+  /* Wecker: read-only Liste der Weckzeit-Eintraege */
+  .alist{display:flex;flex-direction:column;gap:10px;width:100%;max-width:520px;margin:6px auto 0;}
+  .arow{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-m);padding:13px 16px;
+    display:grid;grid-template-columns:auto 1fr auto;column-gap:12px;row-gap:3px;align-items:center;}
+  .arow .adot{width:10px;height:10px;border-radius:var(--r-round,32%);background:var(--accent);grid-row:1;grid-column:1;}
+  .arow .anm{grid-row:1;grid-column:2;font-weight:600;font-size:15px;text-align:left;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .arow .atime{grid-row:1;grid-column:3;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;}
+  .arow .arep{grid-row:2;grid-column:2/4;color:var(--muted);font-size:13px;text-align:left;}
+  .arow.off{opacity:.5;}
+  .arow.off .adot{background:var(--muted);}
+  .fav{flex:0 0 auto;width:88px;cursor:pointer;text-align:center;}
+  .favc{width:88px;height:88px;border-radius:var(--r-m);overflow:hidden;background:rgba(var(--wash,255,255,255),.06);display:grid;place-items:center;color:var(--muted);}
+  .favc img{width:100%;height:100%;object-fit:cover;}
+  .favc svg{width:32px;height:32px;}
+  .favn{font-size:12px;margin-top:5px;line-height:1.15;max-height:2.4em;overflow:hidden;}
+  /* Maskiertes Kachel-Icon: Fuellfarbe DIREKT aus der Icon-/Theme-Variable statt
+     ueber currentColor. Sonst bricht die eingeschraenkte Panel-WebView, sobald
+     eine eigene Icon-Farbe (--ico inline) gesetzt ist -> Icon bleibt leer.
+     Die Zustaende spiegeln die Farbregeln von .tile .ico (on/good/crit). */
+  .tile .ico.img{display:inline-block;width:var(--ico-size,38px);height:var(--ico-size,38px);background-color:var(--ico,var(--muted));
+    -webkit-mask:var(--u) no-repeat center/contain;mask:var(--u) no-repeat center/contain;}
+  .tile.on .ico.img{background-color:var(--ico-fixed,var(--glow));}
+  .tile.good .ico.img{background-color:var(--good);}
+  .tile.crit .ico.img{background-color:var(--crit-ink,var(--crit));}
+  .tile .chev{color:var(--muted);opacity:.55;}
+  /* Ein/Aus-Schnellschalter oben rechts (ersetzt dort den Pfeil) - klassischer
+     Schieber wie im Original-Loxone-Plugin: Knopf springt links/rechts,
+     Farbe zeigt den Zustand. Eigene Touch-Zone (siehe panel.html: n.onclick
+     ignoriert .tswitch genau wie .tctrls -> kein Sprung in die Detailansicht). */
+  .tswitch{position:relative;flex:none;width:38px;height:22px;border-radius:var(--r-pill);
+    background:#565b64;border:1px solid #6b707a;
+    cursor:pointer;transition:background var(--anim-fast) var(--ease);}
+  .tswitch .knob{position:absolute;top:1px;left:1px;width:18px;height:18px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);
+    transition:transform var(--anim-fast) var(--ease);}
+  .tswitch.on{background:var(--glow,var(--accent));border-color:var(--glow,var(--accent));}
+  .tswitch.on .knob{transform:translateX(16px);}
+  .tswitch:active .knob{filter:brightness(.92);}
+  /* Runder Taster-Button (Pushbutton) - gleicher Platz wie .tswitch, aber
+     ohne Ein/Aus-Zustand: nur ein Punkt, der beim Antippen kurz aufleuchtet. */
+  .tapbtn{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+    background:#565b64;color:#c4c8ce;cursor:pointer;transition:background .3s ease,color .3s ease;}
+  .tapbtn svg{width:16px;height:16px;stroke-width:2.7;}
+  .tapbtn:active{background:var(--accent);color:#fff;}
+  /* Kurzes gruenes Nachleuchten nach dem Antippen (siehe bindTapFlash im JS) -
+     nicht nur waehrend des Drauftippens (:active), sondern noch kurz danach
+     als Bestaetigung, dass der Impuls tatsaechlich raus ist. */
+  .tapbtn.flash{background:var(--good);color:#fff;}
+  /* Auf/Ab-Mini-Buttons (Jalousie) oben rechts, wie in der Loxone-App. */
+  .updown{flex:none;display:flex;flex-direction:column;gap:3px;}
+  .updown .ub,.prevnext .ub{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+    background:#565b64;color:#c4c8ce;cursor:pointer;transition:background .3s ease,color .3s ease;}
+  .updown .ub svg,.prevnext .ub svg{width:16px;height:16px;stroke-width:2.4;}
+  .updown .ub:active,.prevnext .ub:active{background:var(--accent);color:#fff;}
+  .updown .ub.flash,.prevnext .ub.flash{background:var(--good);color:#fff;}
+  /* Jalousie-Piktogramm: Behang faehrt von der Fenster-Oberkante nach unten. */
+  .blindico .sh{transform-origin:0px 5px;
+    transition:transform var(--anim-med) var(--ease);}
+  .blindico.gateico .sh{transform-origin:0px 6px;}
+  .windowico .cr{transition:opacity var(--anim-med) var(--ease);}
+  /* Horizontale </>-Mini-Buttons (Lichtszenen) - gleicher .ub-Stil, nur
+     nebeneinander statt uebereinander. */
+  .prevnext{flex:none;display:flex;gap:3px;}
+  .tile .chev svg{width:20px;height:20px;}
+  /* Raumzeile tritt hinter Name und Zustand zurueck - aber TYPOGRAFISCH, nicht
+     ueber die Farbe: sie ist leichter (400 statt 500, also leichter als die
+     Zustandszeile darunter) und weiter gesperrt, was Versalien als ruhiges
+     Etikett lesen laesst statt als Ueberschrift.
+     KEINE opacity mehr. theme_colors.derive() rechnet --muted so aus, dass es
+     auf --tile gerade AA (4.5:1) schafft; die fruehere opacity:.85 drueckte es
+     danach wieder darunter - in 9 von 17 geprueften Themes, bis auf 3.75:1. */
+  .tile .room{font-size:var(--room-size,12px);color:var(--muted);font-weight:400;letter-spacing:.06em;text-transform:uppercase;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px;}
+  .tile .name{font-size:var(--name-size,18px);font-weight:var(--name-weight,450);color:var(--name-color,inherit);line-height:1.15;letter-spacing:-.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .tile .sub{font-size:var(--sub-size,15px);color:var(--muted);font-weight:400;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px;}
+  .tile.on .sub{color:var(--glow);}
+  /* Textblock der Kachel: feste Zeilenfaecher (Raum / Name / Status), damit in einer
+     Kachelreihe jede Zeile auf gleicher Hoehe sitzt. Der Name reserviert --nm-n Zeilen
+     (zweizeilig mit Ellipse, wo umgebrochen wird), die Statuszeile sitzt unten.
+     Die --rm-/--nm-/--sb--Werte spiegeln die Schriftgroessen der Groessenklassen unten. */
+  .tile{--nm-n:1;--nm-lh:1.15;--rm-s:var(--room-size,12px);--rm-mb:2px;--nm-s:var(--name-size,18px);
+    --sb-s:var(--sub-size,15px);--sb-mt:4px;}
+  .tile .body{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;
+    grid-template-rows:calc(var(--rm-s) * 1.3 + var(--rm-mb)) calc(var(--nm-n) * var(--nm-lh) * var(--nm-s)) calc(var(--sb-s) * 1.3 + var(--sb-mt));}
+  .tile .body .room{grid-row:1;align-self:start;line-height:1.3;}
+  .tile .body .name{grid-row:2;align-self:start;}
+  .tile .body .sub{grid-row:3;align-self:end;line-height:1.3;}
+  .grid.list .tile .body{display:block;}
+  /* Raumansicht = gleiche Grundlinie wie Favoriten (Raster ohne .svw): Name reserviert
+     zwei Zeilen (sonst "..."), Raumzeile bleibt als leeres Fach reserviert, Status unten. */
+  .screen>.grid:not(.panel):not(.list):not(.scheme) .tile{--nm-n:2;}
+  .screen>.grid:not(.panel):not(.list):not(.scheme) .tile .name{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;
+    -webkit-box-orient:vertical;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere;}
+  .tile.good{background:rgba(var(--good-rgb,82,184,129),.16);
+    border:1px solid rgba(var(--good-rgb,82,184,129),.55);}
+  .tile.good .ico,.tile.good .icowrap,.tile.good .sub{color:var(--good-txt);}
+  .tile.crit{background:var(--crit-fill,rgba(var(--crit-rgb,226,107,95),.16));
+    border:1px solid rgba(var(--crit-rgb,226,107,95),.55);}
+  .tile.crit .ico,.tile.crit .icowrap,.tile.crit .sub{color:var(--crit-ink,var(--crit));}
+  /* Gefuellte Stoerungskachel: dann tragen Name, Raumzeile und Pfeil die
+     Gegenfarbe. Ohne --crit-ink/--crit-muted aendert sich nichts. */
+  .tile.crit .name{color:var(--crit-ink,var(--name-color,inherit));}
+  .tile.crit .room,.tile.crit .chev{color:var(--crit-muted,var(--muted));}
+  /* Eigene Warnung/Grenzwert (Kachel-Optionen): gelb, dazu ein Zeichen - nicht nur Farbe */
+  .tile.warn{background:rgba(var(--warn-rgb,214,162,74),.18);border:1px solid rgba(var(--warn-rgb,214,162,74),.6);}
+  .tile.warn .ico,.tile.warn .icowrap,.tile.warn .sub{color:var(--warn-txt,var(--warn,#a8761f));}
+  /* Zeichen oben rechts am Symbol (das Icon selbst ist eine Maske und schneidet ab,
+     deshalb am Kopf); kollidiert nicht mit Schalter/Pfeil */
+  .tile.mark .head{position:relative;}
+  .tile.mark .head::before{content:"!";position:absolute;top:-5px;left:calc(var(--ico-size,26px) - 9px);z-index:1;
+    width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font:700 11px/1 system-ui,sans-serif;
+    color:#fff;pointer-events:none;background:var(--crit,#e2695f);box-shadow:0 0 0 2px var(--tile,#fff);}
+  .tile.warn.mark .head::before{background:var(--warn,#d6a24a);}
+  .tctrls{display:flex;gap:8px;justify-content:center;margin-top:6px;}
+  .tctrls .tb{width:34px;height:34px;border-radius:50%;background:rgba(var(--wash,255,255,255),.10);
+    display:grid;place-items:center;color:var(--ink);flex:0 0 auto;}
+  .tctrls .tb:active{transform:scale(.92);background:rgba(var(--wash,255,255,255),.18);}
+  .tctrls .tb svg{width:16px;height:16px;}
+  /* Kleine Zellen im 3er-Raster (1 Reihe hoch): Transport wie die anderen Schnellbedienungen
+     oben rechts; 1x1 hat nur fuer Play/Pause Platz. Unten waere er abgeschnitten. */
+  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile:has(.tctrls){position:relative;}
+  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls{position:absolute;top:10px;right:12px;margin:0;}
+  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls .tb{width:30px;height:30px;position:relative;}
+  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls .tb::after{content:"";position:absolute;inset:-7px;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile .tctrls .tb:not([data-c="1"]){display:none;}
+  /* "nichts hier" im Kachelraster. Nur dort: ein globales .empty traf auch die
+     Leerfelder vor dem 1. im Monatskalender (fp-mon-c empty), die dann eine ganze
+     Zeile belegten - jeder Monat begann so am Montag. */
+  .grid>.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding-top:40px;font-size:15px;}
+  /* Listen-Layout (volle Breite): immer exakt 4 Zeilen sichtbar (fuellt die
+     Grid-Hoehe, egal wie hoch die Tab-Leiste ist -> kein 3,75-Zeilen-Rest). */
+  .grid.list{grid-template-columns:1fr;grid-auto-rows:calc((100% - 3*var(--gap)) / 4);}
+  .grid.list.wide{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .grid.list .tile{flex-direction:row;align-items:center;gap:14px;padding:0 18px;}
+  .grid.list .tile .head{flex:0 0 auto;}
+  .grid.list .tile .body{flex:1;min-width:0;}
+  .grid.list .tctrls{margin-top:0;}
+  /* Detail-Panel (z.B. Jalousie) */
+  .grid.panel{display:flex;flex-direction:column;gap:10px;align-items:stretch;grid-auto-rows:initial;}
+  /* Anlagenschema (SystemScheme): Titel oben, darunter ein Zoom-/Pan-Viewport.
+     .schemestage ist das Original-Koordinatensystem (schemeSize), per transform
+     skaliert/verschoben. Die Werte liegen absolut an ihren pos-Koordinaten. */
+  .grid.scheme{display:flex;flex-direction:column;gap:0;padding:0;grid-auto-rows:initial;overflow:hidden;}
+  .schemetitle{flex:0 0 auto;text-align:center;font-weight:600;font-size:15px;
+    padding:10px 12px 8px;border-bottom:1px solid var(--line);}
+  .schemeview{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;
+    background:var(--screen);}
+  .schemestage{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;}
+  .schemeimg{position:absolute;top:0;left:0;width:100%;height:100%;user-select:none;-webkit-user-drag:none;}
+  .schemeval{position:absolute;display:flex;align-items:center;justify-content:center;
+    font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;
+    /* Bewusst KEINE --wash-Auflage: das Wertschild liegt ueber dem Schemabild,
+       nicht ueber dem Panelgrund. Es bringt seinen Hintergrund selbst mit und
+       muss hell bleiben, sonst steht die dunkle Schrift auf Schwarz. */
+    color:#12140f;background:rgba(255,255,255,.82);border-radius:6px;
+    box-shadow:0 1px 3px rgba(0,0,0,.25);padding:0 4px;overflow:hidden;white-space:nowrap;}
+  .schemeval span{overflow:hidden;text-overflow:ellipsis;}
+  .schemeval.on{background:rgba(var(--accent-rgb,82,184,129),.9);color:var(--on-accent,#08130c);}
+  .schemeval.crit{background:var(--crit-fill,rgba(226,105,95,.92));color:var(--crit-ink,#fff);}
+  .schemeval.tap{cursor:pointer;box-shadow:0 0 0 2px var(--accent),0 1px 3px rgba(0,0,0,.25);}
+  .schemehint{position:absolute;right:8px;bottom:6px;font-size:11px;color:var(--muted);
+    background:rgba(0,0,0,.35);border-radius:6px;padding:2px 7px;pointer-events:none;}
+  .hero{display:grid;place-items:center;padding:6px 0 2px;}
+  .hero .circle{width:84px;height:84px;border-radius:var(--r-round,32%);background:var(--tile);
+    border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);}
+  .hero .circle svg{width:36px;height:36px;}
+  .hero .circle .himg{width:38px;height:38px;background-color:currentColor;
+    -webkit-mask:var(--u) no-repeat center/contain;mask:var(--u) no-repeat center/contain;}
+  .status{text-align:center;color:var(--muted);font-size:14px;padding:2px 6px;}
+  /* Gesperrter Baustein (jLocked, view.gesperrt): seine Bedienung gedimmt und
+     ohne Wirkung. Was nur weiterfuehrt (nav-Zellen/-Szenen), bleibt bedienbar;
+     der Server lehnt Befehle an gesperrte Bausteine ohnehin ab. */
+  .panel.gesperrt .srow,.panel.gesperrt .istrow,.panel.gesperrt .psrow,.panel.gesperrt .pchips,
+  .panel.gesperrt .sline,.panel.gesperrt .favs,.panel.gesperrt .scenes .scene:not(.nav),
+  .panel.gesperrt .shade,.panel.gesperrt .dimcard:not(.ro),.panel.gesperrt .aedit,
+  .panel.gesperrt .alist,.panel.gesperrt .avol,.panel.gesperrt .minput,
+  .panel.gesperrt .brow .btn:not(.nav){opacity:.4;pointer-events:none;}
+  .sltx{color:var(--muted);font-size:14px;min-width:0;}
+  /* Wecker-Status: moderat gross (nicht so riesig wie .pbig), Raum als Unterzeile */
+  .astat{text-align:center;font-size:30px;font-weight:600;line-height:1.18;letter-spacing:-.01em;padding:0 16px;}
+  .astat.crit{color:var(--crit-txt);}
+  .astat .astatsub{font-size:15px;font-weight:400;color:var(--muted);margin-top:8px;letter-spacing:0;}
+  .pbar{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-ctrl,12px);
+    padding:15px;text-align:center;font-weight:650;font-size:15px;}
+  .pbig{text-align:center;font-size:clamp(56px,15vw,84px);font-weight:600;letter-spacing:-.02em;line-height:1.06;
+    padding:8px 8px;word-break:break-word;}
+  .pbig.good{color:var(--good-txt);} .pbig.crit{color:var(--crit-txt);}
+  /* Raumregelung: Farbton des Istwerts nach Loxone-Zustand (heizt/kuehlt), nur Theme-Farben */
+  .pbig.heat{color:var(--dot-3,#ff9e7a);} .pbig.cool{color:var(--cool,#7fb2e6);}
+  .grid.panel.bigpage{justify-content:center;gap:14px;}
+  /* Verlaufs-Diagramm (Block k:'chart'). Farben nur ueber Theme-Variablen. */
+  /* Verlauf wie die Wetter-Diagramme: weisse Flaeche (Kachelfarbe), Werte/Linien in Theme-Farben */
+  .chart{background:var(--tile,#fff);border:0;border-radius:var(--r-m);padding:10px 12px 8px;}
+  .chrng{display:flex;gap:6px;justify-content:center;margin-bottom:6px;}
+  .chrng .chip{font:inherit;font-size:13px;color:var(--muted);background:transparent;
+    border:1px solid var(--line);border-radius:999px;padding:0 12px;min-height:var(--pill-s,30px);display:inline-flex;align-items:center;cursor:pointer;}
+  .chrng .chip.on{color:var(--accent);border-color:var(--accent);background:rgba(var(--accent-rgb,82,184,129),.12);}
+  .chsvg{position:relative;} .chsvg>svg{position:absolute;left:0;top:0;display:block;}
+  /* Verlauf passt immer auf die Seite: Detailseite und Verlaufs-Pane geben die Hoehe vor,
+     mehrere Diagramme teilen sie sich (kein Scrollen, nichts abgeschnitten). */
+  .grid.panel.chartpage{overflow:hidden;}
+  .grid.panel.chartpage .chart{flex:1 1 0;min-height:0;display:flex;flex-direction:column;}
+  .grid.panel.chartpage .chbody{flex:1 1 0;min-height:0;display:flex;flex-direction:column;}
+  .grid.panel.chartpage .chsvg{flex:1 1 0;min-height:0;}
+  .chbody .chax{fill:var(--muted);font-size:11px;font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums;}
+  .chbody .chgrid{stroke:var(--muted,#565c7c);stroke-opacity:.35;stroke-width:1;stroke-dasharray:3 3;}   /* wie .wxhz */
+  .chbody .chvgrid{stroke:var(--muted,#565c7c);stroke-opacity:.18;stroke-width:1;}
+  .chbody .chlab{font-size:12px;font-weight:700;fill:var(--ink);font-family:var(--font-num,inherit);text-anchor:middle;}   /* wie .wxlab */
+  .chbody .chpt{fill:var(--tile,#fff);stroke-width:2.4;}
+  .chmsg{color:var(--muted);font-size:14px;text-align:center;padding:26px 0;}
+  .chbody>.chmsg{flex:1 1 auto;display:flex;align-items:center;justify-content:center;}   /* Hinweis mittig im Diagrammrahmen */
+  .chleg{display:flex;flex-wrap:wrap;gap:2px 14px;justify-content:center;font-size:12px;color:var(--muted);
+    margin-top:2px;font-variant-numeric:tabular-nums;}
+  .chleg .chdot{display:inline-block;width:9px;height:9px;border-radius:var(--r-round,32%);margin-right:6px;}
+  .chleg b{font-weight:600;color:var(--ink);}
+  /* Detailseite mit Diagramm: oben anfangen (eine zentrierte Spalte schnitte beim
+     Scrollen den Kopf ab), Deko-Kreis weg, Wert kleiner - so passt der Verlauf
+     auch auf 480x480 unter den aktuellen Wert. */
+  .grid.panel.chartpage{justify-content:flex-start;gap:10px;}
+  .grid.panel.chartpage .hero{display:none;}
+  /* Hoeher als der Schirm (viele Zeilen, panelEinpassen): Deko-Kreis weg, grosser
+     Wert kleiner. Reicht das nicht, scrollt die Seite - .pantop schrumpft nicht
+     unter seinen Inhalt, sonst laege er unter der Bedienung (aus LoxPanel #81). */
+  .grid.panel.eng .hero{display:none;}
+  .grid.panel.eng .pbig{font-size:clamp(40px,10vw,56px);padding:2px 8px;}
+  .grid.panel.chartpage .pbig{font-size:clamp(40px,10vw,56px);padding:2px 8px;}
+  /* anchor:bottom (IRR/Klima): Anzeige oben zentriert, Bedienung unten fixiert.
+     Aufklappende Auswahl steht im .panbot VOR den festen Zeilen -> waechst nach oben. */
+  .grid.panel.anchorbot{justify-content:flex-start;gap:0;}
+  .grid.panel.anchorbot .pantop{flex:1 0 auto;min-height:0;display:flex;flex-direction:column;
+    justify-content:center;align-items:stretch;gap:10px;}
+  .grid.panel.anchorbot .panbot{flex:0 0 auto;display:flex;flex-direction:column;gap:10px;padding-top:8px;}
+  .brow{display:flex;gap:10px;}
+  .btn{flex:1;background:var(--tile);border:1px solid var(--line);border-radius:var(--r-ctrl,12px);
+    padding:17px 10px;text-align:center;font-weight:650;font-size:15px;cursor:pointer;
+    user-select:none;-webkit-user-select:none;touch-action:none;
+    transition:background var(--anim-fast) var(--ease),transform var(--anim-fast) var(--ease);}
+  .btn:active{transform:scale(.97);background:rgba(var(--wash,255,255,255),.09);}
+  .btn.on{background:linear-gradient(180deg,rgba(var(--on-rgb,224,162,77),.22),rgba(var(--on-rgb,224,162,77),.05));
+    border-color:rgba(var(--on-rgb,224,162,77),.55);color:var(--glow);}
+  /* Aufklappbare Auswahl (z.B. Klima Modus/Fan): Zeile per Toggle ein/aus */
+  .brow.collapsed{display:none;}
+  .brow.wraprow{flex-wrap:wrap;}
+  .brow.wraprow .btn{flex:1 1 28%;min-width:82px;}
+  .btn.toggler::after{content:'▾';margin-left:7px;opacity:.55;font-size:.82em;vertical-align:middle;}
+  /* Aktions-Pillen sind ein Grid: der Pfeil gehoert in dieselbe Zeile wie der Text */
+  .brow.act .btn.toggler{display:flex;align-items:center;justify-content:center;}
+  /* Auswahl-Popup (Klima Modus/Fan) */
+  .menuov{position:absolute;inset:0;z-index:var(--z-menu);}
+  .menubox{position:absolute;background:var(--screen);border:1px solid var(--line);
+    border-radius:var(--r-m);padding:4px;min-width:160px;max-height:82%;overflow-y:auto;animation:lpfade .12s ease-out;
+    box-shadow:0 14px 44px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:1px;}
+  @keyframes lpfade{from{opacity:0}to{opacity:1}}
+  html[data-motion="off"] .menubox,html[data-motion="off"] .lpnotify{animation:none;}
+  .menuitem{display:flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 16px;border-radius:var(--r-s);font-size:15px;line-height:1.15;white-space:nowrap;
+    cursor:pointer;user-select:none;-webkit-user-select:none;color:var(--ink);}
+  .menuitem:active{background:rgba(var(--wash,255,255,255),.13);}
+  .menuitem.on{background:var(--ink);color:var(--screen);font-weight:600;}
+  /* Musik-Player */
+  /* Cover = zentriertes Quadrat, das in Breite UND Hoehe der Flaeche passt.
+     Ohne Hoehen-Cap ueberdeckt/verdraengt es auf flachen bzw. quadratischen
+     Displays (4-Zoll 480x480, Shelly X2) Titel/Interpret. */
+  .cover{position:relative;display:grid;place-items:center;padding:4px 0 2px;min-height:0;}
+  .cover .coverph,.cover img{width:auto;height:auto;
+    max-width:min(60%,210px);max-height:min(44vh,210px);aspect-ratio:1/1;border-radius:var(--r-m);}
+  .cover .coverph{position:absolute;width:120px;height:120px;
+    background:var(--tile);display:grid;place-items:center;color:var(--muted);}
+  .cover .coverph svg{width:44px;height:44px;}
+  .cover img{position:relative;object-fit:cover;opacity:0;transition:opacity .2s;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);}
+  .webframe{width:100%;height:74vh;border-radius:var(--r-m);overflow:hidden;background:#000;}
+  .webframe iframe{width:100%;height:100%;border:0;display:block;}
+  .grid.panel .pantop>.webframe{flex:1 1 auto;min-height:0;height:auto;align-self:stretch;border-radius:var(--r-l);}
+  .video{width:100%;border-radius:var(--r-m);overflow:hidden;background:#000;aspect-ratio:4/3;
+    display:grid;place-items:center;}
+  .video img{width:100%;height:100%;object-fit:contain;}
+  .ptitle{text-align:center;font-size:18px;font-weight:550;padding:0 8px;letter-spacing:-.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ptitle .psub{font-size:15px;font-weight:400;color:var(--muted);margin-top:3px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .brow.transport{justify-content:center;align-items:center;gap:18px;}
+  .btn.icon{flex:0 0 auto;width:58px;height:58px;display:grid;place-items:center;padding:0;
+    border-radius:50%;color:var(--ink);}
+  .btn.icon svg{width:24px;height:24px;}
+  .btn.icon.big{width:70px;height:70px;background:var(--glow);border-color:transparent;color:var(--on-glow,#181008);}
+  .btn.icon.big svg{width:30px;height:30px;}
+  .srow{display:flex;align-items:center;gap:10px;padding:4px 4px;}
+  .srow .sico{color:var(--muted);display:grid;place-items:center;}
+  .srow .sico svg{width:20px;height:20px;}
+  .srow .sval{font-family:var(--mono);font-size:12px;color:var(--muted);width:28px;text-align:right;}
+  .sbtn{flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);
+    background:var(--panel2);color:var(--fg);font-size:20px;line-height:1;display:grid;
+    place-items:center;cursor:pointer;user-select:none;-webkit-user-select:none;}
+  .sbtn:active{background:var(--glow);color:var(--on-glow,#04121f);}
+  /* Einheitliche Lautstaerke-/Wert-Leiste fuer BEIDE Player (Vollseite + Pane).
+     Fuellung ueber --p (Prozent, per JS gesetzt) statt natives accent-color,
+     damit sie auf jedem WebView gleich aussieht und der Track nie verschwindet.
+     Track ueber --wash getoent, damit er auf hellen Themes sichtbar bleibt. */
+  .sld{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:4px;cursor:pointer;
+    outline:none;background:linear-gradient(to right,
+      var(--glow) var(--p,0%),rgba(var(--wash,255,255,255),.22) var(--p,0%));}
+  .sld::-webkit-slider-runnable-track{-webkit-appearance:none;height:6px;border-radius:4px;background:transparent;}
+  .sld::-webkit-slider-thumb{-webkit-appearance:none;margin-top:-6px;width:18px;height:18px;border-radius:50%;
+    background:var(--glow);border:2px solid var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.5);cursor:pointer;}
+  .sld::-moz-range-track{height:6px;border-radius:4px;background:rgba(var(--wash,255,255,255),.22);}
+  .sld::-moz-range-progress{height:6px;border-radius:4px;background:var(--glow);}
+  .sld::-moz-range-thumb{width:16px;height:16px;border:2px solid var(--bg);border-radius:50%;
+    background:var(--glow);cursor:pointer;}
+  /* Schwebender Zurück-Pfeil (nur beim Reinnavigieren) */
+  .tabback{flex:0 0 auto;align-self:center;width:50px;height:50px;margin:0 14px;
+    display:grid;place-items:center;border-radius:50%;cursor:pointer;font-size:30px;line-height:1;
+    color:var(--muted);border:2px solid var(--line);background:rgba(var(--wash,255,255,255),.04);
+    transition:color var(--anim-fast) var(--ease),border-color var(--anim-fast) var(--ease),background var(--anim-fast) var(--ease);
+    animation:backIn var(--anim-fast) var(--ease) both;}
+  /* Nur beim (Neu-)Erscheinen in der Leiste (Tabs ohne Kategorie-Scroll: der
+     Button wird dort nur ins DOM gehaengt, wenn es wirklich ein "zurueck"
+     gibt - siehe renderTabs()) - kein Sprung, sondern ein kurzes Einpoppen. */
+  @keyframes backIn{from{opacity:0;transform:scale(.6);}to{opacity:1;transform:none;}}
+  .tabback.on{color:var(--on-accent,#fff);border-color:var(--accent);background:rgba(var(--accent-rgb,82,184,129),.14);}
+  .tabback:active{transform:scale(.94);}
+  .back:active{background:rgba(0,0,0,.65);}
+  /* Tabs */
+  .tabs{display:flex;border-top:1px solid var(--line);background:var(--tabbar,rgba(0,0,0,.25));}
+  .tab{flex:1;display:grid;place-items:center;padding:13px 0;color:var(--muted);cursor:pointer;}
+  .tabspacer{flex:1;pointer-events:none;}   /* leere Zelle, haelt den Zurueck-Button mittig */
+  .tab svg{width:28px;height:28px;}
+  /* Kategorie-Tab-Icon: Maskenfarbe DIREKT an die Theme-Variable haengen (nicht
+     an currentColor). Sonst loest die eingeschraenkte WebView (Shelly) currentColor
+     beim Farbschema-Wechsel nicht neu auf und das Icon bleibt an der Standardfarbe
+     haengen -> auf getoentem Theme kaum sichtbar. */
+  .tab .tico{display:inline-block;width:28px;height:28px;background-color:var(--muted);
+    -webkit-mask:var(--u) no-repeat center/contain;mask:var(--u) no-repeat center/contain;}
+  .tab.active{color:var(--accent);}
+  .tab.active .tico{background-color:var(--accent);}
+  .tab:active{transform:scale(.92);}
+  /* Online-Punkt: nur auf den Haupt-Screens (Tabs), zentriert im 2x2-Raster */
+  .conn{grid-row:1;grid-column:1;place-self:center;z-index:6;pointer-events:none;
+    width:8px;height:8px;border-radius:var(--r-round,32%);background:var(--crit-dot,#c14338);display:none;}
+  .conn.ok{background:var(--accent);}
+  /* Hinweise (Meldung, Verbindung, Audio): eine Klasse, oben, nicht bedienbar, Pegel als Punkt */
+  #lptoasts{position:absolute;left:16px;right:16px;top:12px;z-index:var(--z-toast);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;}
+  .lpnotify{box-sizing:border-box;max-width:min(100%,560px);min-height:44px;padding:10px 16px;display:flex;align-items:center;gap:10px;
+    border-radius:var(--r-m);background:var(--face-1,var(--screen));color:var(--ink);border:1px solid var(--line);
+    font-family:inherit;font-size:15px;font-weight:600;line-height:1.25;word-break:break-word;pointer-events:none;
+    box-shadow:0 8px 24px rgba(0,0,0,.35);animation:lpfade .15s ease-out;}
+  .lpnotify::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--st-ok,#43b581);}
+  .lpnotify.lv-warn::before{background:var(--st-hint,#e0a24d);} .lpnotify.lv-crit::before{background:var(--st-alarm,#e25c5a);}
+  html.stale .grid{filter:saturate(.35);opacity:.7;}
+  /* Online-Punkt ausgeblendet: Verbindungsausfaelle meldet der Hinweisbalken (#linkbar).
+     Das Element bleibt als Statusmerker (Klasse ok) fuer die Logik bestehen. */
+  .conn,.conn.vis{display:none !important;}
+  .saver{position:absolute;inset:0;z-index:30;background:var(--bg);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    cursor:pointer;user-select:none;-webkit-user-select:none;
+    opacity:1;transition:opacity var(--anim-slow) var(--ease);}
+  /* Weich ein-/ausblenden statt hart umzuschalten (display:none) - bleibt aus
+     dem Layout raus (absolut positioniert) und faengt im ausgeblendeten
+     Zustand keine Beruehrungen mehr ab. */
+  .saver.hidden{opacity:0;pointer-events:none;}
+  .saver.ambclk .sv-time,.saver.ambclk .svw-clock .t{color:var(--amb-clock);transition:color 2s linear;}
+  .saver .sv-time{font-size:78px;font-weight:300;line-height:1;letter-spacing:1px;
+    font-variant-numeric:tabular-nums;color:var(--ink);}
+  .saver .sv-date{font-size:20px;color:var(--muted);margin-top:8px;text-transform:capitalize;}
+  .saver .sv-hint{margin-top:6px;font-size:13px;color:var(--muted);opacity:.5;}
+  /* Anti-Einbrennen: Inhalt driftet langsam ueber den Schirm. Kleinere Amplitude
+     als bei der reinen Uhr, damit Wetter/Termine nicht ueber den Rand wandern. */
+  .saver .sv-wrap{display:flex;flex-direction:column;align-items:center;gap:16px;
+    width:min(92%,440px);transform:translate(-14px,-5px);}   /* Drift-Stufe setzt svDrift() direkt am Element (alle 90 s) */
+  .sv-clock{display:flex;flex-direction:column;align-items:center;gap:4px;}
+  /* Kompakte Front, sobald Wetter/Termine dazukommen (sonst passt es nicht aufs
+     480x480-Panel). Die reine Uhr (ohne Front-Daten) bleibt gross. */
+  .sv-wrap.rich{gap:9px;}
+  /* Mit Wetter/Terminen keine Anti-Einbrenn-Drift — der Inhalt soll ruhig stehen
+     (die reine Uhr weiter unten driftet weiterhin als Einbrennschutz). */
+  .saver .sv-wrap.rich{animation:none;transform:none !important;}   /* !important: schlaegt die Drift-Stufe im style-Attribut */
+  .sv-wrap.rich .sv-time{font-size:44px;}
+  .sv-wrap.rich .sv-date{font-size:15px;}
+  .sv-wrap.rich .sv-clock{margin:20px 0 6px;}   /* Uhr klar von der Wettervorschau darueber absetzen */
+  .sv-wrap.rich .sv-hint{display:none;}   /* bei voller Front kein Platz; nur-Uhr behaelt ihn */
+  /* Split-Panel: doppelte Breite nutzen. Uhr oben mittig ueber beide Spalten,
+     darunter Wetter links und Kalender rechts. Festes 2-Spalten-Grid (bricht
+     nicht um). Nur mit Front-Daten (rich); die reine Uhr bleibt zentriert. */
+  .saver.split .sv-wrap.rich{width:min(94%,820px);display:grid;
+    grid-template-columns:1fr 1fr;grid-template-areas:"clock clock" "wx cal";
+    column-gap:44px;row-gap:16px;align-items:start;}
+  .saver.split .sv-wrap.rich .sv-clock{grid-area:clock;justify-self:center;margin:0 0 4px;}
+  .saver.split .sv-wrap.rich .sv-wx{grid-area:wx;}
+  .saver.split .sv-wrap.rich .sv-cal,.saver.split .sv-wrap.rich .sv-cam{grid-area:cal;}
+  .saver.split .sv-wrap.rich .sv-time{font-size:60px;}
+  .saver.split .sv-wrap.rich .sv-date{font-size:18px;}

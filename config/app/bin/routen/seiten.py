@@ -42,6 +42,8 @@ from konfig import (
     INSTALL_SH,
     LOXLIB_DIR,
     SETTINGS_HTML,
+    seite_bauen,
+    seite_stand,
 )
 
 if TYPE_CHECKING:
@@ -49,7 +51,7 @@ if TYPE_CHECKING:
 
 
 def _web_load(path: Path, key: tuple) -> tuple:
-    raw = path.read_bytes()
+    raw = seite_bauen(path)
     raw.decode("utf-8")                                   # kaputte Datei -> 404 wie bisher
     return (key, raw, gzip.compress(raw, 6, mtime=0), '"' + hashlib.sha1(raw).hexdigest()[:24] + '"')
 
@@ -69,8 +71,7 @@ async def _web_file(request: web.Request, path: Path, ctype: str, store: bool = 
     falsch gemountetes Volume), gibt es einen 404 mit Dateinamen statt eines
     Stacktrace als 500."""
     try:
-        st = path.stat()
-        key = (st.st_mtime_ns, st.st_size)
+        key = seite_stand(path)                           # Seite samt Teilen
         c = _WEB_CACHE.get(path)
         if not c or c[0] != key:
             c = _WEB_CACHE[path] = await asyncio.to_thread(_web_load, path, key)   # Komprimieren nicht im Event-Loop

@@ -27,6 +27,7 @@ from konfig import (
     PUSHLOG_FILE,
     SOUNDS_DIR,
     _load_cfg,
+    seite_stand,
 )
 
 # Raumregelung (IRCv2): Dauer eines Eco/Komfort-Overrides aus dem Panel (override/<modus>/<bis>)
@@ -388,9 +389,9 @@ _SRV_TZ = _server_tz()
 
 def _code_build() -> str:
     """Kennung des ausgelieferten Oberflaechen-Codes (Version + Aenderungszeit
-    der Panel-Datei). Aendert sie sich (Update), laden offene Panels neu."""
+    der Panel-Datei samt Teilen). Aendert sie sich (Update), laden offene Panels neu."""
     try:
-        mt = int((_APPDIR / "webfrontend" / "html" / "panel.html").stat().st_mtime)
+        mt = max(ns for ns, _ in seite_stand(_APPDIR / "webfrontend" / "html" / "panel.html")) // 10**9
     except OSError:
         mt = 0
     return f"{APP_VERSION}-{mt}"

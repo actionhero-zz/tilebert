@@ -1,0 +1,344 @@
+  /* ==== Einstellungen am Geraet (Overlay): wie eine Tab-Seite - Rahmen, Kopfzeile (52 px),
+     EINE Karte (r-xl, 14 px Innenabstand) mit Kacheln (tile, r-l). Schalter = .tswitch der Kacheln. ==== */
+  .dsov{position:absolute;inset:0;z-index:85;background:var(--bezel,var(--bg));color:var(--ink);display:flex;flex-direction:column;}
+  .dsbox{flex:1;min-height:0;display:flex;flex-direction:column;}
+  .dsl{flex:none;height:52px;margin:8px 12px 0;padding-left:4px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+  .dsl{border-bottom:1px solid var(--line);margin-bottom:0;padding-bottom:6px;height:58px;}   /* Kopf dezent abgesetzt */
+  .dsl>div:first-child{min-width:0;}
+  .dshd{display:flex;align-items:center;gap:12px;min-width:0;}   /* Marke + Titel; Abstand ~ eine Kachelkante der Marke (logo-spec clear_space) */
+  .dsmk{flex:none;width:28px;height:28px;display:block;}
+  .dshd>div{min-width:0;}
+  .dsl h2{margin:0;font:600 20px/1.1 var(--font-num,"Sora",sans-serif);letter-spacing:-.01em;color:var(--bezel-ink,var(--ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .dsdev{margin:3px 0 0;font-size:13px;color:var(--tab-idle,var(--muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .dsback{all:unset;box-sizing:border-box;flex:none;height:var(--pill-m);padding:0 18px;display:grid;place-items:center;cursor:pointer;border-radius:var(--r-m);
+    background:var(--tab-active,rgba(255,255,255,.08));color:var(--tab-active-ink,var(--ink));font-size:15px;font-weight:600;}
+  .dsback:active{transform:scale(.97);}
+  .dsrw{flex:1;min-height:0;position:relative;margin:10px 12px 12px;border-radius:var(--r-xl);background:var(--face-1,var(--screen));overflow:hidden;display:flex;flex-direction:column;}
+  /* Zahnrad-Wasserzeichen wie .tile.tbig .head (8 %, ink), unten rechts angeschnitten, unter den Karten */
+  .dswm{position:absolute;left:-110px;bottom:-110px;width:300px;height:300px;opacity:.08;color:var(--ink);pointer-events:none;z-index:0;}
+  .dswm svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
+  .dsr{position:relative;z-index:1;flex:1;min-height:0;padding:14px;color:var(--ink);overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;}
+  .dsr::-webkit-scrollbar{display:none;}
+  .dsmain{flex:none;padding-bottom:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;}
+  .dsmain>.dstile{align-self:start;}
+  .dstile{background:var(--tile);border-radius:var(--r-l);padding:14px 16px;min-width:0;}
+  .dsh{margin:0 0 4px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+  .dsrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-top:1px solid var(--line);}
+  .dsh+.dsrow,.dstile>.dsrow:first-child{border-top:0;}
+  .dslb{min-width:0;display:flex;flex-direction:column;gap:1px;}
+  .dslb b{font-size:15px;font-weight:500;line-height:1.2;}
+  .dslb small{font-size:12px;color:var(--muted);line-height:1.2;}
+  .dsctl{display:flex;align-items:center;gap:8px;flex:none;}
+  .dsrst{all:unset;box-sizing:border-box;cursor:pointer;width:var(--pill-m);height:var(--pill-m);display:grid;place-items:center;border-radius:50%;
+    background:rgba(var(--wash,255,255,255),.08);color:var(--ink);font-size:18px;}
+  .dsrst:active{transform:scale(.94);}
+  .dsov .tswitch{padding:0;margin:0;font:inherit;color:inherit;appearance:none;-webkit-appearance:none;}
+  .dsov .tswitch::after{inset:-12px -4px;}   /* Tippflaeche 44 px hoch (Rand 1 px + 22 px Schalter) */
+  .dspills{display:flex;flex-wrap:wrap;gap:8px;}
+  .dsrow .dspills{justify-content:flex-end;}
+  .dspill{all:unset;box-sizing:border-box;cursor:pointer;min-height:var(--pill-m);padding:0 18px;display:grid;place-items:center;border-radius:var(--r-pill);
+    background:rgba(var(--wash,255,255,255),.08);color:var(--ink);font-size:14px;font-weight:600;white-space:nowrap;}
+  .dspill[aria-pressed="true"]{background:var(--ink);color:var(--tile);}
+  .dspill:active{transform:scale(.97);}
+  .dsval{min-width:56px;text-align:center;font:600 18px var(--font-num,"Sora",sans-serif);font-variant-numeric:tabular-nums;}
+  .dsstep{all:unset;box-sizing:border-box;cursor:pointer;width:var(--pill-m);height:var(--pill-m);display:grid;place-items:center;border-radius:50%;
+    background:rgba(var(--wash,255,255,255),.08);color:var(--ink);font:600 20px var(--font-num,"Sora",sans-serif);}
+  .dsstep:active{transform:scale(.94);}
+  .dsstd{color:var(--muted);font-size:15px;margin:auto;}
+  .dsmsg{color:var(--crit-txt);font-size:14px;margin-top:8px;}
+  .dsmsg:empty{display:none;}
+  .dspw{margin:auto;width:min(440px,100%);display:flex;flex-direction:column;gap:12px;}
+  .dspw p{margin:0;color:var(--muted);font-size:15px;line-height:1.4;}
+  .dspw input{box-sizing:border-box;width:100%;height:var(--pill-l);padding:0 16px;border-radius:var(--r-m);border:1px solid var(--line);background:rgba(var(--wash,255,255,255),.06);color:var(--ink);font:600 20px var(--font,inherit);}
+  .dsbtn{all:unset;box-sizing:border-box;cursor:pointer;height:var(--pill-l);display:grid;place-items:center;padding:0 22px;border-radius:var(--r-pill);font-weight:600;font-size:15px;text-align:center;
+    background:var(--ink);color:var(--tile);}
+  .dsbtn:active{transform:scale(.97);}
+  .dsbtn:disabled{opacity:.5;}
+  .dsbtn.warn{background:transparent;color:var(--crit-txt);box-shadow:inset 0 0 0 1px var(--crit);}
+  .dsdlg{position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;}
+  .dsdlg>div{width:min(440px,100%);background:var(--face-1,var(--screen));color:var(--ink);border-radius:var(--r-xl);padding:18px;display:flex;flex-direction:column;gap:10px;}
+  .dsdlg h3{margin:0;padding-left:6px;font:600 20px/1.2 var(--font-num,"Sora",sans-serif);}
+  .dsdlg p{margin:0;padding-left:6px;color:var(--muted);font-size:15px;line-height:1.4;}
+  .dsdlg .dsbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px;}
+  .dsov :focus-visible{outline:3px solid var(--accent);outline-offset:2px;}
+  @media (min-width:700px){
+    .dsmain{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"t p" "t a" "f a";grid-template-rows:auto auto 1fr;}
+    .dsmain>.dst-t{grid-area:t;} .dsmain>.dst-p{grid-area:p;} .dsmain>.dst-a{grid-area:a;} .dsmain>.dst-f{grid-area:f;align-self:start;}
+    .dsmain>.dsmsg{grid-column:1/-1;margin:0 4px;}
+  }
+  @media (max-height:360px){ .dsrow{min-height:48px;} }
+  .pinkey.del{font-size:22px;}
+  /* ==== Layout-Redesign (UI-Mockup 09/2026): Tab-Leiste oben auf dem Rahmen,
+     darunter EINE abgerundete Karte je Tab in dessen Farbe, weisse Kacheln.
+     Farben kommen als Variablen vom Server (Config -> Aussehen -> Design);
+     die Fallbacks entsprechen der Vorlage "bunt". Grundraster 480x480 (3x3 a
+     160 px): Leiste 60 px + Abstaende, Karte 456x388; im Split (960x480) zwei
+     Karten nebeneinander unter einer gemeinsamen Leiste. ==== */
+  .screen{background:var(--bezel,var(--bg));box-shadow:none;
+    grid-template-rows:auto minmax(0,1fr);--face:var(--face-1,var(--screen));--dot:var(--dot-1,var(--accent));}
+  .screen>.tabs{grid-row:1;grid-column:1/-1;height:52px;margin:8px 12px 0;padding:0;gap:4px;
+    border-top:0;background:transparent;justify-content:space-between;align-items:center;}
+  .screen>.tabs .tab{flex:0 1 64px;height:52px;padding:0;border-radius:var(--r-m);color:var(--tab-idle,var(--muted));
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;}
+  .screen>.tabs .tab::after{content:"";width:5px;height:5px;border-radius:1.5px;background:transparent;}
+  .screen>.tabs .tab svg,.screen>.tabs .tab .tico{width:26px;height:26px;}
+  .screen>.tabs .tab.active{background:var(--tab-active,rgba(255,255,255,.08));color:var(--tab-active-ink,var(--accent));}
+  .screen>.tabs .tab.active::after{background:var(--dot);}
+  .screen>.tabs .tab .tico{background-color:var(--tab-idle,var(--muted));}
+  .screen>.tabs .tab.active .tico{background-color:var(--tab-active-ink,var(--accent));}
+  .screen>.tabs .tabspacer{flex:1 1 auto;}
+  /* Pfad-Symbole neben dem Zurueck-Knopf */
+  /* pointer-events:auto: .tabspacer ist sonst nicht antippbar (Platzhalter) */
+  .screen>.tabs .crumbs{min-width:0;display:flex;align-items:center;padding-left:4px;overflow:hidden;pointer-events:auto;}
+  .crumb{flex:0 1 44px;min-width:36px;height:52px;border-radius:var(--r-m);display:grid;place-items:center;cursor:pointer;
+    color:var(--dot);animation:crumbIn calc(160ms * var(--anim-scale)) var(--ease) both;}
+  .crumb.cur{background:rgba(var(--bezel-ink-rgb,255,255,255),.06);}
+  .crumb .ico,.crumb .icowrap,.crumb .blindico,.crumb .windowico{--ico:var(--dot);--ico-fixed:var(--dot);color:var(--dot);}
+  .crumb .ico,.crumb .ico.img{display:inline-grid;place-items:center;width:26px;height:26px;}
+  .crumb .ico.img{background-color:var(--dot);-webkit-mask:var(--u) no-repeat center/contain;mask:var(--u) no-repeat center/contain;}
+  .crumb svg{width:26px;height:26px;}
+  .crsep{flex:none;width:12px;display:grid;place-items:center;color:var(--tab-idle,var(--muted));opacity:.6;}
+  .crsep svg{width:16px;height:16px;}
+  @keyframes crumbIn{from{opacity:0;transform:translateX(-8px);}to{opacity:1;transform:none;}}
+  /* Zurueck: links, gleiche Form wie ein Tab (ohne Punkt). */
+  .screen>.tabs .tabback{flex:0 1 64px;width:auto;height:52px;margin:0;border:0;border-radius:var(--r-m);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:0;
+    color:var(--tab-idle,var(--muted));background:transparent;}
+  .screen>.tabs .tabback svg{width:24px;height:24px;}
+  .screen>.tabs .tabback.dash svg{width:36px;height:36px;}   /* Dashboard-Symbol (Layout-Abbild) etwas groesser */
+  .screen>.tabs .tabback::after{content:"";width:5px;height:5px;}
+  .screen>.tabs .tabback.on{color:var(--tab-active-ink,#fff);background:rgba(var(--bezel-ink-rgb,255,255,255),.06);}
+  .screen>.grid,.screen>.scrollind,.screen>.conn{grid-row:2;}
+  .screen>.grid{margin:10px 12px 12px;border-radius:var(--r-xl);background:var(--face);padding:14px;--gap:10px;}
+  .screen>.grid.snapy{scroll-padding-top:14px;}
+  .screen>.scrollind{margin:30px 16px;}
+  .tile{background:var(--tile);border:0;border-radius:var(--r-l);}
+  /* contain: Aenderung in einer Kachel zeichnet nur diese Kachel neu, nicht die Seite */
+  .tile,.scene,.sbar{contain:layout paint;}
+  /* Grosse Zahlen (Mockup): Nachkommastelle/Einheit 65 %, heller */
+  .pbig{font-size:clamp(64px,22vw,120px);font-weight:600;letter-spacing:-.04em;line-height:1;white-space:nowrap;overflow:hidden;}
+  .pbig small{font-size:.6em;font-weight:600;letter-spacing:-.02em;color:var(--muted);}
+  /* Nicht stauchen (sonst schneidet overflow:hidden die Zahl ab) - passt es
+     nicht, verkleinert fitBig() die Zahl bzw. blendet das Symbol aus. */
+  .grid.panel .pantop>.pbig,.grid.panel .pantop>.hero,.grid.panel .pantop>.status{flex-shrink:0;}
+  /* Kopf der Detailseite: Raum + Bausteinname */
+  .dhead{flex-shrink:0;text-align:center;position:relative;z-index:1;padding-top:2px;}
+  .dhead .droom{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+  .dhead .dname{font-family:var(--font-num,"Sora",var(--font,"Manrope",sans-serif));font-weight:600;font-size:22px;line-height:1.2;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* Kopf oben, der Rest (Wert, Status) mittig im verbleibenden Raum */
+  .grid.panel .pantop>.dhead+*{margin-top:auto;}
+  .grid.panel .pantop>.dhead~:last-child{margin-bottom:auto;}
+  /* Reine Anzeige: Piktogramm uebergross im Hintergrund, links unten angeschnitten */
+  .grid.panel{position:relative;}
+  .grid.panel>.pantop,.grid.panel>.panbot{position:relative;z-index:1;}
+  /* Hintergrund-Symbol links unten angeschnitten: die Box ist genau so gross
+     wie die Karte und schneidet ab - sonst vergroesserte das ueberstehende
+     Symbol die Scrollflaeche und die Detailansicht bekam einen Scrollbalken. */
+  /* Regel: Anzeige ohne Schaltelemente → Piktogramm im Hintergrund
+     - nur Detailansichten ohne Schaltelemente (Server setzt dafuer view.bgIcon);
+       sobald ein Schalter, Regler oder eine Szenenliste da ist, gibt es kein Piktogramm
+     - immer gleich: Seite = 85 % der kleineren Kartenseite (--dbs, von fitDbg() gesetzt),
+       Position links unten, um 18 % (links) und 20 % (unten) seiner Seite ueber den
+       Kartenrand geschoben - die Kartenrundung schneidet es an, rund zwei Drittel der Symbolflaeche bleiben sichtbar
+     - immer gleiche Deckkraft (.08) und Strichstaerke, nie ueber Bedienelementen
+       (die Inhalte liegen mit z-index:1 darueber, das Piktogramm faengt keine Eingaben ab) */
+  .dbg{position:absolute;inset:0;overflow:hidden;border-radius:inherit;z-index:0;pointer-events:none;
+    color:var(--ink);opacity:.08;--dbs:330px;}
+  .dbg>*{position:absolute;left:calc(var(--dbs) * -.18);bottom:calc(var(--dbs) * -.2);width:var(--dbs);height:var(--dbs);}
+  .grid.hasbg>:not(.dbg):not(.dcover){position:relative;z-index:1;}
+  .dbg svg{stroke-width:.7;}
+  .dbg .dbgm{display:block;background-color:var(--ink);
+    -webkit-mask:var(--u) no-repeat center/contain;mask:var(--u) no-repeat center/contain;}
+  /* Zustandsflaeche (Alarmanlage, Rauchmelder, Wecker klingelt): farbig je Zustand */
+  .dstate{flex:1 1 auto;min-height:0;align-self:stretch;border-radius:var(--r-l);display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:6px;padding:10px;background:rgba(var(--wash,255,255,255),.05);}
+  .dstate .sico svg{width:44px;height:44px;}
+  .dstate .pbig{font-size:clamp(40px,13vw,72px);max-width:100%;}
+  .dstate .ssub{font-size:18px;color:var(--muted);text-align:center;}
+  .dstate.tone-good{background:rgba(var(--good-rgb,82,184,129),.14);color:var(--good-txt);}
+  .dstate.tone-crit{background:rgba(var(--crit-rgb,226,107,95),.18);color:var(--crit-txt);animation:critPulse 1.6s ease-in-out infinite;}
+  .dstate.tone-good .pbig,.dstate.tone-crit .pbig{color:inherit;}
+  @keyframes critPulse{0%,100%{opacity:1;}50%{opacity:.72;}}
+  html[data-motion="mid"] .dstate,html[data-motion="off"] .dstate{animation:none;}
+  /* Tuerstation: Livebild fuellt die Karte, Klingel-Hinweis im Bild */
+  .grid.panel .pantop>.video{flex:1 1 auto;min-height:0;aspect-ratio:auto;border-radius:var(--r-l);position:relative;align-self:stretch;}
+  /* Bild haengt am Rahmen statt an der inhaltsabhaengigen Grid-Zeile (sonst unten abgeschnitten,
+     contain/Fokuspunkt wirkungslos); object-fit per Inline-Stil aus camCrop bleibt wirksam */
+  .grid.panel .pantop>.video img{position:absolute;inset:0;object-fit:cover;}
+  .video .vbell{position:absolute;left:12px;top:12px;background:var(--crit-txt);color:#fff;border-radius:var(--r-pill);padding:6px 12px;
+    font-weight:700;font-size:14px;animation:critPulse 1.6s ease-in-out infinite;}
+  /* Tor: Fuellstand von unten = offen */
+  .shade.open .sbar.pos i{top:auto;bottom:0;}
+  /* Anzeige-Flaeche ohne Bedienung / Anzeige-Kacheln */
+  .dimcard.ro{cursor:default;}
+  .dimpm{position:absolute;right:10px;top:10px;bottom:10px;display:flex;flex-direction:column;justify-content:space-between;z-index:1;}
+  .dimpm .sbar{cursor:pointer;touch-action:none;}
+  .shade.lbl .shb{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;}
+  .shade.lbl .shb>span{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;}
+  .scene.ro{cursor:default;}
+  .scene .stx{display:flex;flex-direction:column;gap:2px;min-width:0;}
+  /* Kacheln unter einem grossen Wert (Wecker, Bewaesserung, Zentral): flach, Symbol links */
+  .pantop>.pbig ~ .scenes{grid-auto-rows:minmax(72px,calc((100% - 10px) / 2));}
+  .pantop>.pbig:has(~ .scenes){font-size:clamp(48px,15vw,84px);}
+  .pantop>.pbig ~ .scenes .scene{flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:10px 16px;border-radius:var(--r-l);}
+  .pantop>.pbig ~ .scenes .sico svg{width:24px;height:24px;}
+  .scene .ssub{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .scene .ssub:empty{display:none;}
+  .scene .sico svg.sli{margin:0;}
+  .scene.on .ssub{color:inherit;opacity:.75;}
+  /* Protokoll: Zeilen mit Zeit links, neueste oben */
+  .dlog{flex:1 1 0;min-height:0;align-self:stretch;overflow-y:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;}
+  .dlog>div{flex:none;}
+  .dlog>div{background:var(--tile);border-radius:var(--r-m);padding:10px 14px;display:flex;gap:14px;font-size:15px;align-items:baseline;}
+  .dlog b{font-family:var(--font-num,"Sora",sans-serif);font-weight:600;font-size:15px;min-width:52px;white-space:nowrap;color:var(--muted);}
+  /* Energie: Radial gross, Kennzahlen darunter */
+  .grid.panel .pantop>.epane-detail{flex:1 1 auto;min-height:0;width:100%;margin:0;}
+  .grid.panel .pantop>.epane-detail .epane{height:100%;}
+  /* Titel und Summenzeile stehen schon im Kopf bzw. in den Kennzahlen */
+  .grid.panel .pantop>.epane-detail .ettl,.grid.panel .pantop>.epane-detail .ebot{display:none;}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;align-self:stretch;flex-shrink:0;}
+  .kpis>div{background:var(--tile);border-radius:var(--r-m);padding:8px 12px;display:flex;flex-direction:column;gap:2px;}
+  /* Beschriftung immer einzeilig (alle Kacheln gleich hoch, Werte auf einer Linie); schmale Kachel: Schrift schrumpft per Container-Breite bis 10 px */
+  .kpis>div{container-type:inline-size;}
+  .kpis span{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  @container (max-width:122px){ .kpis span{font-size:max(10px,10.6cqw);} }
+  .kpis b{font-family:var(--font-num,"Sora",sans-serif);font-size:18px;font-weight:600;}
+  /* Audio: Cover transparent im Hintergrund, Titel mittig, Lautstaerke-Balken rechts */
+  .dcover{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;border-radius:inherit;}
+  .dcover img{width:100%;height:100%;object-fit:cover;opacity:.45;}
+  /* Helle/unruhige Cover: weichzeichnen (Schrift im Bild konkurriert nicht mit dem Titel)
+     und Texte mit einem Hof in Kartenfarbe absetzen. Schwache Panels (lite) ohne Filter. */
+  .dcover img{filter:blur(10px) saturate(1.15);transform:scale(1.12);}
+  html.lite .dcover img{filter:none;transform:none;opacity:.3;}
+  .dcover~.dhead .droom,.dcover~.dhead .dname,.dcover~* .dhead .droom,.dcover~* .dhead .dname,.dcover~* .amt b,.dcover~* .amt span{
+    text-shadow:0 0 3px var(--cov-bg,var(--face,var(--bg))),0 0 12px var(--cov-bg,var(--face,var(--bg)));}
+  .dcover::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 0%,var(--face) 85%);}
+  .amid{flex:1 1 auto;min-height:0;align-self:stretch;display:flex;gap:12px;align-items:stretch;}
+  .amid .amsp{width:44px;flex:none;}
+  .amid .amt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;text-align:center;}
+  .amid .amt b{font-family:var(--font-num,"Sora",sans-serif);font-weight:600;font-size:26px;line-height:1.2;}
+  .amid .amt span{font-size:18px;color:var(--muted);}
+  .avol{width:44px;flex:none;display:flex;flex-direction:column;gap:6px;}
+  .avol .btn{flex:none;height:44px;border-radius:var(--r-pill);background:var(--tile);display:grid;place-items:center;padding:0;border:0;color:var(--ink);}
+  .avol .btn svg{width:20px;height:20px;}
+  .avbar{flex:1;min-height:0;border-radius:var(--r-l);background:rgba(var(--wash,255,255,255),.08);position:relative;overflow:hidden;
+    display:grid;place-items:end center;touch-action:none;cursor:ns-resize;}
+  .avbar i{position:absolute;left:0;right:0;bottom:0;background:var(--dot,var(--accent));opacity:.7;}
+  .avbar b{position:relative;font-family:var(--font-num,"Sora",sans-serif);font-size:15px;margin-bottom:8px;}
+  /* Wecker bearbeiten: + ueber / - unter Stunde und Minute, Wochentage, An/Aus/Speichern */
+  .aedit{flex:1 1 auto;min-height:0;align-self:stretch;display:flex;flex-direction:column;gap:10px;justify-content:space-between;}
+  .aetime{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:0;}
+  .aecol{display:flex;flex-direction:column;align-items:center;gap:8px;}
+  .aepm{display:flex;gap:8px;} .aepm .mbtn{background:var(--tile);}
+  .aedit .mline{flex:none;} .aedit .aenl{flex:none;}
+  .aedit>.aetime{flex:none;margin-top:auto;} .aedit>.brow{margin-top:auto;}   /* Zeit/Tage mittig, Knoepfe unten */
+  .aecol .btn{flex:none;width:112px;height:44px;border-radius:var(--r-pill);background:var(--tile);display:grid;place-items:center;padding:0;border:0;color:var(--ink);}
+  .aecol .btn svg{width:22px;height:22px;}
+  .aedit .pbig{font-size:72px;} .aedit .aesep{color:var(--muted);}
+  .aedays{display:flex;gap:6px;}
+  .aedays .btn{flex:1;height:44px;border-radius:var(--r-pill);background:var(--tile);display:grid;place-items:center;padding:0;border:0;
+    color:var(--ink);font-weight:600;font-size:14px;}
+  .aedays .btn.on{background:var(--ink);color:var(--tile);} .aedays .btn.ro{opacity:.4;}
+  /* Mehr Kontrast (Config): Kacheln und Knoepfe heben sich mit weichem Schatten
+     von der Karte ab. Aus = flach (spart Rechenleistung auf schwachen Panels). */
+  html[data-contrast="1"] .tile,html[data-contrast="1"] .scene:not(.on),html[data-contrast="1"] .brow .btn:not(.on),
+  html[data-contrast="1"] .sbar:not(.on):not(.pos),html[data-contrast="1"] .aedays .btn:not(.on),html[data-contrast="1"] .aecol .btn,
+  html[data-contrast="1"] .avol .btn,html[data-contrast="1"] .kpis>div,html[data-contrast="1"] .dlog>div,
+  html[data-contrast="1"] .pinkey:not(.ok),html[data-contrast="1"] .pinx{
+    box-shadow:0 1px 2px rgba(0,0,0,.10),0 4px 12px rgba(0,0,0,.10);}
+  /* Kleines Piktogramm ueber dem grossen Wert (der Wert ist die Hauptsache) */
+  .grid.panel .hero .circle{width:56px;height:56px;}
+  .grid.panel .hero .circle svg,.grid.panel .hero .circle .himg{width:28px;height:28px;}
+  /* Mockup-Schriftgroessen: Nebentexte mind. 17 px, Titel in der Zahlen-/Titelschrift */
+  .grid.panel .status,.grid.panel .sltx{font-size:18px;}
+  .grid.panel .ptitle{font-family:var(--font-num,"Sora",var(--font,"Manrope",sans-serif));font-size:22px;font-weight:600;}
+  .grid.panel .ptitle .psub{font-family:var(--font,"Manrope",sans-serif);font-size:18px;font-weight:400;}
+  .grid.panel.anchorbot .pantop>.scenes,.grid.panel.anchorbot .pantop>.dimcard{flex:1 1 auto;min-height:0;align-self:stretch;}
+  .grid.panel.anchorbot .pantop:has(.scenes),.grid.panel.anchorbot .pantop:has(.shade),.grid.panel.anchorbot .pantop:has(.dimcard){justify-content:flex-start;}
+  /* Szenen/Beschattung/Dimmer scrollen bzw. passen sich INNEN an -> hier darf
+     .pantop schrumpfen (sonst wuchs das 2x2-Szenenraster seit #81 ueber den Schirm). */
+  .grid.panel.anchorbot .pantop:has(>.scenes),.grid.panel.anchorbot .pantop:has(>.shade),.grid.panel.anchorbot .pantop:has(>.dimcard),
+  .grid.panel.anchorbot .pantop:has(>.epane-detail),.grid.panel .pantop:has(>.epane-detail),
+  .grid.panel .pantop:has(>.video),
+  .grid.panel .pantop:has(>.dlog){flex:1 1 0;min-height:0;}   /* Kamerabild passt in die Seite (kein Scrollen) */
+  .grid.panel .pantop>.epane-detail{overflow:hidden;}
+  /* Breite Detailseite: Worte (Status wie "Kein Alarm") kleiner als Zahlen -
+     ueber die volle Breite wirken sie sonst wie Plakatschrift */
+  .grid.panel.wide .pbig.word,.grid.panel.wide .dstate .pbig.word{font-size:clamp(44px,6.5vw,76px);}
+  /* Listen (offene Fenster, Meldungen) auf breiter Seite zweispaltig */
+  .grid.panel.wide .alist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:none;align-content:start;}
+  /* Lichtszenen 2x2 (weitere Seiten per Wischen) */
+  .scenes{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:calc((100% - 10px) / 2);gap:10px;
+    overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;will-change:scroll-position;
+    overflow-y:auto;scroll-snap-type:y mandatory;}
+  .scene{background:var(--tile);border-radius:var(--r-l);padding:16px;display:flex;flex-direction:column;justify-content:space-between;
+    color:var(--ink);cursor:pointer;scroll-snap-align:start;min-height:0;touch-action:pan-y;}
+  .scene .sico svg{width:32px;height:32px;}
+  .scene b{font-family:var(--font-num,"Sora",var(--font,"Manrope",sans-serif));font-weight:600;font-size:20px;line-height:1.15;}
+  .scene.on{background:var(--ink);color:var(--tile);}
+  /* Beschattung: hoch / Stellung / runter */
+  .shade,.istrow{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:14px;flex-shrink:0;min-width:0;}
+  .sbar{flex:none;width:var(--pill-m,44px);height:var(--pill-m,44px);min-height:0;background:var(--tile);border-radius:var(--radius-control,50%);display:grid;place-items:center;color:var(--ink);cursor:pointer;}
+  .sbar svg{width:24px;height:24px;}
+  .sbar.on{background:var(--ink);color:var(--tile);}
+  .sbsp{flex:none;width:var(--pill-m,44px);height:var(--pill-m,44px);}   /* Platzhalter, wenn -/+ fehlen: Wert bleibt mittig */
+  .sbar.pos{flex:0 1 auto;width:auto;height:auto;border-radius:0;background:none;cursor:default;min-width:0;}
+  .sbar.pos i{display:none;}   /* Stellung steht als Zahl; keine Fuellflaeche mehr */
+  .pantop>.shade + .status{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* Dimmen: Flaeche = Regler */
+  .dimcard{position:relative;border-radius:var(--r-l);overflow:hidden;display:grid;place-items:center;touch-action:none;cursor:ns-resize;
+    background:rgba(var(--wash,255,255,255),.05);}
+  .dimcard i{position:absolute;left:0;right:0;bottom:0;background:var(--glow);opacity:.5;}
+  .dimcard.heat i{background:var(--dot-3,#ff9e7a);opacity:.55;}
+  .dimcard .dimtxt{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;}
+  .dimcard .dcap,.dimcard .dsub{font-size:15px;color:var(--ink);opacity:.78;}   /* auf der farbigen Fuellung: Tinte statt --muted (Kontrast in hell/dunkel) */
+  /* Aktionsreihe: alle Knoepfe als gleich hohe Pille (56 px).
+     Breiten: 1 Pille = 1/2 (mittig), 2 Pillen = je 1/4 (mittig), mehr = teilen
+     sich die Breite. Der Verlauf ist die unwichtigste Aktion: neben anderen im
+     Goldenen Schnitt kleiner (1 : 1,618), allein 1/5 breit am rechten Rand. */
+  .brow.act{justify-content:center;align-items:center;gap:10px;min-height:56px;}
+  .brow.act .btn{flex:1.618 1 0;min-width:0;width:auto;height:56px;padding:0 14px;border-radius:var(--r-pill);border:0;display:grid;place-items:center;
+    background:var(--tile);color:var(--ink);font-weight:600;font-size:15px;}
+  .brow.act .btn.cht{flex:1 1 0;}
+  .brow.act .btn.cht{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;padding:0 10px;}
+  .brow.act.n1:not(.hasc) .btn{flex:0 0 50%;}
+  .brow.act.n2:not(.hasc) .btn{flex:0 0 calc(25% - 5px);}
+  .brow.act.n0.hasc{justify-content:flex-end;}
+  .brow.act.n0.hasc .btn.cht{flex:0 0 20%;}
+  .brow.act .btn svg{width:28px;height:28px;}
+  .brow.act .btn.on{background:var(--ink);color:var(--tile);}   /* aktueller Zustand (Ein/Aus, Modus) */
+  /* Rueckmeldung: sofort gedrueckt, "gesendet" pulsiert bis zur Bestaetigung */
+  .btn:active,.sbar:active,.tile:active,.ub:active,.tapbtn:active{transform:scale(.96);opacity:.85;transition:none;}
+  /* Szenen: beim Scrollen liegt der Finger auf einer Szene -> kein Skalieren (sonst ruckelt das Scrollen), nur leicht abdunkeln */
+  .scene:active{opacity:.85;}
+  .sent{animation:sentPulse .9s ease-in-out infinite !important;}
+  @keyframes sentPulse{0%,100%{opacity:1;}50%{opacity:.55;}}
+  .tile .name,.pbig,.saver .sv-time,.svw-clock .t,.sv-wx .now .t,.cpval,.fp-now .t{
+    font-family:var(--font-num,"Sora",var(--font,"Manrope",system-ui,sans-serif));}
+  /* Zoom-Uebergang: Inhalt der neuen Seite kurz verzoegert einblenden,
+     der zurueckschrumpfenden Seite sofort ausblenden. */
+  :root{--zoom-dur:calc(240ms * var(--anim-scale));--zoom-ease:cubic-bezier(.2,0,0,1);}
+  /* Animationsstufe "Mittel": nur Ueberblendungen (Kachel-/Seitenwechsel,
+     Screensaver). Alles, was sich bewegt oder pulsiert, bleibt stehen. */
+  html[data-motion="mid"] .crumb,html[data-motion="mid"] .sent,html[data-motion="mid"] .tabback{animation:none !important;}
+  /* Energiefluss-Punkte (.edot) laufen auch bei "Mittel": Bewegung = Flussrichtung (Info). Nur "Keine" haelt sie an. */
+  html[data-motion="off"] .edot{animation:none !important;}
+  html[data-motion="mid"] .btn:active,html[data-motion="mid"] .tile:active,html[data-motion="mid"] .sbar:active,
+  html[data-motion="mid"] .ub:active,html[data-motion="mid"] .tapbtn:active{transform:none;}
+  .zghost{position:absolute;z-index:20;grid-area:1/1/-1/-1;pointer-events:none;border-radius:var(--r-l);
+    background:var(--tile);transform-origin:0 0;will-change:transform,opacity;}
+  .zghost.grow{transition:transform var(--zoom-dur,240ms) var(--zoom-ease,cubic-bezier(.2,0,0,1));}
+  .zghost.shrink{transition:transform calc(260ms * var(--anim-scale)) var(--zoom-ease,cubic-bezier(.2,0,0,1));}
+  .zghost.fade{opacity:0;transition:opacity calc(160ms * var(--anim-scale)) linear;}
+  .grid.zhide>*{visibility:hidden;}
+  .updown .ub,.prevnext .ub{width:30px;height:30px;border-radius:50%;
+    background:rgba(var(--wash,255,255,255),.08);color:var(--ink);}
+  .tswitch{background:rgba(var(--wash,255,255,255),.2);border-color:transparent;}
+  .tile.good,.tile.crit{border-width:2px;}
+  /* Screensaver = Ruhemodus auf dem Rahmen: helle Schrift, Karten leicht getoent. */
+  .saver.ambdark{color:#eef1f7;--ink:#eef1f7;--muted:rgba(238,241,247,.72);--bezel-ink:#eef1f7;}
+  .saver{color:var(--bezel-ink,var(--ink));--ink:var(--bezel-ink,#e7ede7);--muted:var(--tab-idle,#9fb0a4);
+    --wash:var(--bezel-ink-rgb,255,255,255);--line:rgba(var(--bezel-ink-rgb,255,255,255),.08);
+    --tile:rgba(var(--bezel-ink-rgb,255,255,255),.06);}
+

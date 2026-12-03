@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 _BINDIR = Path(__file__).resolve().parent
@@ -20,6 +21,26 @@ HTML = _WEB / "panel.html"
 CONFIG_HTML = _WEB / "config.html"
 SETTINGS_HTML = _WEB / "settings.html"
 I18N_JS = _WEB / "i18n.js"
+# Eine Oberflaechen-Seite (panel.html ...) kann Teile aus dem Ordner <name>/ daneben
+# einbinden: eine Zeile `<!--#teil panel/01-grund.css-->` wird durch die Datei ersetzt.
+# Der Server liefert weiter EINE Datei aus (gleiche Bytes wie vor dem Aufteilen).
+_TEIL_RE = re.compile(rb"^<!--#teil ([A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.(?:css|js))-->\n", re.M)
+
+
+def seite_teile(path: Path) -> list:
+    """Teil-Dateien einer Seite (Ordner neben der HTML-Datei, gleicher Name ohne Endung)."""
+    d = path.with_suffix("")
+    return sorted(p for p in d.iterdir() if p.suffix in (".css", ".js")) if d.is_dir() else []
+
+
+def seite_stand(path: Path) -> tuple:
+    """Stand der Seite samt Teilen (Aenderungszeit, Groesse) - fuer Cache und Build-Kennung."""
+    return tuple((p.stat().st_mtime_ns, p.stat().st_size) for p in [path, *seite_teile(path)])
+
+
+def seite_bauen(path: Path) -> bytes:
+    """Seite mit eingesetzten Teilen. Fehlt ein Teil, OSError (wie eine fehlende Seite)."""
+    return _TEIL_RE.sub(lambda m: (path.parent / m.group(1).decode()).read_bytes(), path.read_bytes())
 INSTALL_SH = _APPDIR / "deploy" / "install-agent.sh"
 PANELS_FILE = _CFGDIR / "panels.json"
 # Gelerntes Licht je Lichtszene (Helligkeit + Farbe), s. App._scene_light_learn

@@ -1,0 +1,307 @@
+  /* ===== Handy (Hochformat bzw. Profil "Handy") =====
+     Volle Hoehe statt 480er-Kasten, Tabs unten in Daumen-Reichweite, Raender
+     fuer Notch und Home-Balken. Kacheln bleiben etwa quadratisch (--gr per JS). */
+  html.phone .screen,html.phone .screen.fill{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;
+    grid-template-rows:minmax(0,1fr) auto;grid-template-columns:1fr;transform:none;}
+  html.phone .screen>.grid,html.phone .screen>.scrollind,html.phone .screen>.conn{grid-row:1;}
+  html.phone .screen>.grid{margin:calc(env(safe-area-inset-top,0px) + 10px) 10px 6px;padding:10px;border-radius:30px;}
+  html.phone .screen>.tabs{grid-row:2;margin:4px 10px calc(env(safe-area-inset-bottom,0px) + 8px);}
+  html.phone .saver.layout .sv-bar{top:calc(env(safe-area-inset-top,0px) + 8px);left:10px;right:10px;}
+  /* Detailansicht: Kachel-Listen (Szenen, Mitglieder) nicht auf Handyhoehe strecken */
+  html.phone .grid.panel .scenes{grid-auto-rows:minmax(76px,112px);align-content:start;}
+  html.phone .saver.layout .sv-grid{inset:calc(env(safe-area-inset-top,0px) + 70px) 10px calc(env(safe-area-inset-bottom,0px) + 10px);padding:10px;border-radius:30px;}
+
+  /* ==== Anordnung von Pillen (Designsystem 0.19.76) ====
+     1. Fuge immer 10 px (space-gap), waagrecht wie senkrecht; Gruppe mittig.
+     2. Hauptaktionen (Pille L, 56 px) gleich breit: eine = 61,8 % (goldener Schnitt),
+        zwei = volle Breite je Haelfte, ab drei gleichmaessig, Umbruch in Reihen zu max. 3,
+        letzte Reihe mittig.
+     3. Nebenaktionen (Verlauf, Verknuepft, Quellen) sind zweitrangig: immer am Ende
+        (rechts), Pille M (44 px), nur Umriss, nie "aktiv" gefuellt; Breite 1 : phi zur
+        Hauptaktion. Ohne Hauptaktion rechtsbuendig, 38,2 % breit. */
+  .brow.act{gap:10px;justify-content:center;align-items:center;}
+  .brow.act.n1:not(.hasc) .btn{flex:0 0 61.8%;}
+  .brow.act.n2:not(.hasc) .btn{flex:1 1 0;}
+  .brow.wraprow{row-gap:10px;justify-content:center;}
+  .brow.wraprow .btn{flex:0 1 calc((100% - 20px) / 3);}
+  .brow.act .btn.cht{order:99;flex:1 1 0;height:var(--pill-m);background:transparent;color:var(--muted);
+    box-shadow:inset 0 0 0 1.5px rgba(var(--wash,255,255,255),.3);font-size:13px;font-weight:600;}
+  .brow.act .btn.cht.on{background:transparent;color:var(--ink);}
+  .brow.act .btn.cht svg{width:20px;height:20px;}
+  .brow.act.n0.hasc{justify-content:flex-end;}
+  .brow.act.n0.hasc .btn.cht{flex:0 0 38.2%;}
+  .brow.act.n1.hasc .btn:not(.cht){flex:0 0 50%;}   /* Hauptaktion behaelt mindestens die halbe Reihe */
+
+  /* ==== Pruefung 0.19.77: Tippflaechen und Lesbarkeit ====
+     Kleine Bedienelemente behalten ihre Optik, bekommen aber eine unsichtbare
+     Tippflaeche von mindestens 44 px (WCAG / Apple HIG). */
+  .updown .ub,.prevnext .ub,.campill{position:relative;}
+  .updown .ub::after,.prevnext .ub::after,.campill::after{content:"";position:absolute;inset:-7px;}
+  .tswitch::after{content:"";position:absolute;inset:-11px -4px;}
+  /* Auf/Ab der Jalousie-Kachel: 2 x 30 px mit 3 px Abstand - die Flaechen wachsen nach
+     aussen statt sich zu ueberlappen (sonst behielt "Auf" nur 33 px), je >= 44 px */
+  .updown .ub:first-child::after{inset:-14px -7px -2px;}
+  .updown .ub:last-child::after{inset:-2px -7px -14px;}
+  /* Regler -/+ (32 bzw. 30 px) und Betriebsart-Chip der Raumregelung (30 px hoch): unsichtbar auf 44 px */
+  .sbtn{position:relative;} .sbtn::after{content:"";position:absolute;inset:-7px;}
+  .pchiphit{display:inline-flex;flex:none;max-width:100%;padding:7px 2px;margin:-7px -2px;cursor:pointer;}   /* 30 px Chip, 44 px Tippflaeche */
+  /* Handy und 2x2-Raster: Kachelname zweizeilig statt nach einer Zeile abgeschnitten */
+  .grid.cells.g2 .svw[data-sz="1x1"] .tile .name,
+  html.phone .screen>.grid:not(.panel):not(.list):not(.scheme) .tile .name{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;
+    -webkit-box-orient:vertical;overflow:hidden;}
+  html.phone .screen>.grid:not(.panel):not(.list):not(.scheme) .tile{--nm-n:2;}
+
+  /* Kamera "ganzes Bild": freie Raender fuellen (Config -> Kameras -> Bildausschnitt) */
+  .camfill-card{background:var(--face,var(--tile)) linear-gradient(rgba(31,36,64,.07),rgba(31,36,64,.07)) !important;}
+  .camfill-card .campill:not(.on){background:rgba(31,36,64,.38);border-color:transparent;}
+  .camfill-blur{background:#2a2e3a !important;isolation:isolate;}
+  .camfill-blur>canvas.camblur{position:absolute;inset:-6%;width:112%;height:112%;z-index:-1;pointer-events:none;
+    filter:brightness(.82) saturate(1.1);image-rendering:auto;}
+
+  /* ==== Nebenaktionen nur als Symbol (0.19.78) ====
+     Verlauf, Verknuepft, Erzwingen, Quellen: Kreis 32 px mit Umriss, Tippflaeche 44 px,
+     immer rechts am Ende; die Hauptaktionen teilen sich den Rest. */
+  .brow.act .btn.cht,.brow.act.n0.hasc .btn.cht{order:99;flex:0 0 32px;width:32px;height:32px;min-width:32px;padding:0;
+    border-radius:50%;position:relative;display:grid;place-items:center;}
+  .brow.act .btn.cht::after{content:"";position:absolute;inset:-6px;}
+  .brow.act .btn.cht svg{width:18px;height:18px;}
+  .brow.act.hasc .btn:not(.cht){flex:1 1 0;}
+  .brow.act.n1.hasc .btn:not(.cht){flex:0 1 61.8%;margin-right:auto;margin-left:auto;}
+
+  /* ==== Nebenaktionen im Kopf der Detailansicht + Heizung (0.19.100) ====
+     Verlauf / Verknuepft / Quellen: Kreis 44 px, tile 55 %, ohne Umriss, rechts oben auf Hoehe
+     von Raum + Name. Links ein gleich breiter Leerplatz -> der Titel bleibt mittig. */
+  .dhead.hasa{display:grid;grid-template-columns:var(--dcw) minmax(0,1fr) var(--dcw);column-gap:8px;align-items:center;
+    --dcw:calc(var(--dn,1) * var(--pill-m,44px) + (var(--dn,1) - 1) * 8px);}
+  .dhead .dtx{min-width:0;}
+  .dhead .dacts{display:flex;justify-content:flex-end;gap:8px;}
+  .dact{flex:none;width:var(--pill-m,44px);height:var(--pill-m,44px);border-radius:var(--radius-control,50%);display:grid;place-items:center;
+    color:var(--ink);cursor:pointer;touch-action:manipulation;border:0;box-shadow:none;
+    background:rgba(var(--wash,255,255,255),.12);background:color-mix(in srgb,var(--tile) 55%,transparent);}
+  .dact svg{width:22px;height:22px;}
+  .dact:active{transform:scale(.94);}
+  .menuitem svg{flex:none;width:22px;height:22px;margin-right:12px;}
+  /* Heizung: Textzeile (ruhig, ink-2) + Betriebsart-Chip; 480er: Chip rutscht in eine eigene Zeile */
+  .sline{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;max-width:100%;text-align:center;}
+  .sline .pchip{flex:none;}
+  /* ==== Einträge in Detailansichten als Listenzeilen (Zonen, Wecker, Stimmungen …) ====
+     Schmal eine Spalte, breit (2 Panels/Tablet) zwei gleich breite Spalten ueber die
+     ganze Breite; nie seitwaerts scrollen, nur senkrecht. */
+  .pantop>.pbig ~ .scenes{grid-template-columns:minmax(0,1fr);grid-auto-rows:46px;align-content:start;
+    overflow-x:hidden;overflow-y:auto;gap:8px;}
+  .grid.panel.wide .pantop>.pbig ~ .scenes{grid-template-columns:repeat(2,minmax(0,1fr));}
+  html.sqbig .pantop>.pbig ~ .scenes{grid-auto-rows:52px;}
+  .pantop>.pbig ~ .scenes .scene{min-width:0;height:auto;padding:0 14px;gap:10px;border-radius:var(--r-m);}
+  .pantop>.pbig ~ .scenes .scene .stx{min-width:0;flex:1 1 auto;}
+  .pantop>.pbig ~ .scenes .scene b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pantop>.pbig ~ .scenes .scene .ssub{font-size:12px;}
+  .pantop>.pbig ~ .scenes .sico svg{width:22px;height:22px;}
+  /* Auswahlbausteine (Licht): Zustand einzeilig "An · Tag / viel Licht" statt grosser Zahl */
+  .grid .pantop>.pbig.lst{font-size:clamp(20px,5vh,24px) !important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}   /* !important: schlaegt die Hero-Groessen (.word/.wide/:has(~.scenes)) */
+  .pbig.lst .lx{font-family:var(--font,inherit);font-size:.6em;font-weight:500;color:var(--ink-2,var(--muted));letter-spacing:0;}
+
+  /* ==== Anzeige statt Bedienung (0.19.80) ====
+     Eintraege ohne Befehl (.ro) sehen nicht tippbar aus: keine Flaeche, nur eine
+     Haarlinie; der Zustand "laeuft/aktiv" wird mit einem Indikator (abgerundetes
+     Quadrat in dot-Farbe) und fetter Zeile gezeigt - nie mit der gefuellten
+     ink-Flaeche, die Bedienelementen vorbehalten ist. */
+  .pantop>.pbig ~ .scenes .scene.ro{background:transparent;box-shadow:inset 0 0 0 1px rgba(var(--wash,255,255,255),.14);
+    color:var(--ink);cursor:default;}
+  .pantop>.pbig ~ .scenes .scene.ro:active{transform:none;opacity:1;}
+  .pantop>.pbig ~ .scenes .scene.ro .sico{color:var(--muted);}
+  .pantop>.pbig ~ .scenes .scene.ro.on{background:rgba(var(--wash,255,255,255),.06);color:var(--ink);}
+  .pantop>.pbig ~ .scenes .scene.ro.on .sico{color:var(--dot,var(--accent));}
+  .pantop>.pbig ~ .scenes .scene.ro.on b::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;
+    vertical-align:2px;border-radius:var(--r-round,32%);background:var(--dot,var(--accent));}
+  .pantop>.pbig ~ .scenes .scene.ro.on .ssub{opacity:1;color:var(--muted);}
+  /* Zeile mit Zustandswort rechts (z.B. Fenster): kein Indikator-Quadrat, Wort fest, Titel ellipsiert */
+  .pantop>.pbig ~ .scenes .scene.wv.ro.on b::before{display:none;}
+  .scene .sv{flex:none;margin-left:auto;font-size:13px;color:var(--ink-2,var(--muted));white-space:nowrap;}
+  .scene .sv.b{font-weight:700;color:var(--ink);}
+  /* Eintrag oeffnet eine Ansicht: Pfeil rechts wie bei Kacheln */
+  .pantop>.pbig ~ .scenes .scene.nav::after{content:"\203A";margin-left:auto;padding-left:8px;font-size:22px;line-height:1;opacity:.55;}
+
+  /* ==== Raumregelung-Detail: Pillen, Sollwert-Zeile, Tagesplan ====
+     Anzeigen transparent mit Haarlinie, Tippbares gefuellt (Flaeche heisst tippbar). */
+  .pchips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;flex-shrink:0;max-width:640px;margin:0 auto;}
+  .pchip{height:var(--pill-s,30px);padding:0 14px;border-radius:var(--r-pill);display:inline-flex;align-items:center;max-width:100%;
+    font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    background:transparent;box-shadow:inset 0 0 0 1px rgba(var(--wash,255,255,255),.14);}
+  .pchip.heat{color:color-mix(in srgb,var(--heat-c,#f0643c) 70%,var(--ink));} .pchip.cool{color:color-mix(in srgb,var(--cool-c,#3f8fe0) 70%,var(--ink));}
+  .pchip.tap{background:var(--tile);box-shadow:none;cursor:pointer;}
+  .pchip.tap::after{content:'\25BE';margin-left:7px;opacity:.55;font-size:.82em;}
+  /* Sollwert-Gruppe: [-] Wert/Beschriftung [+], Knoepfe 44 px (Trefferflaeche), Wert dazwischen.
+     Als Karte (Raumregelung): Werte, Zeitleiste, Zustand, Fusszeile auf einer Flaeche. */
+  .psetp{flex-shrink:0;width:100%;max-width:640px;margin:0 auto;box-sizing:border-box;}
+  .pantop>.psetp + .kpis{margin-top:4px;}
+  .psetp.card{background:color-mix(in srgb,var(--tile) 55%,transparent);border-radius:var(--r-l,20px);padding:8px 10px 8px;display:flex;flex-direction:column;gap:4px;}
+  @supports not (color:color-mix(in srgb,red,blue)){.psetp.card{background:rgba(var(--wash,255,255,255),.06);}}
+  .psrow{display:flex;align-items:center;justify-content:center;gap:10px;}
+  .psrow.n2{justify-content:space-between;}
+  .spg{display:flex;align-items:center;gap:8px;min-width:0;}
+  .psrow.n1 .spg{gap:14px;}   /* -/+ direkt am Wert (Regel), Wert mittig */
+  .spg.ro{justify-content:center;}
+  .psetp .sb{flex:none;width:var(--pill-m,44px);height:var(--pill-m,44px);border-radius:var(--radius-control,50%);background:var(--tile);color:var(--ink);cursor:pointer;touch-action:none;}
+  .psetp .sb svg{width:22px;height:22px;}
+  .psetp .spv{display:flex;flex-direction:column;align-items:center;line-height:1;min-width:0;}
+  .psetp .spv b{font-family:var(--font-num,"Sora",var(--font,"Manrope",sans-serif));font-size:30px;font-weight:600;letter-spacing:-.02em;color:var(--ink);white-space:nowrap;}
+  .psetp .spv b small{font-size:.6em;color:var(--muted);font-weight:500;}
+  .psetp .spv span{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:3px;white-space:nowrap;}
+  .psrow.n2 .spv b{font-size:26px;}
+  .psst{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;color:var(--ink);min-width:0;text-align:center;}
+  .psst span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .psst .d{flex:none;width:9px;height:9px;border-radius:50%;background:var(--muted);opacity:.6;}
+  .psst .d.comfort{background:var(--glow);opacity:1;}
+  .pssub{font-size:12.5px;color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pchip.phonly{display:none;} html.phone .pchip.phonly{display:inline-flex;}
+  /* niedrige Panels (480 hoch): Karte kompakter, damit Kopf, Ist, Chip, Karte und Knoepfe ohne Scrollen passen */
+  @media (max-height:520px){ .psetp.card{padding:6px 10px;gap:2px;} .psetp.card .spv b{font-size:26px;} .psetp.card .psrow.n2 .spv b{font-size:24px;}
+    .psetp.card .spv span{margin-top:1px;} .ptl.incard{gap:1px;} .ptl .tlnow{height:13px;} .ptl.incard .tlax{height:12px;line-height:12px;} }
+  .ptl.incard{padding:0 2px;max-width:none;}
+  .ptl .tlnow{position:relative;height:14px;}
+  .ptl .tlnow span{position:absolute;top:0;transform:translateX(-50%);font-size:11px;line-height:14px;font-weight:600;color:var(--ink);white-space:nowrap;}
+  .ptl.incard .tlbar{height:8px;}
+  /* Gluehen: heizt/kuehlt WIRKLICH (Server: glow). Statisch = ein weicher Schein im Farbton am
+     Wert, sonst nichts (kostet im Leerlauf nichts). Nur Animationsstufe "Viel" + animierte Symbole:
+     eine eigene Ebene hinter der Zahl atmet beim Oeffnen bzw. Arbeitsbeginn zweimal (4 x 3,5 s, nur
+     opacity) und bleibt dann statisch stehen - keine Endlos-Animation (Messung 0.20.34: endlos kostete
+     am Pi ~28 % Chromium-CPU durch Kompositing). Angehalten, wenn verdeckt/ausgeblendet/Display aus. */
+  .istrow.gl{--glc:var(--heat-c,#f0643c);position:relative;isolation:isolate;}   /* feste Farbtoene: --dot-3 ist je Design verschieden (Dunkel = gruen) */
+  .istrow.gl-cool{--glc:var(--cool-c,#3f8fe0);}
+  .istrow.gl .pbig{text-shadow:0 0 .32em color-mix(in srgb,var(--glc) 42%,transparent);}   /* Ziffern bleiben Tinte (hell: kein Braun) */
+  .istrow.gl .pbig small{color:color-mix(in srgb,var(--glc) 55%,var(--muted));}
+  .istrow.gl-cool .pbig{text-shadow:0 0 .3em color-mix(in srgb,var(--glc) 60%,transparent);}
+  @supports not (color:color-mix(in srgb,red,blue)){.istrow.gl .pbig{text-shadow:0 0 .28em var(--glc);}}
+  html.ianim[data-motion="full"] .istrow.gl::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:min(70%,320px);height:80%;
+    transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;opacity:.35;
+    background:radial-gradient(closest-side,color-mix(in srgb,var(--glc) 30%,transparent),transparent);animation:glBreath 3.5s ease-in-out 4 alternate both;}
+  @keyframes glBreath{from{opacity:.25;}to{opacity:.6;}}
+  html.svcover .istrow.gl::before,html.svhid .istrow.gl::before,html.scroff .istrow.gl::before{animation-play-state:paused !important;}
+  .istrow.gl.glq::before{animation:none !important;}
+  .tile.gl-heat .sub{color:color-mix(in srgb,var(--heat-c,#f0643c) 60%,var(--ink));}
+  .tile.gl-cool .sub{color:color-mix(in srgb,var(--cool-c,#3f8fe0) 60%,var(--ink));}
+  .ptl{flex-shrink:0;width:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:3px;padding:0 6px;box-sizing:border-box;}
+  .ptl .tlbar{position:relative;height:10px;border-radius:var(--r-s);box-shadow:inset 0 0 0 1px rgba(var(--wash,255,255,255),.14);}
+  .ptl .tlbar i{position:absolute;top:0;bottom:0;border-radius:var(--r-s);}
+  .ptl .tlbar i.comfort{background:var(--glow);} .ptl .tlbar i.other{background:rgba(var(--wash,255,255,255),.25);}
+  .ptl .tlbar i.eco{background:rgba(var(--wash,255,255,255),.10);}
+  .ptl .tlbar.dflt{background:var(--glow);} .ptl .tlbar.dflt i.eco{background:var(--tile);}
+  .ptl .tlbar .now{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;border-radius:1px;background:var(--ink);}
+  .ptl .tlax{position:relative;height:13px;font-size:11px;line-height:13px;color:color-mix(in srgb,var(--muted) 80%,var(--ink));}
+  .ptl .tlax span{position:absolute;top:0;transform:translateX(-50%);}
+  .ptl .tlax span:first-child{transform:none;} .ptl .tlax span:last-child{transform:translateX(-100%);}
+  .ptl .tltx{text-align:center;font-size:14px;color:var(--muted);min-height:17px;}
+  /* aktiver Betriebsmodus des Zeitplans unter der Achse (dezent, wie die App) */
+  .ptl .tlmode{text-align:center;font-size:11.5px;line-height:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* niedrige Panels: keine eigene Zeile, sondern in der Jetzt-Zeile ueber dem Balken, gegenueber der Uhrzeit */
+  @media (max-height:520px){ .ptl.incard{position:relative;} .ptl.incard .tlmode{position:absolute;top:0;right:2px;max-width:40%;line-height:13px;font-size:11px;text-align:right;}
+    .ptl.incard .tlmode.ml{right:auto;left:2px;text-align:left;} }
+  /* ==== Flaeche heisst tippbar (0.19.80) ====
+     Alles Tippbare hat eine Flaeche; Rang ueber Groesse und Deckkraft:
+     Haupt = tile deckend, Neben (Kreis 32 px) und Chips = tile 55 %, ohne Umriss.
+     Nur reine Anzeigen sind durchsichtig mit Haarlinie (.scene.ro). */
+  .brow.act .btn.cht,.chrng .chip{box-shadow:none;border-color:transparent;color:var(--ink);
+    background:rgba(var(--wash,255,255,255),.12);background:color-mix(in srgb,var(--tile) 55%,transparent);}
+  .chrng .chip.on{background:var(--ink);color:var(--tile);}
+
+  /* ==== Ebene 1: Rasterzellen immer quadratisch (0.19.81) ====
+     Panels/Tablet sind es durch das 160er-Raster; auf dem Handy kam die Zeilenhoehe
+     bisher aus der Bildschirmhoehe (4 Zeilen je Bild) und die Kacheln wurden je nach
+     Geraet hoch oder flach. Jetzt: Zeilenhoehe = Spaltenbreite (Rand 10 + Innenabstand 10
+     je Seite), gescrollt wird senkrecht. 2x1 = 2:1, 2x2 = 1:1 inkl. Fuge. */
+  html.phone .grid.cells,
+  html.phone .screen>.grid:not(.panel):not(.list):not(.scheme){grid-auto-rows:calc((100vw - 40px - (var(--cc,2) - 1) * var(--gap,10px)) / var(--cc,2));}
+
+  /* ==== 2b einheitlich (0.19.82) ====
+     Alle Eintraege einer Detailansicht (Stimmungen, Zonen, Wecker ...) sind Listenzeilen:
+     46 px (Tablet 52), eine Spalte bis 4 Eintraege, ab 5 Eintraegen oder breit zwei
+     gleich breite Spalten. Aktionsreihe breit hoechstens 640 px, mittig. */
+  .grid.panel .pantop>.scenes{grid-template-columns:minmax(0,1fr);grid-auto-rows:46px;align-content:start;
+    overflow-x:hidden;overflow-y:auto;gap:8px;}
+  .grid.panel .pantop>.scenes:has(>:nth-child(5)),.grid.panel.wide .pantop>.scenes{grid-template-columns:repeat(2,minmax(0,1fr));}
+  html.sqbig .grid.panel .pantop>.scenes{grid-auto-rows:52px;}
+  /* Standard (Designsystem): Listen in Detailansichten hoechstens zwei Spalten (auch breit,
+     z.B. Lichtszenen wie Bewaesserungszonen); passt es nicht, scrollt die Liste.
+     Ausnahme nur Handy quer (zu wenig Hoehe), Handy hoch einspaltig. */
+  /* 480er (nicht Handy): schon ab 3 Eintraegen zwei Spalten, sonst scrollt die Liste in ihren ~125 px (z.B. 3 Bewaesserungszonen) */
+  html:not(.phone) .grid.panel:not(.wide) .pantop>.scenes:has(>:nth-child(3)){grid-template-columns:repeat(2,minmax(0,1fr));}
+  /* Zeilen mit Zustandswort rechts (Fenster): auf 480 eine Spalte, sonst werden die Namen abgeschnitten */
+  html:not(.phone) .grid.panel:not(.wide) .pantop>.scenes:has(>.scene.wv){grid-template-columns:minmax(0,1fr);}
+  html.phone .grid.panel .pantop>.scenes{grid-auto-rows:46px;align-content:start;grid-template-columns:minmax(0,1fr);}   /* Handy: Hoehe reicht, eine Spalte */
+  .grid.panel .pantop>.scenes>.scene{flex-direction:row;align-items:center;justify-content:flex-start;min-width:0;height:auto;
+    padding:0 14px;gap:10px;border-radius:var(--r-m);}
+  .grid.panel .pantop>.scenes>.scene .stx{min-width:0;flex:1 1 auto;}
+  .grid.panel .pantop>.scenes>.scene b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* Listenzeilen haben feste Hoehe: Unterzeile (z.B. Wochentage beim Wecker) einzeilig mit "..." */
+  .grid.panel .pantop>.scenes>.scene .ssub{font-size:12px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;}
+  .grid.panel .pantop>.scenes>.scene b{line-height:1.15;}
+  .grid.panel .pantop>.scenes .sico{flex:none;display:grid;place-items:center;}
+  .grid.panel .pantop>.scenes .sico svg{width:22px;height:22px;margin:0;}
+  .grid.panel.wide .brow.act{width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
+  /* Nur Nebenaktionen (Verlauf/Verknuepft): ganz rechts, auch in der 2-Flaechen-Ansicht */
+  .grid.panel.wide .brow.act.n0.hasc{max-width:none;}
+  /* Zustandsflaeche: Statuswoerter (Alarm, Keine Eintraege ...) ruhiger als Messwerte */
+  .dstate .pbig{font-size:clamp(28px,8vw,44px);letter-spacing:-.02em;}
+
+  /* Wetter-Info: gewaehlter Chip wie jede aktive Bedienung (ink gefuellt); reine Info-Chips als Anzeige */
+  .wxc.on{box-shadow:none;background:var(--ink);color:var(--tile);}
+  .wxc.on span{color:var(--tile);opacity:.75;}
+  .wxc:not(.wxsel){background:transparent;box-shadow:inset 0 0 0 1px rgba(var(--wash,31,36,64),.16);}
+
+  /* Wetter-Info: Tag wechseln (Pfeile = Nebenaktionen, Punkte = Indikatoren) */
+  .wxnav{display:flex;align-items:center;gap:10px;}
+  /* breite Sheets (Panel 960, Tablet): Verlauf links, Kennzahlen rechts - passt ohne Scrollen */
+  .stsheet.two .wxsbox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 16px;align-content:start;}
+  .stsheet.two .wxsbox>.wxhd,.stsheet.two .wxsbox>.wxnav{grid-column:1/-1;}
+  .stsheet.two .wxsbox>.wxch{grid-column:1;align-self:center;} .stsheet.two .wxsbox>.wxchips{grid-column:2;align-content:center;}
+  .wxar{position:relative;width:32px;height:32px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:var(--ink);
+    background:rgba(255,255,255,.55);background:color-mix(in srgb,var(--tile) 55%,transparent);}
+  .wxar::after{content:"";position:absolute;inset:-6px;}
+  .wxar svg{width:16px;height:16px;} .wxar:disabled{opacity:.3;cursor:default;}
+  .wxdots{display:flex;gap:6px;margin:0 auto;}
+  .wxdots i{width:7px;height:7px;border-radius:var(--r-round,32%);background:rgba(var(--wash,31,36,64),.25);}
+  .wxdots i.on{background:var(--ink);}
+
+  /* Kleine Kacheln im 3x3-Raster (z. B. Shelly X2i): Auf/Ab nebeneinander wie Zurueck/Vor,
+     sonst wird der Kopf so hoch, dass die Zustandszeile ("52 % zu") abgeschnitten wird. */
+  .grid.cells.g3 .svw[data-sz="1x1"] .updown,.grid.cells.g3 .svw[data-sz="2x1"] .updown{flex-direction:row;gap:6px;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .updown .ub:first-child::after,.grid.cells.g3 .svw[data-sz="2x1"] .updown .ub:first-child::after{inset:-7px -3px -7px -14px;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .updown .ub:last-child::after,.grid.cells.g3 .svw[data-sz="2x1"] .updown .ub:last-child::after{inset:-7px -14px -7px -3px;}
+
+  /* Schwache Panels (Shelly): keine Glas-Unschaerfe - backdrop-filter rechnet bei jeder
+     Aenderung darunter neu; stattdessen etwas dichtere Flaeche. */
+  html.lite *{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;}
+  html.lite .video .vrow .btn,html.lite .video .vhead{opacity:.94;}
+  /* Kamera-Overlays ohne Glas-Unschaerfe: backdrop-filter wird bei JEDEM Kamerabild
+     neu berechnet - auf schwachen Panels (Shelly) eine Dauerlast. Dunklerer Grund statt Blur. */
+  .campill,.camlbl,.icab{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;}
+  .campill{background:rgba(0,0,0,.42);} .camlbl{background:rgba(0,0,0,.5);} .icab{background:rgba(0,0,0,.5);}
+  /* Verlaufsseite: Kopf/Wert so hoch wie noetig, der Verlauf bekommt den Rest
+     (nach den anchorbot-Regeln, damit diese nicht den Kopf aufblaehen) */
+  .grid.panel.chartpage>.pantop{flex:0 0 auto;}
+  .grid.panel.chartpage>.panbot{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:10px;padding-top:8px;}
+  .chrng .chip.on{border-color:transparent;}   /* aktiv = Tinte gefuellt, ohne zweite Farbe am Rand */
+  /* Tippflaechen >= 44 px ohne groessere Optik: unsichtbarer Rand um kleine Knoepfe */
+  .stsx,.chrng .chip{position:relative;}
+  .stsx::after{content:"";position:absolute;inset:-5px;}
+  .chrng .chip::after{content:"";position:absolute;inset:-7px -2px;}
+  /* ==== Kachel-Bedienelemente gross (0.19.94): Pfeile 44 px (Pille M), Schalter 52x32 ====
+     Rueckweg auf die alte Groesse: --tile-ub:30px; --tile-ub-ico:16px; --tile-sw-w:38px; --tile-sw-h:22px
+     (3x3-Raster behaelt die alten Masse, dort ist die Kachel zu klein) */
+  :root{--tile-ub:30px;--tile-ub-ico:16px;--tile-sw-w:38px;--tile-sw-h:22px;}   /* Pfeile/Schalter wieder Ursprungsgroesse (0.19.98) */
+  .grid.cells.g3{--tile-ub:30px;--tile-ub-ico:16px;--tile-sw-w:38px;--tile-sw-h:22px;}
+  /* Niedrige Fenster (Handy quer, kleines Browserfenster): Kacheln sind dort nur ~128 px hoch */
+  @media (max-height:430px){ :root{--tile-ub:30px;--tile-ub-ico:16px;--tile-sw-w:38px;--tile-sw-h:22px;} }
+  /* Handy hochkant: Auf/Ab nebeneinander, sonst passen zwei 44er-Knoepfe nicht in die Kachel */
+  html.phone .updown{flex-direction:row;gap:6px;}
+  html.phone .updown .ub:first-child::after{inset:-7px -3px -7px -14px;}
+  html.phone .updown .ub:last-child::after{inset:-7px -14px -7px -3px;}
+  .updown .ub,.prevnext .ub{width:var(--tile-ub);height:var(--tile-ub);}
+  .updown .ub svg,.prevnext .ub svg{width:var(--tile-ub-ico);height:var(--tile-ub-ico);}
+  /* Taster-Knopf wie die Pfeil-Knoepfe (gleiche Groesse, Flaeche, Tinte); Impuls leuchtet kurz in der Aktiv-Farbe */
+  .tapbtn{width:var(--tile-ub);height:var(--tile-ub);background:rgba(var(--wash,255,255,255),.08);color:var(--ink);}
+  .tapbtn svg{width:var(--tile-ub-ico);height:var(--tile-ub-ico);stroke-width:2.2;}
+  .tapbtn:active,.tapbtn.flash{background:var(--on,var(--good));color:var(--tile,#fff);}
+  .tswitch{width:var(--tile-sw-w);height:var(--tile-sw-h);}
+  .tswitch .knob{width:calc(var(--tile-sw-h) - 4px);height:calc(var(--tile-sw-h) - 4px);}
+  .tswitch.on .knob{transform:translateX(calc(var(--tile-sw-w) - var(--tile-sw-h)));}
