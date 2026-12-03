@@ -257,6 +257,24 @@
   @keyframes okDraw{from{stroke-dashoffset:14;}to{stroke-dashoffset:0;}}
   html.ianim:not([data-motion="off"]) .an-pop{animation:icPop .5s ease-out;}
   html.ianim:not([data-motion="off"]) .an-val{animation:valTick .5s ease-out;}
+  /* Ziffern-Roller fuer den Sollwert (rollDigits): neue Ziffer kommt aus der Schrittrichtung,
+     alte (::before) geht in die Gegenrichtung. clip-path statt overflow:hidden, damit die
+     Grundlinie stimmt. Ohne Animation steht nur die neue Ziffer da. */
+  .rd{display:inline-block;position:relative;font-style:normal;}
+  .rd>i{display:inline-block;font-style:normal;}
+  .rd::before{content:none;}
+  html.ianim:not([data-motion="off"]) .rd{clip-path:inset(0 -.15em);}
+  html.ianim:not([data-motion="off"]) .rd::before{content:attr(data-o);content:attr(data-o) / "";position:absolute;left:0;top:0;opacity:0;animation:.45s cubic-bezier(.2,.7,.3,1);}
+  html.ianim:not([data-motion="off"]) .rd>i{animation:.45s cubic-bezier(.2,.7,.3,1);}
+  html.ianim:not([data-motion="off"]) .rd.up>i{animation-name:rdInUp;}
+  html.ianim:not([data-motion="off"]) .rd.dn>i{animation-name:rdInDn;}
+  html.ianim:not([data-motion="off"]) .rd.up::before{animation-name:rdOutUp;}
+  html.ianim:not([data-motion="off"]) .rd.dn::before{animation-name:rdOutDn;}
+  @keyframes rdInUp{from{transform:translateY(100%);opacity:0;}to{transform:none;opacity:1;}}
+  @keyframes rdInDn{from{transform:translateY(-100%);opacity:0;}to{transform:none;opacity:1;}}
+  @keyframes rdOutUp{from{transform:none;opacity:1;}to{transform:translateY(-100%);opacity:0;}}
+  @keyframes rdOutDn{from{transform:none;opacity:1;}to{transform:translateY(100%);opacity:0;}}
+  @media (prefers-reduced-motion:reduce){ .rd>i,.rd::before{animation:none!important;} .rd::before{content:none!important;} }
   html.ianim:not([data-motion="off"]) .stchip.an-chg{animation:chipFlash .9s ease-out;}
   html.ianim:not([data-motion="off"]) .stw.lv-ok .sthi.an-pop path:last-child{stroke-dasharray:14;animation:okDraw .5s ease-out;}
   html.ianim:not([data-motion="off"]) .tile.an-ring .head>:first-child,

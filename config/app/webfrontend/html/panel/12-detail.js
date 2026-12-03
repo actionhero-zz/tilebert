@@ -179,6 +179,28 @@ function nudgeSld(sld,delta,valEl){ if(!sld)return;
   sld.value=v; sldFill(sld); if(valEl) valEl.textContent=v;
   if(sld._uuid&&sld._tmpl) sendCmdQ(sld._uuid,sld._tmpl.replace('{v}',v)); }
 
+// Sollwert nach -/+: nur die geaenderten Ziffern rollen in Schrittrichtung (Kilometerzaehler).
+// Eigenbau, nur transform/opacity; CSS greift wie an-val nur bei html.ianim und nicht motion=off.
+// false = nicht anwendbar (keine Zahl), dann bleibt es beim einfachen an-val.
+function rollDigits(el,old){
+  const num=s=>parseFloat(String(s).replace(',','.').replace('\u2212','-').replace(/[^\d.+-]/g,''));
+  const nu=el.textContent, a=num(old), b=num(nu); if(isNaN(a)||isNaN(b)||a===b) return false;
+  const dir=b>a?'up':'dn', same=old.length===nu.length; let pos=0, hit=false;
+  const walk=n=>{ [...n.childNodes].forEach(c=>{
+    if(c.nodeType===1){ walk(c); return; } if(c.nodeType!==3) return;
+    const s=c.nodeValue, f=document.createDocumentFragment(); let buf='';
+    for(let k=0;k<s.length;k++,pos++){ const ch=s[k], oc=same?old[pos]:'';
+      if(/\d/.test(ch)&&(!same||oc!==ch)){
+        if(buf){ f.appendChild(document.createTextNode(buf)); buf=''; }
+        const r=document.createElement('span'); r.className='rd '+dir; r.dataset.o=(oc&&/\d/.test(oc))?oc:''; r.setAttribute('aria-hidden','true');
+        const i=document.createElement('i'); i.textContent=ch; r.appendChild(i); f.appendChild(r); hit=true; }
+      else buf+=ch; }
+    if(buf) f.appendChild(document.createTextNode(buf)); c.replaceWith(f); }); };
+  walk(el);
+  if(hit) el.setAttribute('aria-label',nu);   // gerollte Ziffern sind aria-hidden: Wert als Ganzes ansagen
+  return hit;
+}
+
 let holdRelease=null;
 // (kein Video-Stopp-Timer noetig: g.innerHTML wird bei jeder Navigation neu
 // gesetzt, das entfernt ein laufendes MJPEG-<img> automatisch aus dem DOM und
@@ -368,7 +390,7 @@ function bindRegler(g,blocks){
     sendCmd(c.uuid,c.cmd,view&&view.secured); }));
   // Einmal-Rueckmeldung: geaenderter Sollwert tickt kurz (an-val, nur mit animierten Symbolen)
   const prev=g._spPrev||{}; g._spPrev={};
-  g.querySelectorAll('.psetp .spv b,.psetp .pssub').forEach((e,i)=>{ const t=e.textContent; g._spPrev[i]=t; if(prev[i]!=null&&prev[i]!==t&&g._spId===(view&&view.route&&view.route.id)) e.classList.add('an-val'); });
+  g.querySelectorAll('.psetp .spv b,.psetp .pssub').forEach((e,i)=>{ const t=e.textContent; g._spPrev[i]=t; if(prev[i]!=null&&prev[i]!==t&&g._spId===(view&&view.route&&view.route.id)){ if(!(e.tagName==='B'&&rollDigits(e,prev[i]))) e.classList.add('an-val'); } });
   g._spId=view&&view.route&&view.route.id;
   // Atmen nur beim Oeffnen bzw. Arbeitsbeginn, nicht bei jedem Neuaufbau (z. B. nach -/+)
   const gr=g.querySelector('.istrow.gl'), gk=gr?_navN+'|'+g._spId+'|'+(gr.classList.contains('gl-cool')?'cool':'heat'):'';
