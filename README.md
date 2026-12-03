@@ -29,6 +29,8 @@ installierten Original-LoxPanel-Version**, ohne Kollision:
 
 ## Eigene Funktionen dieses Forks
 
+- **Server in Module aufgeteilt (0.21.8)** — Interner Umbau ohne neue Funktionen: `webvisu.py` (vorher rund 15.000 Zeilen) ist nur noch der Startpunkt; Konfiguration, Prüfungen, Zugang, Miniserver-Zeit, Verteilung, Seiten, Dienste (Geräte, Statistik, Audio, Kamera, Wetter) und Routen liegen in eigenen Modulen unter `bin/`. URLs und Antworten bleiben gleich (Golden-Master-Vergleich). Neu: Selbsttest `tools/zeit_selftest.py` für die Miniserver-Zeitbasis.
+
 - **Kachel-Optionen, Fenster-Sammelansicht, tägliche Sicherung (0.21.7)** — Kacheln bekommen im Kachel-Editor einen Kurznamen, „Warnen wenn an/aus“ (rot mit „!“) und Grenzwerte unten/oben (gelb mit „!“). Eine Fensterüberwachung, die andere Überwachungen enthält, zeigt deren offene und gekippte Fenster einzeln mit Etage; Kachel und Statusleiste zählen dieselben Fenster. LoxBerry legt täglich eine Sicherung der Konfiguration an, nur wenn sich etwas geändert hat (eigene Rotation, 14 Stück). Intern: Kacheln je Bausteinfamilie in `bin/bausteine/`, Golden-Master-Vergleich `qa/golden/`, alte Einzeltests nach `qa/archiv/`, Umbauplan in `docs/plans/`.
 
 - **Audioserver-Kopplung sicherer, lange Gerätenamen (0.21.6)** — Antwortet der Audioserver bei der Kopplungsprüfung mit 401/403 oder einer Weiterleitung, gehen keine Befehle ohne Anmeldung mehr an Port 7091 (sonst schließt ein gekoppelter Server den Kanal, Cover und Titel fehlen). Nachbauten mit 404 oder leerer Antwort bleiben steuerbar. Lange Gerätenamen in der Config-Übersicht werden gekürzt statt die Seite zu verbreitern. Quickcheck: Nachtkamera-Test ohne Wettlauf mit Server-Nachrichten.
