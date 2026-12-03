@@ -241,8 +241,14 @@ LoxBerry-Auto-Update liest `release.cfg` (GitHub `main`); bei neuerer VERSION l�
 
 ## 3. Panel `panel.html` (6 031 Z., eine Datei, kein Build)
 
-**Stand Umbau 2.1:** CSS liegt in `panel/01-grund.css` … `06-bedienelemente.css` (Reihenfolge = Kaskade);
-die Zeilennummern unten sind die alten (vor dem Aufteilen).
+**Stand Umbau 2.2:** `panel.html` ist nur noch Kopf und Markup (78 Zeilen). CSS in `panel/01-grund.css` …
+`06-bedienelemente.css` (Reihenfolge = Kaskade), JavaScript in `panel/10-kern.js` (Symbole, Töne,
+Befehlsmonitor), `11-oberflaeche.js` (Popups, Zoom, Pfad, Alarm, Einstellungen am Gerät), `12-detail.js`
+(Detailseiten, Raumregler, Bedienelemente, Diagramme), `13-kacheln.js` (Rendern, Kacheln, Raster,
+Anlagenschema), `14-verbindung.js` (Skalierung, Geräte-ID, Serverzeit, WebSocket), `15-dashboard.js`
+(Schoner, Kalender/Wetter, Schnellstart, Widgets), `16-geraet.js` (Kamera, Wetter-Seite, Energiefluss,
+Nachtmodus, Start `connect()`). Alle JS-Teile stehen im selben `<script>` (ein globaler Scope, Reihenfolge
+zählt). Die Zeilennummern unten sind die alten (vor dem Aufteilen).
 
 Aufbau: Zeile 1-21 Kopf/Manifest-Link · `<style>` 22-1976 · `<body>` 1978-2013 · `<script>` 2014-5983.
 CSS-Abschnitte (Auswahl): Variablen/Bewegung 35-84, Screensaver-Raster 718, Wetter&Kalender-Ansicht 1045, Layout-Redesign/Tabs 1164, Status-Widget 1427, Alarm-Vollbild 1522, animierte Symbole 1586, Handy 1627, Detail-Listenzeilen 1708, Raumregler 1745, Handy quer `html.pls` 1878, Werte gross 1945.

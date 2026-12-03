@@ -343,6 +343,7 @@ def({ id: 'QC-S12', stage: 'pre', role: U, must: true, mode: 'auto', title: 'Sic
   for (const m of js.matchAll(/:\s*\n?\s*'((?:[^'\\]|\\.)*)'\s*,?\s*$/gm)) scan(m[1], 'i18n.js(EN)');
   // sichtbarer HTML-Text (ohne Skript/Style/Attribute-Kontext): grob
   for (const { file: f, text } of ['panel', 'config', 'settings'].flatMap(pageFiles)) {
+    if (/\.(js|css)$/.test(f)) continue;   // ausgelagerte Skript-/Style-Teile: wie <script>/<style> kein sichtbarer Text
     const t = text.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
     for (const m of t.matchAll(/>([^<>]{2,})</g)) scan(m[1], f);
     for (const m of t.matchAll(/\b(?:title|placeholder|aria-label|alt)="([^"]+)"/g)) scan(m[1], f);

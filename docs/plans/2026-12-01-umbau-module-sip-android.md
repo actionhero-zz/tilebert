@@ -92,6 +92,10 @@ Fertig, wenn: keine Datei ueber 2.000 Zeilen, Golden + Vertragstest + Quickcheck
     dem Shelly, kein Cache-Mischstand, kein `?v=` noetig; Pruefung je Schritt per Byte-Vergleich.
   - 2.1 erledigt (2026-12-03): Mechanismus + CSS in 6 Teile (`panel/01-grund.css` … `06-bedienelemente.css`),
     Schnitte nur auf oberster Ebene. Auslieferung, gzip und ETag byte-gleich, Golden 308/0, Quickcheck gruen.
+  - 2.2 erledigt (2026-12-03): JavaScript in 7 Teile (`panel/10-kern.js` … `16-geraet.js`), jeder Teil einzeln
+    parsebar (keine zerschnittene Funktion), Auslieferung byte-gleich (gleicher ETag wie vor Phase 2).
+    QC-S12 ueberspringt ausgelagerte .js/.css beim Suchen sichtbaren HTML-Texts (wie vorher <script>/<style>).
+    Shelly-Boot-Test entfaellt: ausgelieferte Bytes unveraendert.
 - Reihenfolge: CSS, dann JS: kern (Zustand, WebSocket, Navigation), oberflaeche (Popups, Brotkrumen, Alarm), kacheln + detail, dashboard + widgets, geraet (Kamera, Nacht, Kiosk-Bruecke).
 - Je Schritt: Quickcheck-Browser, Screenshot-Vergleich 480×480, 960×480, 1024×768, Handy; Konsole fehlerfrei; Boot-Test auf dem echten Shelly X2i mit Ladezeit vorher/nachher.
 
