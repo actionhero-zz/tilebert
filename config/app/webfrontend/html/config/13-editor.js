@@ -685,15 +685,32 @@ function dlgAsk(title, text, okLabel, danger, noLabel){
   });
 }
 // Hinweis unten mit "Rueckgaengig" (statt Rueckfragen), verschwindet nach 7 s
-function snack(msg, undo, ms){
-  let el=$('#snack'); if(!el){ el=document.createElement('div'); el.id='snack'; el.className='snack'; el.setAttribute('role','status'); document.body.appendChild(el); }
-  clearTimeout(snack.t);
-  el.innerHTML='<span>'+esc(msg)+'</span>'+(undo?'<button type="button">'+T('Rückgängig')+'</button>':'')+'<button type="button" class="sx" aria-label="'+T('Schließen')+'">✕</button>';
-  el.classList.add('show'); el.classList.toggle('hasundo',!!undo);
-  const b=el.querySelector('button:not(.sx)'); if(b) b.onclick=()=>{ el.classList.remove('show'); undo(); };
-  el.querySelector('.sx').onclick=()=>el.classList.remove('show');
-  snack.t=setTimeout(()=>el.classList.remove('show'), ms||7000);
+// Neue Meldung ersetzt die alte (auch deren Rueckgaengig): Aenderungen gelten erst nach dem Speichern.
+function snackEl(){
+  let el=$('#snack'); if(el) return el;
+  el=document.createElement('div'); el.id='snack'; el.className='snack';
+  // Live-Region nur fuer den Text und vorab leer angelegt, damit schon die erste Meldung angesagt wird
+  el.innerHTML='<span role="status"></span><button type="button" class="su" hidden>'+T('Rückgängig')+'</button><button type="button" class="sx" aria-label="'+T('Schließen')+'">✕</button>';
+  document.body.appendChild(el);
+  const hide=()=>{ clearTimeout(snack.t); el.classList.remove('show'); };
+  el.querySelector('.sx').onclick=hide;
+  el.querySelector('.su').onclick=()=>{ const u=snack.undo; hide(); if(u) u(); };
+  // Zeit laeuft nicht ab, solange Maus oder Fokus auf der Meldung liegen
+  const halt=()=>clearTimeout(snack.t), weiter=()=>{ if(el.classList.contains('show')&&!el.matches(':hover')&&!el.contains(document.activeElement)) snackTimer(); };
+  el.addEventListener('mouseenter',halt); el.addEventListener('focusin',halt);
+  el.addEventListener('mouseleave',weiter); el.addEventListener('focusout',()=>setTimeout(weiter,0));
+  return el;
 }
+function snackTimer(){ clearTimeout(snack.t); snack.t=setTimeout(()=>{ const el=$('#snack'); if(el) el.classList.remove('show'); }, snack.ms); }
+function snack(msg, undo, ms){
+  const el=snackEl();
+  snack.undo=undo||null; snack.ms=ms||(undo?10000:7000);   // Rueckgaengig braucht mehr Zeit
+  el.querySelector('[role=status]').textContent=msg;
+  const su=el.querySelector('.su'); su.hidden=!undo; su.textContent=T('Rückgängig'); el.querySelector('.sx').setAttribute('aria-label',T('Schließen'));   // Sprache kann seit dem Anlegen gewechselt haben
+  el.classList.add('show'); el.classList.toggle('hasundo',!!undo);
+  if(!el.matches(':hover')&&!el.contains(document.activeElement)) snackTimer(); else clearTimeout(snack.t);
+}
+snackEl();   // Live-Region schon beim Laden anlegen
 // Aenderung am Panel-Profil mit Rueckgaengig: Schnappschuss vorher, bei Bedarf zuruecksetzen
 function undoable(p, msg, fn){
   const snap=JSON.stringify(p), tab=tbTab; undoable.busy=true; try{ fn(); }finally{ undoable.busy=false; }

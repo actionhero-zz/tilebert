@@ -104,6 +104,11 @@ Gleiches Verfahren; `i18n.js` bleibt; QC-S09 liest alle Teile.
 - Erledigt (2026-12-03): CSS in 5, JavaScript in 6 Teile unter `config/`, `config.html` 404 Zeilen. Auslieferung
   byte-gleich (auch gzip), QC-S09 unveraendert 896 Texte, Quickcheck gruen.
 
+### 7.1 Nachtrag UI-Pruefung (2026-12-03)
+Bibliotheken aus der kuratierten Liste (base-ui, cmdk, Sonner, recharts, dnd kit, Virtuoso) passen nicht: alle React/npm, das Projekt hat keinen Build und laeuft offline. Uebernommen werden nur ihre Muster, nativ:
+- Erledigt: Befehlspalette als Combobox (ARIA, modal, Fokus-Ruecksprung); Snackbar mit Live-Region nur fuer Text, Pause bei Maus/Fokus, 10 s bei Rueckgaengig. Neue Meldung ersetzt die alte samt Rueckgaengig (bewusst, Aenderungen gelten erst nach dem Speichern).
+- Offen, eigene Phase: die 5 Overlays der Konfiguration auf `<dialog>` mit `showModal()` umstellen (Fokus-Falle, Escape, Hintergrund sperren, Fokus-Ruecksprung vom Browser). Dabei beachten: `cancel`-Ereignis bei ungespeicherten Aenderungen abfangen (`tryClose`), Hintergrundklick ueber Klickposition erkennen, z-index-Staffel entfaellt durch Top-Layer. Neue Dialoge gleich so bauen.
+
 ## 8. Danach: SIP-Gegensprechen (eigener Plan)
 Original: Server spricht SIP mit der Loxone Intercom Gen 1 (`sip_call.py`, `intercom_talk.py`), die App bringt Mikrofon/Lautsprecher per RTP/G.711.
 - Server: Dienst `dienste/intercom/sip.py`, getrennt von der Familie `intercom` (die zeigt nur Knoepfe).

@@ -533,23 +533,30 @@ function palItems(){
 }
 function openPalette(){
   let ov=$('#pal'); if(!ov){ ov=document.createElement('div'); ov.id='pal'; ov.className='palov';
-    ov.innerHTML='<div class="palbox" role="dialog" aria-label="'+T('Suchen')+'"><input type="search" id="palQ" placeholder="'+T('Seite, Panel, Tab, Gerät oder Aktion suchen')+'" autocomplete="off"><div class="pallist" id="palL"></div><div class="palft">↑↓ '+T('wählen')+' · Enter '+T('öffnen')+' · Esc '+T('schließen')+'</div></div>';
-    document.body.appendChild(ov); ov.addEventListener('mousedown',e=>{ if(e.target===ov) closePalette(); }); }
+    ov.innerHTML='<div class="palbox" role="dialog" aria-modal="true" aria-label="'+T('Suchen')+'"><input type="search" id="palQ" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="palL" aria-label="'+T('Suchen')+'" placeholder="'+T('Seite, Panel, Tab, Gerät oder Aktion suchen')+'" autocomplete="off"><div class="pallist" id="palL" role="listbox"></div><div class="palft">↑↓ '+T('wählen')+' · Enter '+T('öffnen')+' · Esc '+T('schließen')+'</div></div>';
+    document.body.appendChild(ov); ov.addEventListener('mousedown',e=>{ if(e.target===ov) closePalette(true); }); }
+  if(!ov.classList.contains('show')) openPalette.prev=document.activeElement;   // Fokus-Ruecksprung beim Schliessen
   const items=palItems(), q=$('#palQ'), list=$('#palL'); let sel=0, shown=[];
   const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   const draw=()=>{ const w=norm(q.value).split(/\s+/).filter(Boolean);
     shown=items.filter(it=>{ const h=norm(it.t+' '+it.s+' '+(it.k||'')); return w.every(x=>h.includes(x)); }).slice(0,40);
     sel=Math.min(sel,Math.max(0,shown.length-1));
-    list.innerHTML=shown.length?shown.map((it,i)=>'<button type="button" class="palit'+(i===sel?' on':'')+'" data-i="'+i+'"><span class="pic">'+palIc(it.ic)+'</span><span class="pt">'+esc(it.t)+'</span><small>'+esc(it.s)+'</small></button>').join('')
+    list.innerHTML=shown.length?shown.map((it,i)=>'<button type="button" class="palit'+(i===sel?' on':'')+'" data-i="'+i+'" id="palit'+i+'" role="option" tabindex="-1" aria-selected="'+(i===sel)+'"><span class="pic">'+palIc(it.ic)+'</span><span class="pt">'+esc(it.t)+'</span><small>'+esc(it.s)+'</small></button>').join('')
       :leerHtml(T('Keine Treffer.'),'',true,'palnone');
-    list.querySelectorAll('.palit').forEach(b=>{ b.onclick=()=>run(+b.dataset.i); b.onmousemove=()=>{ if(sel!==+b.dataset.i){ sel=+b.dataset.i; mark(); } }; }); };
-  const mark=()=>list.querySelectorAll('.palit').forEach((b,i)=>{ b.classList.toggle('on',i===sel); if(i===sel) b.scrollIntoView({block:'nearest'}); });
-  const run=i=>{ const it=shown[i]; if(!it) return; closePalette(); it.go(); };
+    list.querySelectorAll('.palit').forEach(b=>{ b.onclick=()=>run(+b.dataset.i); b.onmousemove=()=>{ if(sel!==+b.dataset.i){ sel=+b.dataset.i; mark(); } }; });
+    actDesc(); };
+  // Screenreader: aktiver Treffer ueber aria-activedescendant, Fokus bleibt im Suchfeld
+  const actDesc=()=>{ if(shown.length) q.setAttribute('aria-activedescendant','palit'+sel); else q.removeAttribute('aria-activedescendant'); };
+  const mark=()=>{ list.querySelectorAll('.palit').forEach((b,i)=>{ b.classList.toggle('on',i===sel); b.setAttribute('aria-selected',String(i===sel)); if(i===sel) b.scrollIntoView({block:'nearest'}); }); actDesc(); };
+  const run=i=>{ const it=shown[i]; if(!it) return; closePalette(true); it.go(); };
   q.value=''; q.oninput=()=>{ sel=0; draw(); };
   q.onkeydown=e=>{ if(e.key==='ArrowDown'){ e.preventDefault(); sel=Math.min(sel+1,shown.length-1); mark(); }
     else if(e.key==='ArrowUp'){ e.preventDefault(); sel=Math.max(sel-1,0); mark(); }
-    else if(e.key==='Enter'){ e.preventDefault(); run(sel); } else if(e.key==='Escape'){ e.preventDefault(); closePalette(); } };
+    else if(e.key==='Enter'){ e.preventDefault(); run(sel); } else if(e.key==='Escape'){ e.preventDefault(); closePalette(true); }
+    else if(e.key==='Tab') e.preventDefault(); };   // modal: einziges Fokusziel ist das Suchfeld
   draw(); ov.classList.add('show'); setTimeout(()=>q.focus(),0);
 }
-function closePalette(){ const ov=$('#pal'); if(ov) ov.classList.remove('show'); }
+function closePalette(back){ const ov=$('#pal'); if(!ov||!ov.classList.contains('show')) return; ov.classList.remove('show');
+  const p=openPalette.prev; openPalette.prev=null;
+  if(back) try{ if(p&&p.isConnected&&p.focus) p.focus(); }catch(e){} }
 
