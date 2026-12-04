@@ -538,6 +538,6 @@ function connect(){
         if(!same && st) requestAnimationFrame(()=>{ if(view===msg){ g.scrollTop=st; updateScrollInd(); } }); }
       else updateScrollInd();   // render() ruft es schon selbst auf - hier nur fuer den Patch-Pfad noetig
     }
-    if(!same){ el('grid').classList.remove('zhide'); zoomOpen(); }
+    if(!same){ el('grid').classList.remove('zhide'); zoomOpen(); tabSlide(msg.route); }
   };
 }

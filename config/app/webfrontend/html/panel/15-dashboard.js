@@ -832,17 +832,25 @@ function popZoomIn(box){
   box._zsrc=null;
   if(!box.animate) return;
   if(!zoomOn()||!src||!src.getBoundingClientRect){   // Animation "nur Ueberblendungen": sanft einblenden
-    if((document.documentElement.dataset.motion||'full')!=='off') box.animate([{opacity:0,transform:'scale(.97)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'});
+    if(motionLvl()!=='off') box.animate([{opacity:0,transform:'scale(.97)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'});
     return; }
   const a=src.getBoundingClientRect(), b=box.getBoundingClientRect(); if(!a.width||!b.width) return;
   const fr='translate('+((a.left+a.width/2)-(b.left+b.width/2))+'px,'+((a.top+a.height/2)-(b.top+b.height/2))+'px) scale('+Math.max(.12,Math.min(a.width/b.width,a.height/b.height))+')';
   box._zsrc=fr;
   box.animate([{transform:fr,opacity:.25},{transform:'none',opacity:1}],{duration:260,easing:'cubic-bezier(.2,0,0,1)'});
 }
+// Schliessen spiegelt das Oeffnen: "Viel" zoomt zurueck auf die Quelle, "Mittel" (oder ohne Quelle)
+// blendet kurz aus, "Keine" schliesst sofort. Abdunklung blendet mit. Nur transform/opacity.
 function popZoomOut(box, done){
-  if(!zoomOn()||!box._zsrc||!box.animate){ done(); return; }
-  const an=box.animate([{transform:'none',opacity:1},{transform:box._zsrc,opacity:0}],{duration:200,easing:'cubic-bezier(.4,0,1,1)'});
-  an.onfinish=done;
+  const lv=motionLvl(); if(lv==='off'||!box||!box.animate){ done(); return; }
+  if(box._closing) return; box._closing=true;
+  const zoom=lv==='full'&&box._zsrc, ms=zoom?200:160, ov=box.parentNode;
+  const an=box.animate(zoom?[{transform:'none',opacity:1},{transform:box._zsrc,opacity:0}]
+                           :[{transform:'none',opacity:1},{transform:'translateY(8px) scale(.97)',opacity:0}],
+                      {duration:ms,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
+  const oa=ov&&ov.animate?ov.animate([{opacity:1},{opacity:0}],{duration:ms,easing:'linear',fill:'forwards'}):null;
+  let fin=false; const end=()=>{ if(fin) return; fin=true; box._closing=false; done(); an.cancel(); if(oa) oa.cancel(); };   // Element wird wiederverwendet: Endzustand nicht stehen lassen
+  an.onfinish=end; setTimeout(end, ms+250);
 }
 function stSheet(st, go){
   let ov=el('stSheet'); if(!ov){ ov=document.createElement('div'); ov.id='stSheet'; ov.className='stsheet'; document.querySelector('.screen').appendChild(ov); }

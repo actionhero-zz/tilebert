@@ -19,6 +19,10 @@ def kachel_irrigation(app, uuid, c, it, t):
     if act and zone:
         sub += " · " + zone
     it.update(icon="drop", on=act, nav={"view": "control", "id": uuid}, sublabel=sub)
+    # Restzeit-Balken nur, wenn das Panel die Zone selbst gestartet hat (Ende/Start bekannt)
+    due = app._irr_due.get(f"{c.get('uuidAction')}|{app._irr_zone(c)}") if act else None
+    if due and due.get("end", 0) > time.time() and due.get("start"):
+        it["timer"] = {"left": int(due["end"] - time.time()), "total": int(max(1, due["end"] - due["start"]))}
 
 
 # ---- Detailseiten ----

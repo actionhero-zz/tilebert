@@ -48,6 +48,9 @@ def kachel_timedswitch(app, uuid, c, it, t):
     it.update(on=on, sublabel=sub, icon="bulb",
               nav={"view": "control", "id": uuid},
               toggle={"on": on, "cmd": {"uuid": c.get("uuidAction"), "cmd": "off" if on else "pulse"}})
+    if dd > 0:   # Restzeit-Balken auf der Kachel (Gesamtdauer aus deactivationDelayTotal)
+        tot = app._num(app._state(c, "deactivationDelayTotal"), 0) or 0
+        it["timer"] = {"left": int(dd), "total": int(max(tot, dd))}
 
 
 @kachel("Daytimer", rang=7)

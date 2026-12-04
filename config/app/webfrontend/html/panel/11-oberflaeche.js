@@ -64,7 +64,7 @@ function nav(route){
 // Ursprungs-Kachel, waehrenddessen erscheint die Kachelseite darunter.
 let _zoomPending=null;        // Kachel-Rechteck bis die neue Seite gezeichnet ist
 const _zoomRects=[];          // je Stapel-Ebene: Rechteck der Kachel, aus der sie geoeffnet wurde
-function zoomOn(){ return (document.documentElement.dataset.motion||'full')==='full' && getComputedStyle(document.documentElement).getPropertyValue('--anim-scale').trim()!=='0'; }
+function zoomOn(){ return motionLvl()==='full'; }
 // Flaeche ueber der Karte; tr() liefert das transform fuer ein Kachel-Rechteck.
 function zoomGhost(g){
   // Rechtecke kommen in Bildschirm-Pixeln; die Flaeche liegt im gezoomten
@@ -105,7 +105,16 @@ function zoomBack(){
   gh.classList.add('shrink'); gh.style.transform=gh.tr(r);
   setTimeout(()=>{ gh.classList.add('fade'); setTimeout(()=>gh.remove(),200); }, 260);
 }
-function goTab(tab){ closeSheets(); stack=[{view:'tab',tab}]; _crumbs.length=0; send({t:'nav',route:stack[0]}); }
+// Tabwechsel mit Richtung (nur Stufe "Viel"): die Karte gleitet ein Stueck aus der Richtung des
+// neuen Tabs herein. Eine Ebene (das Grid), nur transform; die Kacheln blenden wie immer ein.
+let _tabDir=null;
+function goTab(tab){
+  const a=tabsCfg.indexOf(stack[0]&&stack[0].tab), b=tabsCfg.indexOf(tab);
+  _tabDir=(a>=0&&b>=0&&a!==b)?{tab,d:b>a?1:-1,t:Date.now()}:null;
+  closeSheets(); stack=[{view:'tab',tab}]; _crumbs.length=0; send({t:'nav',route:stack[0]}); }
+function tabSlide(route){ const z=_tabDir; _tabDir=null;
+  if(!z||!route||route.view!=='tab'||route.tab!==z.tab||Date.now()-z.t>3000||!zoomOn()) return;
+  const g=el('grid'); if(g&&g.animate) g.animate([{transform:'translateX('+(z.d*28)+'px)'},{transform:'none'}],{duration:200,easing:'cubic-bezier(.2,0,0,1)'}); }
 // ---- Pfad-Symbole ("Breadcrumbs") in der Leiste ----
 // Rechts neben dem Zurueck-Knopf die Piktogramme der Kacheln, ueber die man
 // in die aktuelle Ansicht gekommen ist (z.B. Bad > Licht), in der Punktfarbe

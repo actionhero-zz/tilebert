@@ -275,6 +275,15 @@
   @keyframes rdOutUp{from{transform:none;opacity:1;}to{transform:translateY(-100%);opacity:0;}}
   @keyframes rdOutDn{from{transform:none;opacity:1;}to{transform:translateY(100%);opacity:0;}}
   @media (prefers-reduced-motion:reduce){ .rd>i,.rd::before{animation:none!important;} .rd::before{content:none!important;} }
+  /* Restzeit-Balken unten an der Kachel (Treppenlicht, Bewaesserung): Werte setzt tbarStyle() */
+  .tile:has(.tbar){position:relative;}
+  .tile .tbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(var(--wash,255,255,255),.08);pointer-events:none;}
+  .tile .tbar>i{position:absolute;inset:0;background:var(--glow);transform-origin:left center;transform:scaleX(var(--tf,1));}
+  html[data-motion="full"] .tile .tbar>i{animation:tbarRun var(--tt) linear calc(var(--tl) - var(--tt)) both;}
+  html[data-motion="mid"] .tile .tbar>i{animation:tbarRun var(--tt) steps(var(--ts),end) calc(var(--tl) - var(--tt)) both;}
+  @keyframes tbarRun{from{transform:scaleX(1);}to{transform:scaleX(0);}}
+  @media (prefers-reduced-motion:reduce){ .tile .tbar>i{animation:none!important;} }
+  .menuov.closing{pointer-events:none;}   /* Menue blendet aus: Tipps gehen schon durch */
   html.ianim:not([data-motion="off"]) .stchip.an-chg{animation:chipFlash .9s ease-out;}
   html.ianim:not([data-motion="off"]) .stw.lv-ok .sthi.an-pop path:last-child{stroke-dasharray:14;animation:okDraw .5s ease-out;}
   html.ianim:not([data-motion="off"]) .tile.an-ring .head>:first-child,

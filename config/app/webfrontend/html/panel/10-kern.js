@@ -60,6 +60,10 @@ let _wsFails=0, _wsErrs=0;   // Verbindungsfehler in Folge (Wartezeit) / Fehler 
 // Touch-Panel: nach der ersten Beruehrung den Mauszeiger ausblenden (Desktop-Maus bleibt)
 addEventListener('touchstart', ()=>document.body.classList.add('touch'), {once:true, passive:true});
 let tabsCfg = ['favoriten','zentral','raeume','kategorien'];
+// Wirksame Bewegungsstufe: 'off' auch bei prefers-reduced-motion (--anim-scale 0), sonst mid/full
+function motionLvl(){ const de=document.documentElement;
+  if(de.dataset.motion==='off'||getComputedStyle(de).getPropertyValue('--anim-scale').trim()==='0') return 'off';
+  return de.dataset.motion||'full'; }
 let tabMeta = {};   // Label/Icon fuer dynamische Tabs (Kategorien), vom Server
 let gridCols = 2;   // effektive Spalten der aktuellen Ansicht (Vollbreit-Pane -> 4)
 let gridRows = 2;   // effektive sichtbare Zeilen pro Seite

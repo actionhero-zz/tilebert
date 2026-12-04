@@ -117,6 +117,18 @@ function tileVarStyle(it){
   return sv.join(';');
 }
 // warn nur bei eigener Warnung (mark): der Server setzt warn sonst auch fuer Hinweise, die wie "an" aussehen
+// Restzeit-Balken (it.timer {left,total} in s): eine CSS-Animation ueber die ganze Restdauer,
+// negativer Delay = Position aus der Restzeit. So stimmt er auch nach jedem Neuaufbau ohne Zustand.
+// Viel: gleitet; Mittel: 1 Schritt je Sekunde; Keine: steht und folgt nur den Server-Updates.
+function tbarStyle(t){ const tt=Math.max(1,Math.round(+t.total||0)), tl=Math.max(0,Math.min(tt,+t.left||0));
+  return '--tt:'+tt+'s;--tl:'+tl+'s;--ts:'+tt+';--tf:'+(tl/tt).toFixed(4); }
+function tbarHtml(t){ return t?'<div class="tbar" aria-hidden="true" style="'+tbarStyle(t)+'"><i></i></div>':''; }
+function tbarSync(n,t){ const tb=n.querySelector('.tbar'); if(!tb||!t) return;
+  const e=Date.now()+(+t.left||0)*1000, tt=Math.round(+t.total||0);
+  tb.style.setProperty('--tf',(Math.max(0,Math.min(tt||1,+t.left||0))/(tt||1)).toFixed(4));
+  if(tb._e&&Math.abs(tb._e-e)<1500&&tb._tt===tt) return;   // laeuft schon richtig: nicht neu starten
+  const first=!tb._e; tb._e=e; tb._tt=tt; if(first) return;   // frisch gerendert: Stil stimmt schon
+  tb.setAttribute('style',tbarStyle(t)); const i=tb.firstChild; i.style.animationName='none'; void i.offsetWidth; i.style.animationName=''; }
 function tileTone(it){ return (it.tone==='good'?' good':(it.tone==='crit'?' crit':(it.tone==='warn'&&it.mark?' warn':(it.on?' on':''))))+(it.mark?' mark':''); }
 // Positionsring: EINE Quelle fuer Vollrender und In-place-Patch. Vorher stand
 // der Umfang zweimal als Zahl im Render-Zweig; sobald der Patch dazukam, waere
@@ -195,6 +207,7 @@ function updateGrid(items){
     if(!!items[i].prevnext !== !!nodes[i].querySelector('.prevnext')) return false;
     if((typeof items[i].blind === 'number') !== !!nodes[i].querySelector('.blindico')) return false;
     if((typeof items[i].winpos === 'number') !== !!nodes[i].querySelector('.windowico')) return false;
+    if(!!items[i].timer !== !!nodes[i].querySelector('.tbar')) return false;
     const cn = items[i].controls ? items[i].controls.length : 0;
     if(cn !== nodes[i].querySelectorAll('.tctrls .tb').length) return false;
   }
@@ -208,7 +221,7 @@ function updateGrid(items){
     n._it=it;
     // Animierte Symbole: Einschalten -> Symbol ploppt kurz; neuer Wert -> Statuszeile tickt
     if(prev&&!prev.on&&it.on) pops.push([n.querySelector('.head>:first-child'),'an-pop']);
-    else if(prev&&prev.sublabel&&it.sublabel&&prev.sublabel!==it.sublabel) vals.push(n);
+    else if(prev&&prev.sublabel&&it.sublabel&&prev.sublabel!==it.sublabel&&!it.timer) vals.push(n);   // Restzeit tickt sonst jede Sekunde
     const cls='tile'+tileTone(it)+(it.big?' tbig':'')+(it.anim?' an-'+it.anim:'')+(it.glow?' gl-'+it.glow:'')+(i%_pg===0?' snap':'')+[...n.classList].filter(c=>c.startsWith('spark')).map(c=>' '+c).join('');
     if(n.className!==cls) n.className=cls;
     const stStr=tileVarStyle(it);
@@ -231,6 +244,7 @@ function updateGrid(items){
     if(typeof it.blind === 'number'){ const sh=n.querySelector('.blindico .sh');
       if(sh){ const p=(Math.max(0,Math.min(100,it.blind))/100).toFixed(3);
         const tf='scaleY('+p+')'; if(sh.style.transform!==tf) sh.style.transform=tf; } }
+    if(it.timer) tbarSync(n,it.timer);
     if(typeof it.winpos === 'number'){ const cr=n.querySelector('.windowico .cr');
       if(cr){ const p=(Math.max(0,Math.min(100,it.winpos))/100).toFixed(3);
         if(cr.style.opacity!==p) cr.style.opacity=p; } }
@@ -332,13 +346,14 @@ function tileHtml(it, extraCls){
           '<div class="name"'+nst+'>'+esc(it.label)+'</div>'+
           (it.sublabel&&!it.big?'<div class="sub">'+esc(dsT(it.sublabel))+'</div>':'')+'</div>'+
           (it.big?bigValHtml(it.big):'')+
-          ctrls+
+          ctrls+tbarHtml(it.timer)+
         '</div>';
 }
 // Bedienung einer Kachel binden - gemeinsam fuer Raster und Screensaver.
 function bindTile(n, it){
   if(!it) return;
   n._it = it;   // aktuelle Daten am Knoten -> updateGrid kann sie in-place ersetzen
+  if(it.timer) tbarSync(n,it.timer);
   if(it.spark) paintSpark(n.querySelector('.tspark'), it.spark);   // Mini-Verlauf
   if(it.controls){
     n.querySelectorAll('.tctrls .tb').forEach(b=>{
