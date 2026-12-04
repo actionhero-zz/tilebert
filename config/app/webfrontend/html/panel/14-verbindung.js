@@ -130,9 +130,18 @@ function sceneFades(){
     const upd=()=>sc.classList.toggle('more', sc.scrollHeight-sc.clientHeight-sc.scrollTop>4);
     upd(); if(!sc._fadeB){ sc._fadeB=true; sc.addEventListener('scroll',upd,{passive:true}); } });
 }
+// Detailseite auf Panel/Tablet, die nur knapp nicht passt (Schrift-/Rundungsunterschiede am Geraet,
+// z. B. Raumregelung auf dem X2i): nicht scrollen, untere Abstaende etwas enger. Einmal je Seite
+// entscheiden, nicht bei jedem Live-Update (sonst springt der Abstand hin und her).
+const PFIT_MAX=24;
+function panelFit(g){
+  const k=g.classList.contains('panel')&&!isPhone()&&view&&view.route?key(view.route)+'@'+innerWidth+'x'+innerHeight:'';   // Drehen/Groesse: neu entscheiden
+  if(g._pfitKey===k) return; g._pfitKey=k; g.classList.remove('pfit'); if(!k) return;
+  const d=g.scrollHeight-g.clientHeight; if(d>1&&d<=PFIT_MAX){ g.classList.add('pfit'); g.scrollTop=0; } }
 function updateScrollInd(){
   const g=el('grid'), ind=el('scrollInd'); if(!g||!ind) return;
-  const over = g.scrollHeight - g.clientHeight;
+  panelFit(g);
+  const over = g.classList.contains('pfit') ? 0 : g.scrollHeight - g.clientHeight;
   if(over<=1){ ind.classList.remove('show','dots'); g.classList.remove('hasdots'); return; }
   ind.classList.add('show');
   // Seitenpunkte statt Scrollbalken (0.19.98): geblaettert = eine Seite je Bildschirmhoehe,

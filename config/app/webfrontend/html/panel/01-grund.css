@@ -492,6 +492,10 @@
   .grid.panel.anchorbot .pantop{flex:1 0 auto;min-height:0;display:flex;flex-direction:column;
     justify-content:center;align-items:stretch;gap:10px;}
   .grid.panel.anchorbot .panbot{flex:0 0 auto;display:flex;flex-direction:column;gap:10px;padding-top:8px;}
+  /* panelFit(): knapper Ueberhang (<= 24 px) -> kein Scrollen, Bedienreihe rueckt naeher */
+  .grid.panel.pfit{overflow-y:hidden;}
+  .grid.panel.pfit.anchorbot .panbot{padding-top:2px;}
+  .grid.panel.pfit.anchorbot .pantop{gap:6px;}
   .brow{display:flex;gap:10px;}
   .btn{flex:1;background:var(--tile);border:1px solid var(--line);border-radius:var(--r-ctrl,12px);
     padding:17px 10px;text-align:center;font-weight:650;font-size:15px;cursor:pointer;

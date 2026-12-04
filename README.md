@@ -29,6 +29,7 @@ installierten Original-LoxPanel-Version**, ohne Kollision:
 
 ## Eigene Funktionen dieses Forks
 
+- **Sollwert-Ziffern und kein Mini-Scrollen (0.21.11)** — Beim Rollen behält die Einerstelle am Raumregler die volle Größe. Detailseiten auf Panel und Tablet, die nur wenige Pixel zu hoch sind, scrollen nicht mehr; die Bedienreihe rückt etwas näher.
 - **Restzeit-Balken, rollende Zahlen, weiche Übergänge (0.21.10)** — Treppenlicht und am Panel gestartete Bewässerung zeigen unten auf der Kachel einen Restzeit-Balken. Nach −/+ rollen beim Dimmer, bei der Lautstärke und bei Stellwerten nur die geänderten Ziffern. Status-, Wetter- und PIN-Blatt sowie Auswahlmenüs schließen weich; bei „Viel“ gleitet die Karte beim Tabwechsel aus der Richtung des Tabs herein. Jede Animationsstufe dosiert das eigene Maß, „Bewegung reduzieren“ des Geräts gilt als „Keine“. Dazu: Palette und Meldungen barrierefrei (Tastatur, Screenreader), Sollwert rollt nach −/+.
 
 - **Panel und Konfiguration in Teildateien (0.21.9)** — Interner Umbau ohne neue Funktionen: CSS und JavaScript von `panel.html` und `config.html` liegen in thematischen Dateien unter `webfrontend/html/panel/` und `.../config/`. Der Server setzt sie beim Ausliefern wieder zu einer Seite zusammen; Geräte bekommen dieselben Bytes wie vorher (eine Anfrage, kein Cache-Mischstand).
