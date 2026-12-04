@@ -354,6 +354,14 @@ function tlAxis(b){ const ts=[0,1440]; (b.segs||[]).forEach(s=>{ ts.push(s.a,s.b
   for(const t of u){ if(t!==1440&&out.length&&t-out[out.length-1]<120) continue;
     if(t===1440&&out.length&&1440-out[out.length-1]<120) out.pop(); out.push(t); }
   return out.map(t=>{ const l=t%60?hhmm(t):String(t/60).padStart(2,'0'); return '<span style="left:'+(t/14.4)+'%">'+l+'</span>'; }).join(''); }
+// Beschriftungen duerfen sich nicht beruehren (schmale Karte, 480 breit): Achsen-Zeiten, die an die
+// vorige stossen, ausblenden (Enden bleiben); Modus-Text neben der Uhrzeit auf den freien Platz kuerzen.
+function tlFit(e,tn,md){ const R=x=>x.getBoundingClientRect(), box=R(e); if(!box.width) return;
+  const sp=[...e.querySelectorAll('.tlax span')]; sp.forEach(s=>{ s.style.visibility=''; });
+  let last=null; sp.forEach((s,i)=>{ const r=R(s); if(last&&r.left<last.right+6){ if(i===sp.length-1&&sp[i-1]){ sp[i-1].style.visibility='hidden'; } else { s.style.visibility='hidden'; return; } } last=r; });
+  if(!md||!tn||getComputedStyle(md).position!=='absolute') return; md.style.maxWidth=''; md.style.display='';
+  const t=R(tn), free=md.classList.contains('ml')?t.left-box.left-10:box.right-t.right-10;
+  if(free<48) md.style.display='none'; else md.style.maxWidth=Math.floor(free)+'px'; }
 function tlineHtml(b,inCard){
   const segs=(b.segs||[]).map(s=>'<i class="'+esc(s.k)+'" style="left:'+(s.a/14.4)+'%;width:'+((s.b-s.a)/14.4)+'%"></i>').join('');
   return '<div class="ptl'+(inCard?' incard':'')+'">'+(inCard?'<div class="tlnow"><span></span></div>':'')+'<div class="tlbar'+(b.dk==='comfort'?' dflt':'')+'">'+segs+'<u class="now"></u></div>'+
@@ -366,6 +374,7 @@ function paintTline(e,b){ if(!e||!b) return; const d=new Date(), m=d.getHours()*
   const nw=e.querySelector('.now'); if(nw) nw.style.left=(m/14.4)+'%';
   const tn=e.querySelector('.tlnow span'); if(tn){ tn.textContent=dsT(TL_WD[d.getDay()])+'. '+hhmm(m); tn.style.left=Math.min(88,Math.max(12,m/14.4))+'%'; }
   const md=e.querySelector('.tlmode'); if(md) md.classList.toggle('ml',m>720);   // niedrige Panels: Modus gegenueber der Uhrzeit
+  tlFit(e,tn,md);
   const tx=e.querySelector('.tltx'); if(!tx) return;
   const cs=(b.segs||[]).filter(s=>s.k==='comfort'), nm=(cs[0]&&cs[0].name)||'Komfort';
   const in_=cs.find(s=>s.a<=m&&m<s.b), nx=cs.filter(s=>s.a>m).sort((x,y)=>x.a-y.a)[0];
@@ -827,7 +836,7 @@ function renderPanel(blocks){
   el('conn').classList.remove('vis');
   el('grid').classList.add('panel'); el('grid').classList.remove('paged'); el('grid').style.gridTemplateRows='';
   el('grid').querySelectorAll('.svw-cam img').forEach(camStop);   // Kameras eines Raster-Tabs beenden
-  el('grid').classList.remove('list','snapy','scheme','cells');
+  el('grid').classList.remove('list','snapy','scheme','cells','ipfit');
   el('grid').classList.toggle('bigpage', blocks.some(b=>b.k==='big'));
   el('grid').classList.toggle('chartpage', blocks.some(b=>b.k==='chart'));
   // Gesperrter Baustein (jLocked): seine Bedienung ohne Wirkung (CSS oben)

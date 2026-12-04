@@ -31,11 +31,11 @@
      kompakt (Symbol 28 px, Name max. 2 Zeilen, Status darunter); 2x2 = grosse
      Kachel, Symbol und Schrift wachsen mit. */
   .grid.cells.g3 .svw[data-sz="1x1"] .tile,.grid.cells.g3 .svw[data-sz="2x1"] .tile{padding:10px 12px;--ico-size:28px;}
-  .grid.cells.g3 .svw[data-sz="1x1"] .tile .room,.grid.cells.g3 .svw[data-sz="2x1"] .tile .room{font-size:calc(var(--room-size,12px) * .85);margin-bottom:1px;}
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile .room,.grid.cells.g3 .svw[data-sz="2x1"] .tile .room{font-size:max(11px,calc(var(--room-size,12px) * .85));margin-bottom:1px;}
   .grid.cells.g3 .svw[data-sz="1x1"] .tile .name,.grid.cells.g3 .svw[data-sz="2x1"] .tile .name{font-size:calc(var(--name-size,18px) * .8);line-height:1.12;}
   .grid.cells.g3 .svw[data-sz="1x1"] .tile .sub,.grid.cells.g3 .svw[data-sz="2x1"] .tile .sub{font-size:calc(var(--sub-size,15px) * .82);margin-top:2px;}
   .grid.cells.g3 .svw[data-sz="2x1"] .tile .name{-webkit-line-clamp:1;}
-  .grid.cells.g3 .svw[data-sz="1x1"] .tile,.grid.cells.g3 .svw[data-sz="2x1"] .tile{--rm-s:calc(var(--room-size,12px) * .85);--rm-mb:1px;
+  .grid.cells.g3 .svw[data-sz="1x1"] .tile,.grid.cells.g3 .svw[data-sz="2x1"] .tile{--rm-s:max(11px,calc(var(--room-size,12px) * .85));--rm-mb:1px;
     --nm-s:calc(var(--name-size,18px) * .8);--nm-lh:1.12;--sb-s:calc(var(--sub-size,15px) * .82);--sb-mt:2px;--nm-n:2;}
   .grid.cells.g3 .svw[data-sz="2x2"] .tile{--nm-s:calc(var(--name-size,18px) * 1.3);--sb-s:calc(var(--sub-size,15px) * 1.15);--nm-n:2;}
   .grid.cells.g3 .svw[data-sz="2x2"] .tile{--ico-size:56px;padding:18px;}

@@ -125,7 +125,7 @@
      Anzeigen transparent mit Haarlinie, Tippbares gefuellt (Flaeche heisst tippbar). */
   .pchips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;flex-shrink:0;max-width:640px;margin:0 auto;}
   .pchip{height:var(--pill-s,30px);padding:0 14px;border-radius:var(--r-pill);display:inline-flex;align-items:center;max-width:100%;
-    font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     background:transparent;box-shadow:inset 0 0 0 1px rgba(var(--wash,255,255,255),.14);}
   .pchip.heat{color:color-mix(in srgb,var(--heat-c,#f0643c) 70%,var(--ink));} .pchip.cool{color:color-mix(in srgb,var(--cool-c,#3f8fe0) 70%,var(--ink));}
   .pchip.tap{background:var(--tile);box-shadow:none;cursor:pointer;}
@@ -150,12 +150,12 @@
   .psrow.n2 .spv b{font-size:26px;}
   .psst{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;color:var(--ink);min-width:0;text-align:center;}
   .psst span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .psst .d{flex:none;width:9px;height:9px;border-radius:50%;background:var(--muted);opacity:.6;}
+  .psst .d{flex:none;width:9px;height:9px;border-radius:var(--radius-round,32%);background:var(--muted);opacity:.6;}
   .psst .d.comfort{background:var(--glow);opacity:1;}
-  .pssub{font-size:12.5px;color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pssub{font-size:13px;color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .pchip.phonly{display:none;} html.phone .pchip.phonly{display:inline-flex;}
   /* niedrige Panels (480 hoch): Karte kompakter, damit Kopf, Ist, Chip, Karte und Knoepfe ohne Scrollen passen */
-  @media (max-height:520px){ .psetp.card{padding:6px 10px;gap:2px;} .psetp.card .spv b{font-size:26px;} .psetp.card .psrow.n2 .spv b{font-size:24px;}
+  @media (max-height:520px){ .psetp.card{padding:6px 10px;gap:2px;} .psetp.card .spv b{font-size:26px;} .psetp.card .psrow.n2 .spv b{font-size:22px;}
     .psetp.card .spv span{margin-top:1px;} .ptl.incard{gap:1px;} .ptl .tlnow{height:13px;} .ptl.incard .tlax{height:12px;line-height:12px;} }
   .ptl.incard{padding:0 2px;max-width:none;}
   .ptl .tlnow{position:relative;height:14px;}
@@ -192,7 +192,7 @@
   .ptl .tlax span:first-child{transform:none;} .ptl .tlax span:last-child{transform:translateX(-100%);}
   .ptl .tltx{text-align:center;font-size:14px;color:var(--muted);min-height:17px;}
   /* aktiver Betriebsmodus des Zeitplans unter der Achse (dezent, wie die App) */
-  .ptl .tlmode{text-align:center;font-size:11.5px;line-height:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ptl .tlmode{text-align:center;font-size:11px;line-height:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   /* niedrige Panels: keine eigene Zeile, sondern in der Jetzt-Zeile ueber dem Balken, gegenueber der Uhrzeit */
   @media (max-height:520px){ .ptl.incard{position:relative;} .ptl.incard .tlmode{position:absolute;top:0;right:2px;max-width:40%;line-height:13px;font-size:11px;text-align:right;}
     .ptl.incard .tlmode.ml{right:auto;left:2px;text-align:left;} }

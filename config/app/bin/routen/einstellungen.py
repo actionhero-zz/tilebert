@@ -218,7 +218,8 @@ async def api_settings(request: web.Request) -> web.Response:
         },
         "intercoms": intercoms,
         "cameras": cameras,
-        "audiometa": {"servers": [dienste.audio._audio_server_info(app, hp) for hp in sorted(set(app.mediaservers.values()))]},
+        "audiometa": {"servers": [dienste.audio._audio_server_info(app, u)
+                                  for u in sorted(app.mediaservers, key=lambda u: (app.mediaservers[u], u))]},
         "calendar": {
             # Quellen normalisiert (inkl. Migration einer alten einzelnen
             # ical_url), damit die Einstellungsseite genau das sieht, womit der
@@ -504,33 +505,77 @@ async def api_settings_night(request: web.Request) -> web.Response:
 
 async def api_settings_audiometa(request: web.Request) -> web.Response:
     """Audioserver-Live-Daten (Gen-2-Event-Kanal) je Audioserver an/aus (`off` =
-    abgeschaltete Hostnamen). Adressen werden automatisch aus der Struktur gelesen."""
+    abgeschaltete Hostnamen) und eigene Adressen (`addr` = {serverUUID: Adresse},
+    leer = Adresse aus der Loxone-Struktur)."""
     app: App = request.app["app"]
     try:
         data = await request.json()
     except (ValueError, aiohttp.ContentTypeError):
         return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    if not isinstance(data, dict):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    addr_in = data.get("addr")
+    if addr_in is not None and not isinstance(addr_in, dict):
+        return web.json_response({"ok": False, "error": "Feld 'addr' ungültig"}, status=400)
+    neu = {}
+    for u, v in (addr_in or {}).items():
+        norm = dienste.audio._addr_norm(v)
+        if norm is None or not isinstance(v, (str, type(None))):
+            return web.json_response({"ok": False, "error": f"Ungültige Adresse: {str(v)[:60]}"}, status=400)
+        if norm and u not in app.mediaserver_lox:      # nur bekannte Audioserver
+            continue
+        neu[str(u)[:64]] = norm
     cfg = _load_cfg()
     am = dict(cfg.get("audiometa", {}) if isinstance(cfg.get("audiometa"), dict) else {})
     am.pop("enabled", None)          # globaler Schalter entfaellt (Migration: off-Liste)
     if isinstance(data.get("off"), list):        # je Audioserver abschalten (Hostnamen)
         am["off"] = sorted({str(h).strip()[:120] for h in data["off"] if str(h).strip()})
+    if neu:
+        # Adresswechsel: der An/Aus-Zustand haengt am Host (off-Liste) und zieht
+        # mit, damit der Server nicht unbeabsichtigt an- oder ausgeht.
+        hn = dienste.audio._hostname
+        addr = dict(am.get("addr") if isinstance(am.get("addr"), dict) else {})
+        vorher = {u: hn(str(addr.get(u) or "").strip() or lox) for u, lox in app.mediaserver_lox.items()}
+        for u, a in neu.items():
+            if a:
+                addr[u] = a
+            else:
+                addr.pop(u, None)
+        nachher = {u: hn(str(addr.get(u) or "").strip() or lox) for u, lox in app.mediaserver_lox.items()}
+        off = set(am.get("off") or [])
+        for u in neu:
+            alt, nh = vorher.get(u), nachher.get(u)
+            if alt is None or alt == nh:
+                continue
+            if alt in off:
+                off.add(nh)
+            else:
+                off.discard(nh)
+            if alt not in nachher.values():
+                off.discard(alt)
+        am["off"] = sorted(off)
+        if addr:
+            am["addr"] = addr
+        else:
+            am.pop("addr", None)
     cfg["audiometa"] = am
     try:
         _write_cfg(cfg)
     except OSError as err:
         return web.json_response({"ok": False, "error": str(err)}, status=500)
     app.audiometa_cfg = _audiometa_config()
-    # Bei Deaktivierung laufende Clients sofort schliessen; beim Aktivieren
-    # startet der audio_events_task sie beim naechsten Durchlauf automatisch.
-    # Nur die abgeschalteten schliessen; eingeschaltete laufen weiter (sonst
-    # verwaiste Clients + Duplikate durch den audio_events_task).
+    dienste.audio._audio_addr_apply(app)   # sofort wirksam, ohne Struktur neu zu laden
+    # Abgeschaltete bzw. nicht mehr genutzte Hosts sofort schliessen; neue startet
+    # der audio_events_task beim naechsten Durchlauf. Eingeschaltete laufen weiter
+    # (sonst verwaiste Clients + Duplikate durch den audio_events_task).
+    hosts = {dienste.audio._hostname(hp) for hp in app.mediaservers.values()}
     for host, cl in list(app.audio_clients.items()):
-        if host in set(am.get("off") or []):
+        if host in set(am.get("off") or []) or host not in hosts:
             app.audio_clients.pop(host, None)
             await cl.close()
     app._dirty = True
-    log.info("Audioserver-Live-Daten aus bei: %s", ", ".join(am.get("off") or []) or "keinem")
+    log.info("Audioserver-Live-Daten aus bei: %s; eigene Adressen: %s", ", ".join(am.get("off") or []) or "keinem",
+             ", ".join(f"{u[:8]}={a}" for u, a in (am.get("addr") or {}).items()) or "keine")
     return web.json_response({"ok": True})
 
 

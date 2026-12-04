@@ -29,6 +29,7 @@ installierten Original-LoxPanel-Version**, ohne Kollision:
 
 ## Eigene Funktionen dieses Forks
 
+- **iPad-Raster, Audioserver-Adresse, Heizung (0.21.12)** — Auf dem iPad sind die Kacheln quadratisch und so groß wie zwei 480er-Module auf dem Bildschirm; Tabs mit mehreren Seiten zeigen zwei Seiten nebeneinander, Raumseiten nutzen die ganze Breite. In der Konfiguration lässt sich je Audioserver eine eigene Adresse eintragen, wenn der Name aus Loxone nicht auflösbar ist (mit Hinweis). Raumregler: Zeitleisten-Beschriftungen überlappen nicht mehr, Schriften angeglichen.
 - **Sollwert-Ziffern und kein Mini-Scrollen (0.21.11)** — Beim Rollen behält die Einerstelle am Raumregler die volle Größe. Detailseiten auf Panel und Tablet, die nur wenige Pixel zu hoch sind, scrollen nicht mehr; die Bedienreihe rückt etwas näher.
 - **Restzeit-Balken, rollende Zahlen, weiche Übergänge (0.21.10)** — Treppenlicht und am Panel gestartete Bewässerung zeigen unten auf der Kachel einen Restzeit-Balken. Nach −/+ rollen beim Dimmer, bei der Lautstärke und bei Stellwerten nur die geänderten Ziffern. Status-, Wetter- und PIN-Blatt sowie Auswahlmenüs schließen weich; bei „Viel“ gleitet die Karte beim Tabwechsel aus der Richtung des Tabs herein. Jede Animationsstufe dosiert das eigene Maß, „Bewegung reduzieren“ des Geräts gilt als „Keine“. Dazu: Palette und Meldungen barrierefrei (Tastatur, Screenreader), Sollwert rollt nach −/+.
 

@@ -646,6 +646,8 @@
       'Live-Daten von {n}': 'Live data from {n}',
       'startet': 'starting',
       'nicht erreichbar': 'not reachable',
+      'leer = von Loxone': 'empty = from Loxone',
+      'Name nicht auflösbar – IP eintragen': 'Name cannot be resolved – enter the IP',
       'Zeigt Termine aus iCal-Abos im Dashboard und in den Kalender-Widgets aller Panels.':
         'Shows appointments from iCal subscriptions in the dashboard and in the calendar widgets of all panels.',
       'Abo-Link (webcal:// oder https://) aus iCloud (Kalender → Teilen → Öffentlicher Kalender), Google oder einem anderen Dienst. tilebert liest nur und braucht keinen Login. Mehrere Kalender erscheinen gemeinsam in einer Liste.':

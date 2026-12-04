@@ -3,14 +3,124 @@ Backend je Zone, laufende Wiedergabe. Aus App verschoben; app = App."""
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import re
+import time
 from urllib.parse import unquote
 
 from audioserver import AudioBackend, make_backend
 from audioserver_events import AudioEventClient
 from gemeinsam import _audiometa_config, _audiometa_sekunden, log
 from konfig import _load_cfg, _write_cfg
+
+# Hostname nach RFC 1123 (Labels aus Buchstaben, Ziffern, Bindestrich; _ toleriert)
+_HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,62})(?:\.[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,62}))*\.?$")
+
+
+def _hostname(hp: str) -> str:
+    """Host aus "host[:port]"; IPv6 bleibt in Klammern ("[fe80::1]"), damit
+    URLs (ws://{host}:7091) gueltig bleiben."""
+    hp = (hp or "").strip()
+    if hp.startswith("["):
+        return hp[:hp.find("]") + 1] if "]" in hp else ""
+    return hp.split(":")[0].strip()
+
+
+def _addr_norm(raw) -> str | None:
+    """Eigene Audioserver-Adresse pruefen: Hostname, IPv4 oder IPv6 mit
+    optionalem :port. "" = keine (Loxone-Adresse), None = ungueltig.
+    Nackte IPv6 wird zu "[v6]"."""
+    s = str(raw if raw is not None else "").strip()
+    if not s:
+        return ""
+    if len(s) > 120 or any(ch.isspace() for ch in s) or "/" in s or "@" in s:
+        return None
+    try:                                     # nackte IPv6 (ohne Port)
+        return f"[{ipaddress.IPv6Address(s)}]"
+    except ValueError:
+        pass
+    if s.startswith("["):
+        host, _, rest = s[1:].partition("]")
+        try:
+            ipaddress.IPv6Address(host)
+        except ValueError:
+            return None
+        if rest and not re.fullmatch(r":\d{1,5}", rest):
+            return None
+        port = rest[1:]
+        host = f"[{host}]"
+    else:
+        host, sep, port = s.partition(":")
+        if not _HOSTNAME_RE.match(host) or (sep and not port):
+            return None
+    if port and not (port.isdigit() and 1 <= int(port) <= 65535):
+        return None
+    return s
+
+
+# DNS-Pruefung der Loxone-Adressen: host -> (aufloesbar, Zeitpunkt). Nie blockierend:
+# geprueft wird im Hintergrund, bis dahin gilt der Host als aufloesbar.
+_RESOLV: dict[str, tuple[bool, float]] = {}
+_RESOLV_TTL = 300.0
+
+
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def _resolvable(app, host: str) -> bool:
+    """Ist `host` per DNS aufloesbar? Gecacht; veraltete/fehlende Eintraege
+    werden im Hintergrund neu geprueft."""
+    if not host or _is_ip(host):
+        return True
+    hit = _RESOLV.get(host)
+    if hit is None or time.monotonic() - hit[1] > _RESOLV_TTL:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:                 # keine laufende Schleife (Tests)
+            return hit[0] if hit else True
+        _RESOLV[host] = (hit[0] if hit else True, time.monotonic())   # Doppelpruefung vermeiden
+        app._spawn(_resolv_check(host))
+    return _RESOLV[host][0]
+
+
+async def _resolv_check(host: str) -> None:
+    try:
+        await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(host, None), 5)
+        ok = True
+    except (OSError, asyncio.TimeoutError):   # aeltere Python: eigene Klasse
+        ok = False
+    _RESOLV[host] = (ok, time.monotonic())
+
+
+def _audio_addr_cfg(app) -> dict:
+    """audiometa.addr aus der Config: {serverUUID: eigene Adresse}."""
+    own = (app.audiometa_cfg or {}).get("addr")
+    return own if isinstance(own, dict) else {}
+
+
+def _audio_addr_apply(app) -> None:
+    """Wirksame Audioserver-Adressen: eigene Adresse (audiometa.addr) vor der
+    Loxone-Adresse. Leitet mediaservers und audiohost_by_action neu ab (ohne
+    Struktur-Neuladen); Backends fuer nicht mehr genutzte Hosts entfallen, die
+    Event-Clients raeumt der audio_events_task auf."""
+    own = _audio_addr_cfg(app)
+    old = {_hostname(hp) for hp in app.mediaservers.values()}
+    app.mediaservers = {u: (str(own.get(u) or "").strip() or lox) for u, lox in app.mediaserver_lox.items()}
+    app.audiohost_by_action = {ua: _hostname(app.mediaservers[su])
+                               for ua, su in app.audioserver_by_action.items() if app.mediaservers.get(su)}
+    new = {_hostname(hp) for hp in app.mediaservers.values()}
+    for host in old - new:
+        be = app.audio_backends.pop(host, None)
+        if be is not None:
+            app._spawn(be.close())
+    for hp in app.mediaserver_lox.values():  # DNS-Pruefung frueh anstossen
+        _resolvable(app, _hostname(hp))
 
 
 def _song(app, control: dict) -> str:
@@ -106,7 +216,7 @@ async def audio_events_task(app) -> None:
         off = set((app.audiometa_cfg or {}).get("off") or [])   # je Audioserver abgeschaltet
         want = set()
         for hp in app.mediaservers.values():
-            host = (hp or "").split(":")[0].strip()
+            host = _hostname(hp)
             if host and host not in off:
                 want.add(host)
         for host in want:
@@ -147,7 +257,7 @@ def _audiometa_migrate(app) -> None:
     am = app.audiometa_cfg or {}
     if "enabled" not in am:
         return
-    hosts = {(hp or "").split(":")[0].strip() for hp in app.mediaservers.values()}
+    hosts = {_hostname(hp) for hp in app.mediaservers.values()}
     hosts.discard("")
     if am.get("enabled") is False and not hosts:
         return
@@ -164,9 +274,12 @@ def _audiometa_migrate(app) -> None:
         log.exception("Audioserver-Migration fehlgeschlagen")
 
 
-def _audio_server_info(app, hp: str) -> dict:
-    """Ein erkannter Audioserver fuer die Config: Adresse, abgeschaltet?, Zustand."""
-    host = (hp or "").split(":")[0].strip()
+def _audio_server_info(app, uuid: str) -> dict:
+    """Ein erkannter Audioserver fuer die Config: wirksame Adresse, Loxone-Adresse,
+    eigene Adresse, abgeschaltet?, Zustand, Loxone-Name aufloesbar?"""
+    hp = app.mediaservers.get(uuid, "")
+    lox = app.mediaserver_lox.get(uuid, "")
+    host = _hostname(hp)
     off = host in set((app.audiometa_cfg or {}).get("off") or [])
     cl = app.audio_clients.get(host)
     if off:
@@ -177,8 +290,9 @@ def _audio_server_info(app, hp: str) -> dict:
         state = "verbunden"
     else:
         state = "nicht erreichbar" + (f" ({cl.last_err})" if getattr(cl, "last_err", None) else "")
-    name = next((app.mediaserver_names.get(u) for u, v in app.mediaservers.items() if v == hp), "") or ""
-    return {"host": host, "addr": hp, "name": name, "off": off, "state": state[:160]}
+    return {"uuid": uuid, "host": host, "addr": hp, "name": app.mediaserver_names.get(uuid, ""),
+            "off": off, "state": state[:160], "loxAddr": lox, "custom": str(_audio_addr_cfg(app).get(uuid) or "").strip(),
+            "resolvable": _resolvable(app, _hostname(lox))}
 
 
 def _audio_client_for(app, c: dict):
@@ -190,7 +304,7 @@ def _audio_client_for(app, c: dict):
     hp = app.mediaservers.get(det.get("server"))
     if pid is None or not hp:
         return None, None
-    host = hp.split(":")[0].strip()
+    host = _hostname(hp)
     return app.audio_clients.get(host), pid
 
 

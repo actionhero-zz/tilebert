@@ -430,6 +430,26 @@ function bindTile(n, it){
     if(_dblTap) clearTimeout(_dblTap.timer);
     _dblTap={id:n.dataset.id, timer:setTimeout(()=>{ _dblTap=null; act(); }, DBL_TAP_MS)}; };
 }
+// ---- iPad (html.adaptive): quadratische Zellen in ganzen 480er-Modulen ----
+// Das Zellmass folgt immer dem Platz fuer ZWEI Module (quer nebeneinander, hoch untereinander):
+// auf jedem iPad gleich ruhig, egal wie viele Seiten ein Tab hat. Die Karte ist genau so gross
+// wie das sichtbare Raster und steht mittig; Schrift/Symbole bleiben in Panel-Groesse.
+const IP_PAD=14, IP_DOTS=28, IP_GAP=10, IP_PG=8;
+function ipadOn(){ return document.documentElement.classList.contains('adaptive') && !isPhone(); }
+function ipadMass(g){ const had=g.classList.contains('ipfit'); g.classList.remove('ipfit');
+  const Wf=g.clientWidth, Hf=g.clientHeight; if(had) g.classList.add('ipfit');
+  const W=Wf-IP_PAD-IP_DOTS, H=Hf-2*IP_PAD, quer=innerWidth>innerHeight;
+  const M=Math.floor(quer ? Math.min((W-IP_GAP)/2, H) : Math.min(W, (H-IP_PG-2*IP_GAP)/2));
+  return {M, W, H, Wf, quer}; }
+function ipadZelle(M,gs){ return Math.max(60, Math.floor((M-(gs-1)*IP_GAP)/gs)); }
+// rows = sichtbare Zellreihen, pg = sichtbare Seitenfugen, mehr = Inhalt scrollt (Punkte-Spur rechts)
+function ipadBox(g, ip, c, cols, rows, pg, mehr){
+  const pr=mehr?IP_DOTS:IP_PAD, w=cols*c+(cols-1)*IP_GAP+IP_PAD+pr;
+  const h=rows*c+pg*IP_PG+(rows+pg-1)*IP_GAP+2*IP_PAD;
+  g.style.setProperty('--ipc', c+'px'); g.style.setProperty('--ipn', cols);
+  g.style.setProperty('--ipw', w+'px'); g.style.setProperty('--iph', h+'px'); g.style.setProperty('--ipr', pr+'px');
+  g.parentNode.style.setProperty('--ipm', Math.max(0, Math.round((ip.Wf-w)/2))+'px');   // Punkte-Spur sitzt am Geschwister
+  g.classList.add('ipfit'); }
 function render(){
   if(!view) return;
   // "Screen fuellen" (kein Widget in Pane 2): die KACHELZAHL wird nach rechts
@@ -452,19 +472,25 @@ function render(){
   if(view.layout==='cells'){ renderCells(themeSplit && _lastWide); return; }
   el('grid').classList.remove('cells');
   el('grid').querySelectorAll('.svw-cam img').forEach(camStop);
-  el('grid').classList.remove('panel','bigpage','anchorbot','scheme','gesperrt');
+  el('grid').classList.remove('panel','bigpage','anchorbot','scheme','gesperrt','ipfit');
   el('grid').classList.toggle('list', view.layout==='list');
   const items = view.items || [];
   const g = el('grid');
   // Liste auf breiter Seite (2 Flaechen): zweispaltig, 8 Zeilen je Seite
   const _wl = view.layout==='list' && g.clientWidth>700; g.classList.toggle('wide', _wl);
   if(!items.length){ g.innerHTML='<div class="empty">nichts hier</div>'; renderTabs(); return; }
+  // iPad: Kacheln fliessen in so viele Quadrate wie Platz ist (Zellmass wie im 3x3-Raster)
+  const ip = view.layout!=='list' && ipadOn() ? ipadMass(g) : null, ipc = ip ? ipadZelle(ip.M,3) : 0;
+  if(ip){ gridCols=Math.max(2,Math.floor((ip.W+IP_GAP)/(ipc+IP_GAP))); gridRows=Math.max(2,Math.floor((ip.H+IP_GAP)/(ipc+IP_GAP))); }
   const _pg = (view.layout==='list'?(_wl?8:4):gridCols*gridRows);   // Snap-Seite: Liste 4 Zeilen, sonst cols x rows
   // Raumseiten auf Panel/Tablet: wie die Favoriten-Raster seitenweise geschnitten (Abstandsreihe
   // zwischen den Seiten + Klasse paged mit Seitenpunkten), damit keine Kachelreihe der Nachbarseite hereinragt.
   const pgd = !isPhone() && view.layout!=='list' && items.length>_pg, bands=Math.ceil(items.length/_pg), gr=gridRows;
   g.classList.toggle('paged', pgd);
-  g.style.gridTemplateRows = pgd ? Array.from({length:bands},(_,i)=>'repeat('+gr+',calc((100% - '+(gr-1)+' * var(--gap)) / '+gr+'))'+(i<bands-1?' 8px':'')).join(' ') : '';
+  const rh = ip ? 'var(--ipc)' : 'calc((100% - '+(gr-1)+' * var(--gap)) / '+gr+')';
+  g.style.gridTemplateRows = pgd ? Array.from({length:bands},(_,i)=>'repeat('+gr+','+rh+')'+(i<bands-1?' 8px':'')).join(' ') : '';
+  // wenige Kacheln (kleiner Raum): Karte nur so hoch wie die belegten Reihen
+  if(ip) ipadBox(g, ip, ipc, gridCols, Math.min(gridRows, Math.ceil(items.length/gridCols)), 0, pgd);
   const html = items.map((it,i)=>(pgd&&i>0&&i%_pg===0?'<div class="pgap"></div>':'')+tileHtml(it, i%_pg===0?' snap':'')).join('');
   g.innerHTML = html;
   g.classList.toggle('snapy', items.length > (view.layout==='list'?4:gridCols*gridRows));   // Snapping erst ab >1 Seite
@@ -482,7 +508,10 @@ function render(){
 // Eintraege {type,x,y,w,h,uuid?}: y 0-2 = Seite 1, 3-5 = Seite 2 ... Breite
 // Flaeche ("Screen fuellen" im Querformat): zwei Seiten nebeneinander (6x3).
 function renderCells(wide){
-  const g=el('grid'), gs0=view.grid===2?2:3, ph=isPhone();
+  const g=el('grid'), gs0=view.grid===2?2:3, ph=isPhone(), ip=ipadOn()?ipadMass(g):null;
+  // iPad quer: zwei Seiten nebeneinander, sobald es eine zweite Seite (oder breite Widgets) gibt;
+  // sonst ein Modul mittig statt einer halbleeren Karte. Unabhaengig von "Bildschirm fuellen".
+  if(ip) wide = ip.quer && (view.cells||[]).some(it=>it.y>=gs0 || it.x+it.w>gs0);
   // breite Widgets (ueber beide Panels) nur bei zwei Panels nebeneinander zeigen;
   // am Handy auf die Seitenbreite gekuerzt statt weggelassen
   const items=(view.cells||[]).map(it=>(ph&&it.x+it.w>gs0)?Object.assign({},it,{w:gs0-it.x}):it)
@@ -505,7 +534,8 @@ function renderCells(wide){
   // Seitenabstand = Innenabstand oben+unten (2*14) statt nur der Kachel-Fuge.
   const sp = !ph && bands>1;
   const place = sp ? (it=>{ const p=place0?place0(it):{c:it.x,r:it.y}; return {c:p.c, r:p.r+Math.floor(p.r/gs)}; }) : place0;
-  g.style.gridTemplateRows = sp ? Array.from({length:bands},(_,i)=>'repeat('+gs+',calc((100% - '+(gs-1)+' * var(--gap)) / '+gs+'))'+(i<bands-1?' 8px':'')).join(' ') : '';
+  const rh = ip ? 'var(--ipc)' : 'calc((100% - '+(gs-1)+' * var(--gap)) / '+gs+')';
+  g.style.gridTemplateRows = sp ? Array.from({length:bands},(_,i)=>'repeat('+gs+','+rh+')'+(i<bands-1?' 8px':'')).join(' ') : '';
   g.style.setProperty('--cc', gridCols);
   // Handy: so viele Zeilen je Bildschirm, dass die Kacheln etwa quadratisch sind
   g.style.setProperty('--gr', ph ? Math.max(gs, Math.round(g.clientHeight/((g.clientWidth||1)/gs))) : gs);
@@ -516,6 +546,9 @@ function renderCells(wide){
     for(let i=0;i<bands;i++){ const n=document.createElement('div'); n.className='cpage';
       n.style.gridRow=(i*(gs+(sp?1:0))+1)+' / span '+gs; g.appendChild(n); } }
   g.classList.toggle('paged', sp);
+  // iPad hoch: zwei Seiten untereinander sichtbar (wie zwei Panels), quer eine Seitenreihe
+  if(ip){ const vp=ip.quer?1:Math.min(2,bands); ipadBox(g, ip, ipadZelle(ip.M,gs), gridCols, vp*gs, vp-1, bands>vp); }
+  else g.classList.remove('ipfit');
   if(!items.length){ if(!g.querySelector('.empty')){ const e=document.createElement('div'); e.className='empty'; e.textContent='nichts hier'; g.appendChild(e); } }
   else { const e=g.querySelector('.empty'); if(e) e.remove(); }
   g.classList.toggle('snapy', bands>1);
@@ -537,7 +570,7 @@ function schemeValHtml(it,i){
 }
 function renderScheme(v){
   const g=el('grid');
-  g.classList.remove('panel','list','bigpage','anchorbot','snapy','cells','gesperrt');
+  g.classList.remove('panel','list','bigpage','anchorbot','snapy','cells','gesperrt','ipfit');
   g.classList.add('scheme'); g.classList.remove('paged'); g.style.gridTemplateRows='';
   el('conn').classList.remove('vis');
   const sw=v.sw||1300, sh=v.sh||866, items=v.items||[];

@@ -96,7 +96,7 @@ window.addEventListener('resize',()=>{
     if(phoneChanged) renderTabs();
     el('grid').classList.toggle('wide',el('grid').clientWidth>700);
     paintCharts(el('grid'),view.blocks);
-  } else if(view && view.layout!=='scheme' && (phoneChanged ||
+  } else if(view && view.layout!=='scheme' && (phoneChanged || el('grid').classList.contains('ipfit') ||
      (window.innerWidth > window.innerHeight) !== _lastWide)) render();
   if(phoneChanged) renderSaverGrid();
   updateScrollInd();
@@ -146,9 +146,10 @@ function updateScrollInd(){
   ind.classList.add('show');
   // Seitenpunkte statt Scrollbalken (0.19.98): geblaettert = eine Seite je Bildschirmhoehe,
   // sonst so viele Punkte wie Bildschirmhoehen, der Punkt folgt der Scrollposition.
-  { const paged=g.classList.contains('paged'), ch=Math.max(1,g.clientHeight);
+  { const paged=g.classList.contains('paged'), an=g.classList.contains('ipfit')?g.querySelectorAll(':scope>.cpage,:scope>.tile.snap'):[];
+    const ch=Math.max(1, an.length>1 ? an[1].offsetTop-an[0].offsetTop : g.clientHeight);
     const n=paged ? (g.querySelectorAll(':scope>.cpage').length||g.querySelectorAll(':scope>.tile.snap').length||1) : Math.max(2,Math.ceil(g.scrollHeight/ch-0.05));
-    const cur=Math.min(n-1, paged ? Math.round(g.scrollTop/ch) : Math.round(g.scrollTop/over*(n-1)));
+    const cur=g.scrollTop>=over-2 ? n-1 : Math.min(n-1, paged ? Math.round(g.scrollTop/ch) : Math.round(g.scrollTop/over*(n-1)));
     if(ind._n!==n){ ind._n=n; ind.innerHTML='<div class="thumb"></div>'+Array.from({length:n},()=>'<i></i>').join(''); }
     ind.classList.add('dots'); g.classList.add('hasdots');
     ind.querySelectorAll('i').forEach((d,i)=>d.classList.toggle('on',i===cur)); return; }

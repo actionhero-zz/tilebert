@@ -419,6 +419,7 @@
   .chgpop b{display:block;margin-bottom:6px;font-family:var(--font-head);}
   .chgpop ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;} .chgpop .more{color:var(--muted);margin-top:6px;font-size:12px;}
   .aplist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;}
+  .amsrv{display:flex;flex-direction:column;gap:8px;min-width:0;} .amsrv .field{max-width:none;} .amsrv .field input{width:100%;box-sizing:border-box;} .amsrv .amwarn{color:var(--crit);}
   .apit{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--r-s);cursor:pointer;}
   /* Wetterkarte: Quelle + Zustand, gelieferte Werte, Option Open-Meteo, Standort */
   .wxsrc{font-size:13px;margin:0 0 10px;} .wxsrc .wxname{font-weight:600;margin-right:4px;}

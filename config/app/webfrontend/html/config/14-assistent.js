@@ -418,10 +418,14 @@ checkUpdate();
   { const amc=$('#amCard'); if(amc) amc.classList.toggle('amnone',!(am.servers||[]).length); }   // ohne Audioserver nur der Einzeiler
   if(srv){
     // Je erkanntem Audioserver ein Schalter, darunter Adresse und Zustand (verbunden / nicht erreichbar)
+    // und ein Feld fuer eine eigene Adresse (leer = Adresse von Loxone, audiometa.addr)
     srv.innerHTML=(am.servers||[]).map(s=>{ const st=String(s.state||'').split(' (')[0];
-      return '<label class="apit amrow'+(s.off?' off':'')+'"><input type="checkbox" class="am_srv" data-host="'+esc(s.host)+'"'+(s.off?'':' checked')+'>'+
+      return '<div class="amsrv"><label class="apit amrow'+(s.off?' off':'')+'"><input type="checkbox" class="am_srv" data-host="'+esc(s.host)+'"'+(s.off?'':' checked')+'>'+
         '<span><b>'+T('Live-Daten von {n}').replace('{n}',esc(s.name||T('Audioserver')))+'</b><small>'+esc(s.addr||s.host)+
-        (st&&st!=='aus'?' · <i style="font-style:normal;color:var('+(st==='verbunden'?'--good':st==='startet'?'--muted':'--crit')+')">'+esc(T(st))+'</i>':'')+'</small></span></label>'; }).join('');
+        (st&&st!=='aus'?' · <i style="font-style:normal;color:var('+(st==='verbunden'?'--good':st==='startet'?'--muted':'--crit')+')">'+esc(T(st))+'</i>':'')+'</small></span></label>'+
+        (s.uuid?'<div class="field"><label class="lbl">'+T('Adresse')+'</label><input type="text" class="am_addr" data-uuid="'+esc(s.uuid)+'" maxlength="120" spellcheck="false" autocomplete="off" value="'+esc(s.custom||'')+'" placeholder="'+esc(s.loxAddr||'')+'">'+
+          '<div class="hint">'+T('leer = von Loxone')+'</div>'+
+          (s.resolvable===false&&!s.custom?'<div class="hint amwarn">'+T('Name nicht auflösbar – IP eintragen')+'</div>':'')+'</div>':'')+'</div>'; }).join('');
     srv.querySelectorAll('.am_srv').forEach(c=>c.onchange=()=>{ c.closest('.apit').classList.toggle('off',!c.checked); });
   }
   // Nachtquelle: Loxone-Betriebsmodus/Baustein | Sonne | feste Uhrzeit
@@ -735,7 +739,8 @@ $('#nt_save').onclick=async()=>{
   $('#nt_save').disabled=false;
 };
 $('#am_save').onclick=async()=>{
-  const body={off:[...document.querySelectorAll('#am_servers .am_srv')].filter(c=>!c.checked).map(c=>c.dataset.host)};
+  const body={off:[...document.querySelectorAll('#am_servers .am_srv')].filter(c=>!c.checked).map(c=>c.dataset.host),
+    addr:Object.fromEntries([...document.querySelectorAll('#am_servers .am_addr')].map(i=>[i.dataset.uuid,i.value.trim()]))};
   $('#am_save').disabled=true;
   try{
     const r=await fetch('/api/settings/audiometa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});

@@ -113,7 +113,8 @@ class App:
         # control.details.server (-> host) + details.playerid. Funktioniert mit
         # Original-Audioserver, Sonn und jedem Nachbau, ohne IP-Eingabe.
         self.audiometa_cfg = audiometa or {}
-        self.mediaservers: dict[str, str] = {}          # serverUUID -> "host:port"
+        self.mediaservers: dict[str, str] = {}          # serverUUID -> "host:port" (wirksam, eigene Adresse vor Loxone)
+        self.mediaserver_lox: dict[str, str] = {}       # serverUUID -> "host:port" laut Loxone-Struktur
         self.mediaserver_names: dict[str, str] = {}     # serverUUID -> Name aus der Struktur
         self.audio_clients: dict[str, AudioEventClient] = {}  # host -> Client
         # uuidAction -> Loxone-playerid (fuer Audioserver-Kommandos)
@@ -121,6 +122,7 @@ class App:
         # uuidAction -> Audioserver-Host (aus mediaServer der Struktur). So
         # steht der Host auch fest, wenn nichts spielt (kein Cover zum Ableiten).
         self.audiohost_by_action: dict[str, str] = {}
+        self.audioserver_by_action: dict[str, str] = {}  # uuidAction -> serverUUID
 
         self.client: LoxoneClient | None = None
         self.ws: LoxoneWS | None = None

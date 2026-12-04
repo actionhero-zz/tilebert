@@ -280,10 +280,14 @@ def _apply_structure(app, st: dict) -> None:
     app.cats = st.get("cats", {})
     # Audioserver-Adressen fuer den Gen-2-Event-Kanal: {serverUUID: "host:port"}
     ms = st.get("mediaServer") or {}
-    app.mediaservers = {u: (v or {}).get("host", "")
-                         for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
+    # mediaserver_lox = Adresse laut Loxone, mediaservers = wirksam (eigene Adresse
+    # aus audiometa.addr hat Vorrang, siehe dienste.audio._audio_addr_apply)
+    app.mediaserver_lox = {u: (v or {}).get("host", "")
+                           for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
     app.mediaserver_names = {u: str((v or {}).get("name") or "")[:60]
                               for u, v in ms.items() if isinstance(v, dict) and (v or {}).get("host")}
+    app.audioserver_by_action = {}
+    dienste.audio._audio_addr_apply(app)
     dienste.audio._audiometa_migrate(app)
     # Standort des Miniservers (Loxone setzt latitude/longitude immer, fuer
     # Astro/Sonnenstand) -> Wetter ohne Konfiguration (Fallback fuer loxpanel.cfg).
@@ -344,7 +348,6 @@ def _apply_structure(app, st: dict) -> None:
     app._struct_loaded = True
     dienste.front._wx_migrate(app)
     app.playerid_by_action = {}
-    app.audiohost_by_action = {}
     for _u, _c in app.controls.items():
         if _c.get("type") == "Intercom":
             _bu = (_c.get("states") or {}).get("bell")
@@ -369,9 +372,9 @@ def _apply_structure(app, st: dict) -> None:
             _ua = _c.get("uuidAction")
             if _ua and _pid is not None:
                 app.playerid_by_action[_ua] = int(_pid)
-                _hp = app.mediaservers.get(_det.get("server"))
-                if _hp:
-                    app.audiohost_by_action[_ua] = _hp.split(":")[0].strip()
+                if _det.get("server") in app.mediaserver_lox:
+                    app.audioserver_by_action[_ua] = _det["server"]
+    dienste.audio._audio_addr_apply(app)   # audiohost_by_action aus audioserver_by_action
     log.info("Struktur: %d Controls, %d Räume, %d Kategorien, %d Intercom-Klingeln, %d Wecker, %d AudioZones",
              len(app.controls), len(app.rooms_with), len(app.cats_with),
              len(app.bell_map), len(app.alarm_map), len(app.playerid_by_action))
