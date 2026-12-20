@@ -189,10 +189,30 @@
   .svw .svw-player .dhead{grid-area:h;min-width:0;} .svw .svw-player .amt{grid-area:t;min-height:0;}
   .svw .svw-player .avol{grid-area:v;} .svw .svw-player .sptr{grid-area:r;}
   .svw .svw-player>:not(.dcover),.svw .svw-player .amid>*{position:relative;z-index:1;}
-  .svw .svw-player{--cov-bg:var(--tile);}
-  .svw .svw-player .dcover::after{background:linear-gradient(90deg,transparent 0%,var(--tile) 85%);}
-  .saver .svw .svw-player{--cov-bg:var(--bg);}
-  .saver .svw .svw-player .dcover::after{background:linear-gradient(90deg,transparent 0%,var(--bg) 85%);}   /* Dashboard-Karte ist durchscheinend */
+  /* Cover-Hintergrund: Cover stark weichgezeichnet (Schrift im Logo nicht lesbar), darueber eine
+     durchscheinende Schicht in der Grundfarbe des Ortes: Tab = Kartenfarbe (--tile), Dashboard =
+     dunkle Rahmenfarbe (--bg; dort ist die Schrift hell). Nur mit Cover (.hascov). Hof um Texte in
+     derselben Farbe. Ohne color-mix (alte WebViews): Verlauf in die Grundfarbe wie bis 0.21.15. */
+  .svw .svw-player{--cov-base:var(--tile);--cov-bg:var(--cov-base);}
+  .saver .svw .svw-player{--cov-base:var(--bg);}
+  .svw .svw-player .dcover::after{display:none;}
+  .svw .svw-player .dcover img{position:absolute;inset:-36px;width:calc(100% + 72px);height:calc(100% + 72px);   /* Ueberstand statt Zoom: kein heller Blur-Rand */
+    transform:none;filter:blur(30px) saturate(1.3);opacity:.6;}
+  .svw .svw-player.hascov .amt span{color:var(--ink);opacity:.82;}   /* Unterzeile ueber Cover: Schriftfarbe statt muted (Kontrast) */
+  .svw .svw-player.hascov .dcover::after{display:block;background:linear-gradient(90deg,transparent 0%,var(--cov-base) 85%);}
+  @supports (color:color-mix(in srgb,red 50%,blue)){
+    .svw .svw-player{--cov-bg:color-mix(in srgb,var(--cov-base) 60%,transparent);}
+    .svw .svw-player.hascov .dcover::after{background:linear-gradient(90deg,color-mix(in srgb,var(--cov-base) 50%,transparent) 0%,color-mix(in srgb,var(--cov-base) 68%,transparent) 100%);}
+  }
+  /* lite (kein Weichzeichner): statt des Bildes nur ein gleichmaessiger Ton in der kraeftigsten
+     Coverfarbe (covTint); graue/weisse/durchsichtige Cover ohne Ton */
+  html.lite .svw .svw-player .dcover img{display:none;}
+  html.lite .svw .svw-player .dcover::after{display:none;}
+  html.lite .svw .svw-player.hascov .dcover{background:linear-gradient(90deg,rgba(var(--cov-tint-rgb,0,0,0),.30) 0%,rgba(var(--cov-tint-rgb,0,0,0),.08) 100%);}
+  html.lite .svw .svw-player:not(.covtint) .dcover{background:none;}
+  /* Dashboard (helle Schrift auf dunklem Glas): aktive Taste und Lautstaerke-Zahl lesbar */
+  .saver .svw .svw-player .brow.act .btn.on{background:var(--ink);color:var(--bg);}
+  .saver .svw .svw-player .avbar b{color:var(--ink);text-shadow:0 0 4px var(--bg);}
   .svw .svw-player .dhead .droom{font-size:11px;}
   .svw .svw-player .dhead .dname{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .svw .svw-player .amt{gap:2px;}

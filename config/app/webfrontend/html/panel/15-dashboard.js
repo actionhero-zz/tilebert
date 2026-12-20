@@ -326,6 +326,20 @@ function svPaintLive(cell, it, sd){
   }
   if(it.type==='player') svPaintPlayer(cell, d, it.uuid);
 }
+// lite (Shelly, ohne Weichzeichner): statt des Covers nur ein Ton in seiner kraeftigsten Farbe.
+// 16x16 abtasten, Pixel mit hoechster Saettigung x Helligkeit; durchsichtige Pixel zaehlen nicht,
+// graue/weisse/schwarze Cover (Saettigung < 0,2) bekommen keinen Ton. Einmal je Coverwechsel.
+function covTintOff(card){ card.classList.remove('covtint'); card.style.removeProperty('--cov-tint-rgb'); }
+function covTint(card,img){
+  covTintOff(card);
+  try{ const n=16, c=document.createElement('canvas'); c.width=c.height=n; const g=c.getContext('2d');
+    g.drawImage(img,0,0,n,n); const d=g.getImageData(0,0,n,n).data; let best=null, bs=0;
+    for(let i=0;i<d.length;i+=4){ if(d[i+3]<128) continue;
+      const r=d[i]/255, gg=d[i+1]/255, b=d[i+2]/255, mx=Math.max(r,gg,b), mn=Math.min(r,gg,b), sat=mx?(mx-mn)/mx:0;
+      if(sat>=0.2 && sat*mx>bs){ bs=sat*mx; best=[d[i],d[i+1],d[i+2]]; } }
+    if(best){ card.style.setProperty('--cov-tint-rgb',best.join(',')); card.classList.add('covtint'); } }
+  catch(e){}   // fremde Quelle ohne CORS: ohne Ton
+}
 // Audio-Widget: Bloecke wie der Split-Player ({k:dhead|cover|title|row|slider}),
 // gezeichnet mit den Bausteinen der Audio-Detailansicht (dcover, amid, avol, brow.act).
 function svPaintPlayer(cell, d, id){
@@ -336,8 +350,8 @@ function svPaintPlayer(cell, d, id){
   if(id&&card._id!==id){ if(!card._id) card.querySelectorAll('.dhead,.amt').forEach(n=>n.addEventListener('click',ev=>{ ev.stopPropagation(); qsGo(cell, card._id); })); card._id=id; }
   const img=card.querySelector('.dcover img'), src=cover&&cover.src;
   card.classList.toggle('hascov', !!src);
-  if(src){ if(img.getAttribute('src')!==src){ img.style.opacity='0'; img.onload=()=>img.style.opacity=''; img.onerror=()=>img.style.opacity='0'; img.src=src; } }
-  else img.removeAttribute('src');
+  if(src){ if(img.getAttribute('src')!==src){ covTintOff(card); img.style.opacity='0'; img.onload=()=>{ img.style.opacity=''; covTint(card,img); }; img.onerror=()=>img.style.opacity='0'; img.src=src; } }
+  else { img.removeAttribute('src'); covTintOff(card); }
   card.querySelector('.dhead .droom').textContent=hd?(hd.room||''):'';
   card.querySelector('.dhead .dname').textContent=hd?(hd.name||''):'';
   card.querySelector('.spt').textContent=title?(title.text||''):'';
