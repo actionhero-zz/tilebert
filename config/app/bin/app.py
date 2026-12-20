@@ -1583,14 +1583,11 @@ class App:
             # ("command not allowed when paired") und schliesst die Verbindung.
             # Transportbefehle (play/pause/next/prev/volume/{n}) laufen bei ihm
             # deshalb ueber den Miniserver (sps/io/{uuid}/{cmd}), wie in
-            # audioserver_events.py dokumentiert. Nur ein NACHWEISLICH nicht
-            # gekoppelter Audioserver (Nachbau Sonn/MS4H bzw. Musikserver Gen 1,
-            # paired=False) nimmt Direktbefehle an -> dann direkt an Port 7091
-            # (audio/{playerid}/{cmd}, schneller, und roomfav/play laeuft dort
-            # ohne Anmeldung). Ist der Kopplungsstatus (noch) unbekannt
-            # (Event-Client noch nicht gesondet, HTTP-Probe fehlgeschlagen oder
-            # audiometa aus), wird sicher ueber den Miniserver geleitet. Ausnahme
-            # roomfav/get: immer ueber den Miniserver, sie befuellt den
+            # audioserver_events.py dokumentiert - seit 0.21.14 fuer alle
+            # Audioserver. Direkt an Port 7091 gehen nur noch, was der
+            # Miniserver nicht kennt: Zufall/Wiederholen/Ein/Aus bei AudioZoneV2
+            # und Raumfavoriten eines Nachbaus (Sonn/MS4H, paired=False).
+            # roomfav/get immer ueber den Miniserver, sie befuellt den
             # sourceList-State fuer die Anzeige.
             pid = self.playerid_by_action.get(uuid)
             host = self.audiohost_by_action.get(uuid)
@@ -1601,26 +1598,23 @@ class App:
                     and (seiten.ansicht._resolve_control_by_action(self, uuid) or {}).get("type") == "AudioZoneV2":
                 ok = await acl.player_cmd(pid, cmd)
                 return "200" if ok else None
-            # Direkt an den Audioserver nur bei positiv bekanntem Nachbau
-            # (acl.paired is False). None (unbekannt) / kein Event-Client /
-            # gekoppelt -> Miniserver.
-            direct_ok = acl is not None and acl.paired is False
             # Raumfavorit abspielen: bei einem gekoppelten Audioserver ueber die
             # angemeldete Ereignis-Verbindung (der Direktkanal ohne Anmeldung
-            # wuerde die Verbindung schliessen). Nachbauten (authed=False)
-            # ueberspringen das und spielen unten direkt ab (direct_ok).
+            # wuerde die Verbindung schliessen), bei einem Nachbau (paired=False)
+            # direkt an 7091, sonst unten ueber den Miniserver (roomfav-Fallback).
             if pid is not None and cmd.startswith("roomfav/play/"):
                 if acl is not None and acl.authed:
                     ok = await acl.play_roomfav(pid, cmd.rsplit("/", 1)[-1])
                     return "200" if ok else None
-            if pid is not None and not cmd.startswith("roomfav/get") and direct_ok:
-                backend = dienste.audio._audio_backend_for(self, uuid)
-                if backend and await backend.command(pid, cmd):
-                    return "200"
-                # Direktkanal nicht erreichbar: ueber den Miniserver statt Befehl verlieren
-                log.warning("AudioZone-Befehl direkt nicht gesendet, weiter ueber Miniserver (uuid=%s, cmd=%s)", uuid, cmd)
-            # Miniserver: gekoppelte Zonen (Transport + roomfav-Fallback),
-            # unbekannter Kopplungsstatus, roomfav/get und Nicht-Audio-Befehle.
+                if acl is not None and acl.paired is False:
+                    backend = dienste.audio._audio_backend_for(self, uuid)
+                    if backend and await backend.command(pid, cmd):
+                        return "200"
+            # Transport (play/pause/prev/next/volume ...) IMMER ueber den Miniserver,
+            # wie bei Zentral-Audio: ein Direktbefehl an 7091 ohne Anmeldung wird von
+            # einem gekoppelten Audioserver stillschweigend verworfen, und die
+            # Kopplungspruefung erkennt das nicht bei jedem Geraet (0.21.14).
+            # Miniserver: Transport, roomfav-Fallback, roomfav/get und Nicht-Audio-Befehle.
             code, _ = await miniserver._ms_jdev(self, f"sps/io/{uuid}/{cmd}")
             if code == "200":
                 log.info("cmd %s/%s", uuid, cmd)
