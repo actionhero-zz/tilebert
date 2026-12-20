@@ -317,6 +317,16 @@
   .svw-camsw .camimg{opacity:0;transition:opacity .15s;} .svw-camsw .camimg.on{opacity:1;}
   /* Statischer Ladeplatzhalter: keine Animation, keine zusaetzlichen Streams. */
   .svw.camfull{z-index:5;}   /* Kamera-Widget gross: liegt ueber dem ganzen Raster */
+  /* Eis-Effekt: beim Kamerawechsel scheinen die Kacheln dahinter nur verwischt durch (lite: deckend, ohne Filter) */
+  .svw.camfull .sv-cam-frame{background:color-mix(in srgb,var(--bg) 72%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.2);backdrop-filter:blur(24px) saturate(1.2);}
+  .svw.camfull .camskel{background:transparent;}
+  html.lite .svw.camfull .sv-cam-frame{background:var(--bg);}
+  /* Schliessen-Kreis der grossen Kamera (wie .pinx, auf dem Bild dunkel wie die Pillen); Dashboard-✕ solange weg */
+  .camx{position:absolute;top:4px;right:4px;z-index:3;width:44px;height:44px;border:0;padding:0;cursor:pointer;color:#fff;font-size:0;
+    border-radius:50%;background:rgba(0,0,0,.42) padding-box;border:4px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);}
+  .camx::before,.camx::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:2px;background:currentColor;border-radius:1px;}
+  .camx::before{transform:translate(-50%,-50%) rotate(45deg);} .camx::after{transform:translate(-50%,-50%) rotate(-45deg);}
+  .saver.camzoom #svClose{visibility:hidden;}
   .camskel{display:none;position:absolute;inset:0;place-content:center;justify-items:center;gap:10px;background:var(--tile);color:var(--ink);pointer-events:none;}
   .camloading>.camskel{display:grid;}
   .camskel svg{width:44px;height:44px;opacity:.18;}

@@ -918,9 +918,9 @@ function camSwStart(cell){
 // ruecken sie nach links neben den Knopf.
 function camPillsDodge(cell){
   requestAnimationFrame(()=>{
-    const pills=cell.querySelector('.campills'), x=el('svClose'); if(!pills) return;
+    const pills=cell.querySelector('.campills'), cx=cell._full&&cell.querySelector('.camx'), x=cx||el('svClose'); if(!pills) return;
     pills.style.right='';
-    if(!x||x.hidden||!cell.closest('#svGrid')) return;
+    if(!x||x.hidden||(!cx&&!cell.closest('#svGrid'))) return;
     const a=pills.getBoundingClientRect(), b=x.getBoundingClientRect();
     if(a.right>b.left && a.left<b.right && a.bottom>b.top && a.top<b.bottom)
       pills.style.right=(8+a.right-b.left+6)+'px';
@@ -939,14 +939,26 @@ function camFull(cell,on){
     cell._pos=[cell.style.gridColumn, cell.style.gridRow]; }
   cell._full=on; cell.classList.toggle('camfull',on);
   if(on) camFullPos(cell,g); else if(cell._pos){ cell.style.gridColumn=cell._pos[0]; cell.style.gridRow=cell._pos[1]; }
+  camFullX(cell); camZoomMark();
   cell.querySelectorAll('img.camimg.on').forEach(camCrop); camPillsDodge(cell);
   return true;
 }
+// Grosse Kamera wie ein Blatt: eigener Schliessen-Kreis oben rechts; das Dashboard-✕
+// ist solange ausgeblendet (sonst wirkt es wie "Kamera schliessen").
+function camFullX(cell){
+  const fr=cell.querySelector('.sv-cam-frame'); if(!fr) return;
+  let x=fr.querySelector(':scope>.camx');
+  if(cell._full&&!x){ x=document.createElement('button'); x.type='button'; x.className='camx';
+    x.setAttribute('aria-label',dsT('Schließen')); fr.appendChild(x); }   // Klick geht an den Zellen-Handler: verkleinert
+  if(x) x.hidden=!cell._full;
+}
+function camZoomMark(){ el('saver').classList.toggle('camzoom', !!document.querySelector('#svGrid .svw.camfull')); }
 function camFullBind(cell){
-  if(cell._fullOn) return; cell._fullOn=true;
-  cell.addEventListener('click',e=>{
-    if(e.target.closest('.campill')||(typeof justLeftSaver==='function'&&justLeftSaver())) return;
-    if(camFull(cell,!cell._full)) e.stopPropagation(); });   // umgeschaltet: nicht als "Dashboard schliessen" werten
+  if(!cell._fullOn){ cell._fullOn=true;
+    cell.addEventListener('click',e=>{
+      if(e.target.closest('.campill')||(typeof justLeftSaver==='function'&&justLeftSaver())) return;
+      if(camFull(cell,!cell._full)) e.stopPropagation(); }); }   // umgeschaltet: nicht als "Dashboard schliessen" werten
+  camFullX(cell);   // nach Neuaufbau des Inhalts: Schliessen-Kreis wieder anlegen
 }
 function camFullOff(){ document.querySelectorAll('.svw.camfull').forEach(c=>camFull(c,false)); }
 // Wischgesten + erster Tipp nach Display-aus/Nacht nur zum Aufwecken.
@@ -966,6 +978,7 @@ el('saver').addEventListener('pointerup', e=>{
   if(Math.max(ax,ay) < 1.5*Math.min(ax,ay)) return;           // keine klare Richtung
   const dir = ax>ay ? (dx<0?'left':'right') : (dy<0?'up':'down');
   _svSwallow=true;                                            // folgenden click nicht als Tipp werten
+  if(document.querySelector('#svGrid .svw.camfull')){ camFullOff(); return; }   // grosse Kamera: Wischen verkleinert sie, wie ein Blatt
   if(saverExit(dir)){ hideSaver(); resetIdle(); }
 }, true);
 el('saver').addEventListener('click', e=>{
