@@ -246,12 +246,13 @@ class AudioEventClient:
           - 5xx, 408, 429, Zeitlimit, Verbindungsfehler heissen nur "gerade
             nicht" -> der bisherige Wert bleibt (None = unklar, run() prueft
             spaeter erneut).
-          - 401/403 und Weiterleitungen (3xx, werden nicht verfolgt) -> unklar
-            (None), auch eine fruehere Freigabe wird verworfen: eine verlangte
-            Anmeldung ist kein Nachweis fuer erlaubte Direktbefehle.
-          - Jede andere Antwort -> nicht gekoppelt (False). Nachbauten und
-            Musikserver Gen 1 antworten nicht einheitlich (auch 404, leer),
-            deshalb kein strengeres Kriterium."""
+          - Jeder andere Status ausser 200 (401/403, 3xx - werden nicht
+            verfolgt -, 404, 204 ...) -> unklar (None), auch eine fruehere
+            Freigabe wird verworfen: das ist kein Nachweis fuer erlaubte
+            Direktbefehle. Befehle laufen dann sicher ueber den Miniserver
+            (0.21.12 schickte sie bei 404 ungeprueft an 7091, wo ein
+            gekoppelter Audioserver sie verwarf).
+          - Nur HTTP 200 ohne Kopplungstext -> nicht gekoppelt (False)."""
         if self.paired is True:
             return
         try:
@@ -267,7 +268,8 @@ class AudioEventClient:
         elif status >= 500 or status in self.STATUS_UNKLAR:
             self._kopplung_unklar(f"HTTP {status}")
             return
-        elif status in (401, 403) or 300 <= status < 400:
+        elif status != 200:
+            # 401/403, 3xx, 404, 204 ...: kein Nachweis fuer erlaubte Direktbefehle
             self.paired = None
             self._kopplung_unklar(f"HTTP {status}")
             return

@@ -316,6 +316,7 @@
   .svw-camsw .sv-cam-frame{flex:1;min-height:0;}
   .svw-camsw .camimg{opacity:0;transition:opacity .15s;} .svw-camsw .camimg.on{opacity:1;}
   /* Statischer Ladeplatzhalter: keine Animation, keine zusaetzlichen Streams. */
+  .svw.camfull{z-index:5;}   /* Kamera-Widget gross: liegt ueber dem ganzen Raster */
   .camskel{display:none;position:absolute;inset:0;place-content:center;justify-items:center;gap:10px;background:var(--tile);color:var(--ink);pointer-events:none;}
   .camloading>.camskel{display:grid;}
   .camskel svg{width:44px;height:44px;opacity:.18;}

@@ -578,6 +578,7 @@ function renderLayout(g, items, sd, place, camsOn){
     if(!cell){ cell=document.createElement('div'); cell.className='svw svw-'+it.type+'-cell'; cell.dataset.k=key; g.appendChild(cell); }
     const p=place?place(it):{c:it.x,r:it.y};
     cell.style.gridColumn=(p.c+1)+' / span '+it.w; cell.style.gridRow=(p.r+1)+' / span '+it.h;
+    if(cell._full){ cell._pos=[cell.style.gridColumn, cell.style.gridRow]; camFullPos(cell,g); }
     cell.classList.toggle('big', it.w*it.h>=4);
     cell.dataset.sz=it.w+'x'+it.h;
     cell._it=it; cell._sd=sd;
@@ -595,6 +596,7 @@ function renderLayout(g, items, sd, place, camsOn){
         cell._tileIt=nt; }
       if(it.type==='intercom' && camsOn) svStartCams(cell);
       if(it.type==='camera' && camsOn) camSwStart(cell);
+      if(it.type==='camera') camFullBind(cell);
       if(it.type==='status') stBind(cell);
       if(it.type==='weather') wxFit(cell);
       if(it.type==='quick') qsBind(cell);
@@ -925,6 +927,28 @@ function camPillsDodge(cell){
   });
 }
 function svStopCams(){ document.querySelectorAll('#svGrid .svw-cam img').forEach(camStop); }
+// Kamera-Widget kleiner als das Raster: Antippen zieht es ueber das ganze Raster
+// (Shelly 4x2), erneutes Antippen zurueck. Gleicher Stream, kein Neuaufbau.
+function camGridSize(g){ const cs=getComputedStyle(g), n=v=>v&&v!=='none'?v.trim().split(/\s+/).length:1;
+  return {c:n(cs.gridTemplateColumns), r:n(cs.gridTemplateRows)}; }
+function camFullPos(cell,g){ const s=camGridSize(g); cell.style.gridColumn='1 / span '+s.c; cell.style.gridRow='1 / span '+s.r; }
+function camFull(cell,on){
+  const g=cell.parentElement, it=cell._it;
+  if(!g||!it) return false;
+  if(on){ const s=camGridSize(g); if(it.w>=s.c&&it.h>=s.r) return false;   // fuellt das Raster schon
+    cell._pos=[cell.style.gridColumn, cell.style.gridRow]; }
+  cell._full=on; cell.classList.toggle('camfull',on);
+  if(on) camFullPos(cell,g); else if(cell._pos){ cell.style.gridColumn=cell._pos[0]; cell.style.gridRow=cell._pos[1]; }
+  cell.querySelectorAll('img.camimg.on').forEach(camCrop); camPillsDodge(cell);
+  return true;
+}
+function camFullBind(cell){
+  if(cell._fullOn) return; cell._fullOn=true;
+  cell.addEventListener('click',e=>{
+    if(e.target.closest('.campill')||(typeof justLeftSaver==='function'&&justLeftSaver())) return;
+    if(camFull(cell,!cell._full)) e.stopPropagation(); });   // umgeschaltet: nicht als "Dashboard schliessen" werten
+}
+function camFullOff(){ document.querySelectorAll('.svw.camfull').forEach(c=>camFull(c,false)); }
 // Wischgesten + erster Tipp nach Display-aus/Nacht nur zum Aufwecken.
 let _svSwipe=null, _svSwallow=false, _screenWasOff=false;
 function nightDimmed(){ return !!(nightEl && parseFloat(nightEl.style.opacity||'0')>0); }

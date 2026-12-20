@@ -1,4 +1,4 @@
 # Einmal-Tests
 
-Pruefskripte fuer einzelne Versionen (0.21.1 Vorabversion, 0.21.3 Kamera-Skeleton, 0.21.4 iPad-Layout).
+Pruefskripte fuer einzelne Versionen (0.21.1 Vorabversion, 0.21.3 Kamera-Skeleton, 0.21.4 iPad-Layout, 0.21.13 Audioserver-Kopplung und Audio-/Kamera-Bedienung).
 Laufen nicht im Quickcheck; nur als Vorlage aufbewahrt. Laufende Pruefungen: `qa/quickcheck/`, Umbau: `qa/golden/`.

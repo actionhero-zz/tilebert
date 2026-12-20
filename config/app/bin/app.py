@@ -1615,11 +1615,10 @@ class App:
                     return "200" if ok else None
             if pid is not None and not cmd.startswith("roomfav/get") and direct_ok:
                 backend = dienste.audio._audio_backend_for(self, uuid)
-                if backend:
-                    ok = await backend.command(pid, cmd)
-                    return "200" if ok else None
-                log.warning("AudioZone-Befehl ohne Audio-Backend (uuid=%s, cmd=%s)", uuid, cmd)
-                return None
+                if backend and await backend.command(pid, cmd):
+                    return "200"
+                # Direktkanal nicht erreichbar: ueber den Miniserver statt Befehl verlieren
+                log.warning("AudioZone-Befehl direkt nicht gesendet, weiter ueber Miniserver (uuid=%s, cmd=%s)", uuid, cmd)
             # Miniserver: gekoppelte Zonen (Transport + roomfav-Fallback),
             # unbekannter Kopplungsstatus, roomfav/get und Nicht-Audio-Befehle.
             code, _ = await miniserver._ms_jdev(self, f"sps/io/{uuid}/{cmd}")

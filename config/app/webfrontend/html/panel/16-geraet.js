@@ -561,6 +561,7 @@ function hideSaver(){
   presMute();
   const wasOn=!el('saver').classList.contains('hidden');
   el('saver').classList.add('hidden'); svCover();
+  camFullOff();           // grosse Kamera beim naechsten Oeffnen wieder in ihrer Kachel
   stopScreensaverCam();   // MJPEG-Stream sofort stoppen, sobald der Screensaver weg ist (spart Bandbreite/CPU)
   svStopCams();
   // Zurueck am Panel: Kamerabilder neu aufbauen. ERST nach dem Stoppen des
