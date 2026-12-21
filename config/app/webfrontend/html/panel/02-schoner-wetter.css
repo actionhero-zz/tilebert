@@ -335,6 +335,9 @@
   /* Kamera-Widget: Pillen zum Durchschalten oben rechts, Name unten links */
   .svw-camsw .sv-cam-frame{flex:1;min-height:0;}
   .svw-camsw .camimg{opacity:0;transition:opacity .15s;} .svw-camsw .camimg.on{opacity:1;}
+  /* Kamerabild ohne Quelle (angehalten, Einzelbild unterwegs), noch ohne erstes Bild oder mit Ladefehler: nicht als
+     "Bild defekt"-Symbol mit Rahmen zeichnen, dahinter liegt der Ladeplatzhalter bzw. die Statuszeile */
+  .sv-cam-img:not([src]),.sv-cam-img[src=""],img[data-camid]:not([src]),img[data-camid][src=""],img.camleer{visibility:hidden;}
   /* Statischer Ladeplatzhalter: keine Animation, keine zusaetzlichen Streams. */
   .svw.camfull{z-index:5;}   /* Kamera-Widget gross: liegt ueber dem ganzen Raster */
   /* Eis-Effekt: beim Kamerawechsel scheinen die Kacheln dahinter nur verwischt durch (lite: deckend, ohne Filter) */

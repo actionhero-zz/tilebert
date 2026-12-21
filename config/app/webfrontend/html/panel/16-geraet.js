@@ -58,17 +58,18 @@ function camStream(img, src, reconnectH, onErr, onOk){
   img._camLoad=load;
   // Fehler: neuer Versuch nach 8 s, bei Dauerausfall wachsend bis 60 s; bei
   // ausgeblendeter Seite gar nicht (die Rueckkehr ans Panel baut ohnehin neu auf).
-  img.onerror=()=>{ img._camSeq=null; if(onErr) onErr(); clearTimeout(img._camRetry);
+  img.onerror=()=>{ img._camSeq=null; img.classList.add('camleer'); if(onErr) onErr(); clearTimeout(img._camRetry);
     img._camFails=(img._camFails||0)+1;
     const wait=Math.min(60000, CAM_RETRY_MS*Math.pow(2, img._camFails-1));
     img._camRetry=setTimeout(function again(){ if(!img.isConnected) return;
       if(document.hidden||CAM_DARK){ img._camRetry=setTimeout(again, 5000); return; } load(); }, wait); };
-  img.onload=()=>{ img._camFails=0; if(onOk) onOk();
+  img.onload=()=>{ img._camFails=0; img.classList.remove('camleer'); if(onOk) onOk();
     // Einzelbild-Modus: naechstes Bild nach `tick`, bei ausgeblendeter Seite pausieren
     if(single) img._camTick=setTimeout(function next(){ if(!img.isConnected||!img._camLoad) return;
       if(document.hidden||CAM_DARK){ img._camTick=setTimeout(next, 2000); return; }
       camFetch(img, src+'&single=1&_t='+Date.now()); }, tick); };
   camImgs.add(img);
+  img.classList.add('camleer');   // bis zum ersten Bild unsichtbar (kein Lade-/Fehlersymbol des Browsers)
   load();
   if(_camNight) camStills();   // neu gezeichnete Kamera waehrend der Nachtsperre: Hinweis gleich zeigen
 }
@@ -100,7 +101,7 @@ function camFetchStop(img){
 }
 function camStop(img){ if(!img) return;
   clearTimeout(img._camRetry); clearTimeout(img._camCycle); clearTimeout(img._camTick);
-  img.onerror=null; img.onload=null; img._camLoad=null; camFetchStop(img); img.src=''; camImgs.delete(img); }
+  img.onerror=null; img.onload=null; img._camLoad=null; camFetchStop(img); img.src=''; img.classList.remove('camleer'); camImgs.delete(img); }
 // Alle noch angezeigten Streams neu aufbauen (entfernte Bilder vergessen).
 // Aus dem DOM entfernte Bilder (Neuaufbau der Seite, Widget weg) laden ihren
 // MJPEG-Stream sonst weiter, bis der Browser sie irgendwann aufraeumt - auf dem
