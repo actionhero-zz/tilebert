@@ -153,6 +153,8 @@ $('#cal_save').onclick=async()=>{
 
 // ---- Panels (alle Anzeigegeraete: Agent, Kiosk-App, Browser) ----
 let PANEL_IDS=[];
+// Waehlbare Panels: Stand dieser Seite (auch gerade angelegte), vor dem Laden die Liste vom Server
+function panelIds(){ const l=Object.keys(PANELS||{}).filter(pOwn); return l.length?l:PANEL_IDS.slice(); }
 let DEV={};            // Panel-Name -> {auto, modes:[[modus,profil],...], display}  (Arbeitskopie)
 const DEV_OPEN=new Set(), DEV_NEW=new Set();   // aufgeklappte / neu erkannte Geraete (Sitzung)
 let DEV_POLLED=false;   // erst ab dem 2. Abruf gilt ein Name als "neu erkannt"
@@ -340,7 +342,7 @@ function mzRender(){
     b.innerHTML='<p class="wzq">'+T('Welches Panel bei welchem Modus?')+'</p><div class="mztable">'+
       MZ.modes.map(m=>'<div class="mzrow"><span><b>'+esc(T(m.label))+'</b> <code>'+esc(m.key)+'</code></span>'+
         '<select class="mzprof" data-mzk="'+esc(m.key)+'"><option value="">'+T('nichts ändern')+'</option>'+
-        PANEL_IDS.map(id=>'<option value="'+esc(id)+'"'+(m.profile===id?' selected':'')+'>'+esc((PANELS[id]||{}).title||id)+'</option>').join('')+'</select></div>').join('')+'</div>'+
+        panelIds().map(id=>'<option value="'+esc(id)+'"'+(m.profile===id?' selected':'')+'>'+esc((PANELS[id]||{}).title||id)+'</option>').join('')+'</select></div>').join('')+'</div>'+
       '<div class="wznote">'+T('Bei „nichts ändern“ schaltet dieser Modus die Geräte nicht um.')+'</div>';
   } else {
     const lines=MZ.modes.map(m=>'http://'+location.host+'/api/mode/'+m.key).join('\n');
@@ -604,7 +606,7 @@ function gdHTML(n){
   const sel=(k,opts)=>'<select data-gk="'+k+'" data-gt="num">'+opts+'</select>';
   // Panel
   const pcur=(DEVD[n]&&'panel' in DEVD[n])?(DEVD[n].panel||''):(l.profile||(((P.prefs||{}).panel))||'');
-  const ids=PANEL_IDS.slice(); if(pcur&&ids.indexOf(pcur)<0) ids.push(pcur);
+  const ids=panelIds(); if(pcur&&ids.indexOf(pcur)<0) ids.push(pcur);
   h+='<div class="gdgrid"><div class="gdmain"><div class="gds"><h3>'+T('Panel')+'</h3>'+
     gr(T('Panel'),'','<select data-gk="panel" data-gt="str">'+(pcur?'':'<option value="" selected>'+T('(Standard)')+'</option>')+
       ids.map(id=>'<option value="'+esc(id)+'"'+(id===pcur?' selected':'')+'>'+esc(gdPanelTitle(id))+'</option>').join('')+'</select>')+'</div>';
@@ -858,7 +860,7 @@ $('#dev_save').onclick=async()=>{
 function fillAudioPanels(){
   const sel=$('#at_panel'); if(!sel) return;
   sel.innerHTML='<option value="">'+T('Alle Panels')+'</option>'+
-    PANEL_IDS.map(id=>'<option value="'+esc(id)+'">'+esc(id)+'</option>').join('');
+    panelIds().map(id=>'<option value="'+esc(id)+'">'+esc(id)+'</option>').join('');
 }
 $('#at_send').onclick=async()=>{
   const panel=$('#at_panel').value;
@@ -888,8 +890,8 @@ function npLan(){ const w=$('#np_lanwarn'), v=($('#np_server').value||'').trim()
 function npServerAddr(){ if(!npLocalHost(location.host)) return location.host; const v=(($('#np_server')||{}).value||'').trim(); return npServerOk(v)?v:''; }
 function fillNewPanel(){
   const srv=$('#np_server'); if(srv && !srv.value && !npLocalHost(location.host)) srv.value=location.host;
-  const sel=$('#np_panel'); if(sel){ const cur=sel.value, ids=Array.from(new Set(PANEL_IDS.concat(Object.keys(PANELS||{}))));
-    sel.innerHTML='<option value="">'+T('(Standard)')+'</option>'+ids.filter(p=>p!=='__global__').map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('');
+  const sel=$('#np_panel'); if(sel){ const cur=sel.value, ids=panelIds();
+    sel.innerHTML='<option value="">'+T('(Standard)')+'</option>'+ids.map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('');
     if(cur) sel.value=cur; }
   npLan();
 }
@@ -901,7 +903,8 @@ function npUrl(){
 }
 function npIos(){
   if(NP_KIND!=='ios') return;
-  const u=npUrl(), o=$('#np_out'); o.textContent=u||T('Server-Adresse fehlt.'); o.hidden=false; $('#np_copyrow').hidden=!u;
+  const u=npUrl(), o=$('#np_out'); o.textContent=u?decodeURIComponent(u):T('Server-Adresse fehlt.');   // lesbar zum Abtippen (Küche statt K%C3%BCche)
+  o.hidden=false; $('#np_copyrow').hidden=!u;
 }
 function npNameOk(name){ if(name && !/^[\p{L}\p{N} _.-]+$/u.test(name)){ flash($('#np_toast'),T('Der Name darf nur Buchstaben, Ziffern, Leerzeichen sowie - _ . enthalten.'),false); return false; } return true; }
 function npLinuxCmd(){
@@ -953,7 +956,7 @@ document.querySelectorAll('.nptile').forEach(b=>b.onclick=()=>npShow(b.dataset.n
 $('#np_back').onclick=()=>npShow('');
 ['#np_name','#np_panel','#np_server'].forEach(i=>{ $(i).addEventListener('input',()=>{ npIos(); npLan(); }); $(i).addEventListener('change',npIos); });
 $('#np_go').onclick=()=>{ if(NP_KIND==='linux') npLinuxCmd(); else if(NP_KIND==='android') npAndroid(); };
-$('#np_copy').onclick=()=>{ copyText($('#np_out').textContent)   // mit Ersatzweg fuer http im LAN
+$('#np_copy').onclick=()=>{ copyText(NP_KIND==='ios'?npUrl():$('#np_out').textContent)   // mit Ersatzweg fuer http im LAN
   .then(()=>flash($('#np_toast'),T('Kopiert'),true))
   .catch(()=>flash($('#np_toast'),T('Kopieren nicht möglich. Markiere den Text und kopiere ihn von Hand.'),false)); };
 $('#np_goto').onclick=()=>goTo('devices','list');

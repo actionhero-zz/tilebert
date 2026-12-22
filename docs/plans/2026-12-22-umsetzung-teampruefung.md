@@ -45,6 +45,8 @@ Alle vier Punkte gab es schon vor 0.21.18. **Erledigt mit 0.21.19**, zusammen mi
 - Präsenzmelder: Kachel zeigt nur den Loxone-Text („Aus / Gesperrt“), die Detailseite „Präsenz aktiv“. Kachel: „Anwesend“/„Abwesend“ zuerst, Loxone-Text dahinter.
 - NFC Code Touch: Fünf Ausgänge in einer Reihe, lange Namen laufen aus der Taste (960 × 480 und Handy). Umbrechen auf zwei Reihen oder Schrift anpassen.
 
+- **Offen, in 0.21.22:** NFC-Tasten am Handy (411 px): „Postbotenfunktion“ läuft noch 7 px über den Rand. Bis 440 px Breite zwei statt drei Tasten je Reihe.
+
 ## Paket 1: Nichts schaltet aus Versehen
 - **Nutzen:** Wischen über eine Taste schaltet nichts. Ein Doppeltipp an der Alarmanlage kehrt den eigenen Befehl nicht um. Ein Tipp in dem Moment, in dem ein Alarm erscheint, trifft keine Alarmtaste.
 - **Umfang:** S1, S2 (beide Richtungen), M32, E8. Nicht dazu: 1 s Halten; Halten-Tasten; Regler, −/+ und Lautstärke (reagieren weiter beim Aufsetzen).

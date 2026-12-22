@@ -5,6 +5,7 @@ function ntPark(){ const c=$('#ntCard'), st=$('#ntStash'); if(c&&st&&c.parentNod
 function setRubric(r){
   ntPark();
   rubric=r;
+  if(r!=='overview') metaNachladen();   // Seite war schon vor der ersten Miniserver-Verbindung offen
   if(typeof checkUpdate==='function') checkUpdate();   // Update-Hinweis bei jedem Seitenwechsel auffrischen
   document.querySelectorAll('.rub').forEach(b=>{ const on=b.dataset.rub===(r==='global'?'settings':r); b.classList.toggle('active',on); if(on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });   // Alle Panels (Rubrik global) liegt unter System
   const ov=r==='overview', pc=r==='pconf'||r==='global';   // global = System → Alle Panels
@@ -20,14 +21,15 @@ function setRubric(r){
   else if(pc){ renderEditor(); }
   else { renderSubtabs(); showSub(getSub()); }
 }
-// Eine Speicherleiste fuer Panels, System und Geraete. Nicht auf der Startseite und nicht auf
-// Reitern ohne speicherbare Felder (NAV nosave), dort nur solange etwas ungespeichert ist.
+// Eine Speicherleiste fuer Panels, System und Geraete. Auf der Startseite und auf Reitern ohne
+// speicherbare Felder (NAV nosave) nur, solange etwas ungespeichert ist (z. B. Panel entfernt).
 function saveBarVis(){ const sb=$('#savebar'); if(!sb) return;
   const nk={settings:'system',global:'system',devices:'devices',pconf:'panel'}[rubric];
   const t=nk&&(NAV[nk]||[]).find(t=>t.k===(rubric==='global'?'panels':getSub()));
   // Rueckmeldung ("Gespeichert") steht in der Leiste: erst ausblenden, wenn der Hinweis weg ist
   const ts=$('#toast'), toastOn=!!(ts&&ts.classList.contains('show'));
-  sb.hidden=!!(rubric==='overview'||(t&&t.nosave&&!(dirty||SECT_DIRTY.size)&&!toastOn)); }
+  sb.hidden=!!((rubric==='overview'||(t&&t.nosave))&&!(dirty||SECT_DIRTY.size)&&!toastOn);
+  document.body.classList.toggle('mitleiste',!sb.hidden); }   // Hinweise (.snack) stehen ueber der Leiste
 // Hinweis ein-/ausgeblendet -> Sichtbarkeit der Leiste neu bestimmen
 { const ts=$('#toast'); if(ts&&typeof MutationObserver!=='undefined')
     new MutationObserver(()=>saveBarVis()).observe(ts,{attributes:true,attributeFilter:['class']}); }

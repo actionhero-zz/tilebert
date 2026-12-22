@@ -138,6 +138,7 @@
   }
   /* 8) Ein Link-Stil: Petrol, ohne Unterstreichung, beim Zeigen unterstrichen */
   a,.gdlink,.ovlnk,.gchg{color:var(--sel);text-decoration:none;}
+  .ovneu{justify-self:start;align-self:flex-start;margin:-8px 0 0 30px;min-height:32px;text-align:left;}   /* gehoert zum Schritt darueber */
   a:hover,.ovlnk:hover,.gdlink:hover{text-decoration:underline;text-underline-offset:3px;}
   .gchg{text-decoration:none;}
   /* 9) Auswahl = Petrol (--sel), Schalter = --prim (an/aus). Auswahlmarken in Listen auf --sel */

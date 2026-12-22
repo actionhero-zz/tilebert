@@ -1,6 +1,7 @@
 """HTTP: Konfiguration (Profile, Design, Bausteintypen, Raster, Hintergrund). Aus webvisu.py verschoben."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import TYPE_CHECKING
@@ -37,6 +38,23 @@ from pruefen import (
 
 if TYPE_CHECKING:
     from app import App
+
+
+def konf_rev(app) -> str:
+    """Stand von Panels und gemeinsamem Design als kurze Pruefsumme. Ohne Geraete: die
+    schreibt der Server laufend selbst, sonst kaeme die Rueckfrage grundlos."""
+    t = app.theme or {}
+    roh = json.dumps([app.panels, t.get("ui"), t.get("categories")], sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha1(roh.encode("utf-8")).hexdigest()[:16]
+
+
+def _konflikt(app, data: dict) -> web.Response | None:
+    """Speichern auf veraltetem Stand (anderes Fenster war schneller) -> 409 statt still zu
+    ueberschreiben. Ohne rev (alte Seite, bewusst "trotzdem") wird wie bisher gespeichert."""
+    rev = data.get("rev")
+    if not rev or rev == konf_rev(app):
+        return None
+    return web.json_response({"ok": False, "konflikt": True, "error": "Die Konfiguration wurde inzwischen an anderer Stelle geändert."}, status=409)
 
 
 async def api_meta(request: web.Request) -> web.Response:
@@ -97,6 +115,7 @@ async def api_meta(request: web.Request) -> web.Response:
             "iconUrl": app._icon_url(app.rooms[ru].get("image")), "room": True}
            for ru in app.rooms_with],
         "panels": panels,
+        "rev": konf_rev(app),
         "devices": dienste.geraete._devices_export(app.devices),
         "wsDevices": sorted({d for d in app.conn_dev.values() if d}),
         "theme": {"ui": {k: v for k, v in (app.theme.get("ui") or {}).items()
@@ -115,6 +134,8 @@ async def api_save_panels(request: web.Request) -> web.Response:
     panels = data.get("panels")
     if not isinstance(panels, dict):
         return web.json_response({"ok": False, "error": "Feld 'panels' fehlt"}, status=400)
+    if (k := _konflikt(app, data)) is not None:
+        return k
     clean = _sanitize_panels(panels)
     # Was der Server nicht uebernimmt, meldet er (Konfigurator zeigt es an),
     # statt es still zu verlieren.
@@ -128,7 +149,7 @@ async def api_save_panels(request: web.Request) -> web.Response:
     log.info("panels.json gespeichert: %d Profile (%d Panels neu geladen)", len(clean), n)
     if weg:
         log.warning("panels.json: nicht übernommen: %s", "; ".join(weg))
-    return web.json_response({"ok": True, "count": len(clean), "reloaded": n, "verworfen": weg})
+    return web.json_response({"ok": True, "count": len(clean), "reloaded": n, "verworfen": weg, "rev": konf_rev(app)})
 
 
 async def api_save_theme(request: web.Request) -> web.Response:
@@ -141,6 +162,8 @@ async def api_save_theme(request: web.Request) -> web.Response:
     ui = data.get("ui")
     if not isinstance(ui, dict):
         return web.json_response({"ok": False, "error": "Feld 'ui' fehlt"}, status=400)
+    if (k := _konflikt(app, data)) is not None:
+        return k
     clean = _sanitize_theme_ui(ui)
     cats = data.get("categories")
     clean_cats = _sanitize_categories(cats) if isinstance(cats, dict) else None
@@ -151,7 +174,7 @@ async def api_save_theme(request: web.Request) -> web.Response:
     n = await verteilung._push(app, {"t": "reload"})   # offene Panels sofort neu laden
     log.info("theme.json (globale Darstellung%s) gespeichert (%d Panels neu geladen)",
              " + Kategorie-Farben" if clean_cats is not None else "", n)
-    return web.json_response({"ok": True, "reloaded": n})
+    return web.json_response({"ok": True, "reloaded": n, "rev": konf_rev(app)})
 
 
 async def api_types(request: web.Request) -> web.Response:

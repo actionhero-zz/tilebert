@@ -230,10 +230,11 @@ function pwBuild(id){
 async function pwPost(id,p){
   if(SAVE_RUN) await SAVE_RUN.catch(()=>{});
   const src=SAVED_SNAP||PANELS, panels={};
-  Object.keys(src).forEach(k=>{ if(k!=='__global__'&&!P_RESERVED.has(k)) panels[k]=src[k]; });
+  // Ein Standard-Panel, das der Server nicht kennt, bleibt draussen: sonst stellte der Assistent die Wand von 3x3 auf 2x2 um
+  Object.keys(src).forEach(k=>{ if(k!=='__global__'&&!P_RESERVED.has(k)&&!(k==='default'&&DEFAULT_ERFUNDEN)) panels[k]=src[k]; });
   panels[id]=p;
   SAVE_DEPTH++;
-  try{ const r=await fetch('/api/panels',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({panels})}); return await r.json(); }
+  try{ return await konfPost('/api/panels',{panels}); }
   finally{ SAVE_DEPTH--; }
 }
 async function pwCreate(){
@@ -555,7 +556,7 @@ async function msSave(force){
     const r=await fetch('/api/settings/miniserver',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
     if(j.ok&&j.connected===false){ saved=true; flash($('#ms_toast'),T('Gespeichert, aber nicht verbunden.')+' '+T(String(j.warning||'').replace(/[.\s]+$/,''))+'.'+msProtoText(j.proto),false); if((SECT_GEN.ms||0)===g0) SECT_DIRTY.delete('ms'); saveInfo(); loadSettings(); }   // gespeichert (nur nicht verbunden)
-    else if(j.ok){ flash($('#ms_toast'),T('Verbunden. {n} Bausteine gefunden.').replace('{n}',j.nControls)+msProtoText(j.proto),true); $('#ms_pass').value=''; loadSettings(); }
+    else if(j.ok){ flash($('#ms_toast'),T('Verbunden. {n} Bausteine gefunden.').replace('{n}',j.nControls)+msProtoText(j.proto),true); $('#ms_pass').value=''; loadSettings(); metaNachladen(); }
     else if(j.canForce){   // Pruefung fehlgeschlagen: nichts gespeichert, auf Wunsch trotzdem
       flash($('#ms_toast'),T('Nicht gespeichert.')+' '+T(String(j.error||'').replace(/[.\s]+$/,''))+'.'+msProtoText(j.proto),false);
       $('#ms_force').hidden=false;

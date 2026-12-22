@@ -196,12 +196,43 @@ const navSub=at=>at.slice(at.indexOf(':')+1);
 const PCONF_TABS=navBar('pconf').map(x=>({k:navSub(x.at),label:x.label}));
 const DEV_TABS=navBar('devices').map(x=>({k:navSub(x.at),label:x.label}));
 
+// Stand, auf dem diese Seite aufbaut (Server: konf_rev). Nur hier und nach eigenem Speichern
+// setzen - wer ihn nebenbei auffrischt, ueberschreibt Aenderungen aus anderen Fenstern wieder still.
+let KONF_REV='';
+// Speichern von Panels/Design. Hat inzwischen ein anderes Fenster gespeichert (409): nachfragen.
+async function konfPost(url,body){
+  const post=async rev=>{ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rev?{...body,rev}:body)}); return r.json(); };
+  let j=await post(KONF_REV);
+  if(j&&j.konflikt){
+    if(!(await dlgAsk(T('Trotzdem speichern?'),T('Die Konfiguration wurde inzwischen in einem anderen Fenster geändert. Trotzdem speichern überschreibt diese Änderungen. Wenn du die Seite neu lädst, siehst du den neuen Stand.'),T('Trotzdem speichern'),true)))
+      return {ok:false,konflikt:true,error:T('Deine Änderungen sind noch da.')};
+    j=await post(''); }
+  if(j&&j.rev) KONF_REV=j.rev;
+  return j;
+}
+// Standard-Panel, das der Server noch nicht kennt: hier nur vorgeschlagen. Es wird erst
+// gespeichert, wenn der Nutzer es aendert - sonst stellte schon ein neues Panel die Wand um.
+let DEFAULT_ERFUNDEN=false;
+function defaultVorschlag(){ return {title:'tilebert', tabs:defaultTabs(), rooms:[], cats:[], ui:{grid:2}, states:{}}; }   // frische Installation: 2x2 als Standard
+function defaultUngespeichert(){ return DEFAULT_ERFUNDEN && !!SAVED_SNAP && stable(PANELS.default)===stable(SAVED_SNAP.default); }
+// Kam die Seite vor der ersten Verbindung zum Miniserver, fehlen ihr alle Bausteine: nachholen.
+let META_LAEDT=false;
+async function metaNachladen(){
+  if(META_LAEDT||!META||(META.controls||[]).length) return; META_LAEDT=true;
+  try{ const m=await (await fetch('/api/meta')).json();
+    if((m.controls||[]).length){ META=m;   // KONF_REV bleibt: PANELS bauen weiter auf dem alten Stand auf
+      if(DEFAULT_ERFUNDEN&&!dirty){ PANELS.default=defaultVorschlag(); snapSaved(); tbReset(); }
+      if(LAST_DEVS) renderDeviceList(LAST_DEVS);
+      alRender(); renderList(); if(rubric==='pconf'||rubric==='global'||rubric==='overview') setRubric(rubric); } }catch(e){}
+  META_LAEDT=false;
+}
+
 async function load(){
   const h0=location.hash;   // Direktlink lesen, bevor die Startseite den Hash ueberschreibt
-  const r = await fetch('/api/meta'); META = await r.json();
+  const r = await fetch('/api/meta'); META = await r.json(); KONF_REV=META.rev||'';
   if(typeof LAST_DEVS!=='undefined' && LAST_DEVS && typeof renderDeviceList==='function') renderDeviceList(LAST_DEVS);   // Geraeteliste kam vor META: Gerätetypen nachziehen
   PANELS = pDict(JSON.parse(JSON.stringify(META.panels||{})));
-  if(!PANELS.default) PANELS.default = {title:'tilebert', tabs:defaultTabs(), rooms:[], cats:[], ui:{grid:2}, states:{}};   // frische Installation: 2x2 als Standard
+  DEFAULT_ERFUNDEN=!PANELS.default; if(DEFAULT_ERFUNDEN) PANELS.default=defaultVorschlag();
   PANELS.__global__ = {title:'Global (alle Panels)', ui: JSON.parse(JSON.stringify((META.theme||{}).ui||{})),
                        catColors: JSON.parse(JSON.stringify((META.theme||{}).categories||{})), __global:true};
   // Frueher separate Textfarbe fuer Kachelnamen - jetzt Design-Farbe "Schrift"
@@ -383,7 +414,7 @@ function renderOverview(){
   if(done<must.length)
     setup='<div class="ovcard ovcheck"><span class="ovk">'+T('Einrichtung')+' · '+done+'/'+must.length+'</span>'+
       '<div class="ovbar" role="progressbar" aria-valuemin="0" aria-valuemax="'+must.length+'" aria-valuenow="'+done+'" aria-label="'+T('Einrichtung')+'"><i style="width:'+pct+'%"></i></div>'+
-      '<div class="ovsteps"><div class="ovgrp">'+must.map(step).join('')+'</div>'+
+      '<div class="ovsteps"><div class="ovgrp">'+must.map((s,i)=>step(s)+(i===1&&ms?'<button type="button" class="ovlnk ovneu" id="ovNeu">'+T('Neues Panel mit Assistent')+' ›</button>':'')).join('')+'</div>'+
       '<div class="ovgrp"><span class="ovk">'+T('Optional')+'</span>'+opt.map(step).join('')+'</div></div></div>';
   else if(optOpen.length&&!OV_OPT_GONE&&!ovOptHidden())
     setup='<div class="ovoptrow" id="ovOpt"><span class="ovk">'+T('Optional')+'</span>'+
@@ -405,6 +436,7 @@ function renderOverview(){
   if(box._h===html && box.querySelector('#ovWarn')){ ovWarnSync(); return; }
   box._h=html; box.innerHTML=html;
   ovWarnSync();
+  const nu=$('#ovNeu'); if(nu) nu.onclick=()=>pwOpen();
   const x=$('#ovOptX'); if(x) x.onclick=()=>{ OV_OPT_GONE=true; ovOptHide(); const r=$('#ovOpt'); if(r) r.remove(); };
 }
 
@@ -450,7 +482,7 @@ async function pollMsStatus(){
     try{ MSST=await (await fetch('/api/msstatus')).json(); }catch(e){ MSST=null; }
     const n=$('#ovMsLink'); if(n) n.innerHTML=msLinkText(); const w=$('#ovMsWhy'); if(w) w.innerHTML=msWhyText();
     const m=$('#ovMsMon'); if(m){ const h=msMonHTML(); if(m._h!==h){ m._h=h; m.innerHTML=h; } }
-    ovWarnSync();
+    ovWarnSync(); if(MSST&&MSST.up) metaNachladen();
   }
   setTimeout(pollMsStatus,10000);
 }
@@ -467,7 +499,7 @@ async function syncPanelLang(lang){
   g.ui=g.ui||{}; if((g.ui.lang||'de')===lang) return;
   g.ui.lang=lang;
   if(SAVED_SNAP&&SAVED_SNAP.__global__){ SAVED_SNAP.__global__.ui=SAVED_SNAP.__global__.ui||{}; SAVED_SNAP.__global__.ui.lang=lang; }   // stille Angleichung zaehlt nicht als Aenderung
-  try{ await fetch('/api/theme',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ui:g.ui, categories:g.catColors||{}})}); }catch(e){}
+  try{ await konfPost('/api/theme',{ui:g.ui, categories:g.catColors||{}}); }catch(e){}
 }
 async function refreshAdmin(){ try{ ADMIN=await (await fetch('/api/admin/status')).json(); }catch(e){} if(rubric==='overview') renderOverview(); }
 async function renderAdminCard(){
@@ -508,6 +540,8 @@ const PAL_KW_PANEL='Ansicht Visu view visualisation', PAL_KW_DEV='Wandpanel Wand
 // Eintraege aus NAV: je Reiter und je Karte (Sprung + Scroll + Markierung), alte Namen als Stichworte (kw)
 const PAL_IC={home:'<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9h12v-9"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',device:'<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M11 17.5h2"/>',panel:'<rect x="3" y="5" width="18" height="14" rx="2.5"/>',grid:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',tab:'<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 9.5h16"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',open:'<path d="M7 17 17 7M9 7h8v8"/>',plus:'<path d="M12 5v14M5 12h14"/>',side:'<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M10 4v16"/>',theme:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z"/>'};
 const palIc=k=>svg(PAL_IC[k]||'');
+// Sicherungen (taeglich, 14 Staende) verwaltet die Pluginseite des LoxBerry
+function pluginSeite(){ return location.protocol+'//'+location.hostname+'/admin/plugins/loxpanelfav/index.cgi'; }
 function palItems(){
   const L=[], rubName={system:T('System'),devices:T('Geräte')}, icon={system:'gear',devices:'device'};
   const kwOf=c=>{ const w=String(c.kw||'').split(/\s+/).filter(Boolean); return w.concat(w.map(x=>T(x))).join(' '); };
@@ -526,6 +560,7 @@ function palItems(){
   L.push({t:T('Speichern'),s:T('Aktion')+' · Strg/⌘ S',ic:'check',go:()=>{ if(dirty||SECT_DIRTY.size) save(); }});
   L.push({t:T('Panel öffnen'),s:T('Aktion'),k:PAL_KW_PANEL,ic:'open',go:()=>window.open(panelUrl(cur),'_blank')});
   L.push({t:T('Panel hinzufügen'),s:T('Aktion'),k:PAL_KW_PANEL,ic:'plus',go:()=>$('#addBtn').click()});
+  L.push({t:T('Sicherungen'),s:T('LoxBerry-Pluginseite'),k:'Backup wiederherstellen früherer Stand restore Sicherung',ic:'open',go:()=>window.open(pluginSeite(),'_blank','noopener')});
   L.push({t:T('Menü ein-/ausklappen'),s:T('Aktion'),ic:'side',go:()=>$('#sideTog').click()});
   [['bunt','Bunt'],['hell','Hell'],['dunkel','Dunkel']].forEach(([k,l])=>L.push({t:T('Farbschema')+': '+T(l),s:T('Aktion'),k:'Theme',ic:'theme',go:()=>{
     const b=document.querySelector('#cfgTheme [data-cth="'+k+'"]'); if(b&&!b.classList.contains('on')) b.click(); }}));

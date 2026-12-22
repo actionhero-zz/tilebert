@@ -155,6 +155,7 @@ Admin = per Passwort geschützt, wenn gesetzt (`_needs_admin` W:10952; Präfixli
 | `/api/mode[/{mode}]` | 9545 | Betriebsmodus von Loxone → Profil je Gerät umschalten (`switch`) |
 | `/api/reload`, `/api/goto`, `/api/notify` | 9936, 9946, 9967 | Panel neu laden / Seite öffnen / Hinweis (aus Loxone) |
 | `/api/testtone`, `/api/testring` | 9990, 10010 | Ton-/Klingeltest |
+| `/api/meta` `rev`, `/api/panels`, `/api/theme` | `routen/konfig.py` `konf_rev` | Stand von Panels und Design (ohne Geräte). Speichern mit veraltetem `rev` → 409 `konflikt`, ohne `rev` wie früher; im Browser nur über `konfPost()` |
 | `/api/tablayout` | 9749 | wirksame Tab-Belegung für Editor-Vorschau |
 | `/icon`, `/loxlib`, `/api/loxicons`, `/cover`, `/mjpeg` | 10325, 10346, 10340, 10380, 10539 | Icons (Miniserver-Proxy), Loxone-Bibliothek, Albumcover, Kamera-MJPEG (`?id=&fps=`) |
 | `/ws` | `ws_handler` 10625 | Panel-WebSocket |

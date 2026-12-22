@@ -93,7 +93,7 @@ function renderTabEditor(){
       '<div class="frame'+(fc.light?' light':'')+'" style="--face:'+esc(fc.face)+';--bezel:'+esc(fc.bezel)+';--bezel-ink:'+esc(fc.bi)+';--tilec:'+esc(fc.tile)+';--ink:'+esc(fc.ink)+';--ink2:'+esc(fc.ink2)+';--dot:'+esc(fc.dot)+'">'+
         '<div class="egrid tbgrid" id="tbGridEd" style="--cell:'+cell+'px;grid-template-columns:'+colT+';grid-template-rows:'+rowT.join(' ')+'">'+cells+ws+'</div></div></div>'+
     '<div class="side">'+tbSideHTML(p)+'</div></div>';
-  const rs=$('#tbReset'); if(rs) rs.onclick=()=>undoable(p, T('Aus Loxone neu gefüllt.'), ()=>{
+  const rs=$('#tbReset'); if(rs) rs.onclick=()=>!(META.controls||[]).length?snack(T('Noch keine Bausteine. Verbinde zuerst den Miniserver.')):undoable(p, T('Aus Loxone neu gefüllt.'), ()=>{
     const lay=tbLay(p,k); delete lay.items; delete lay.removed; if(!lay.label&&!lay.grid) delete p.layouts[k];
     delete tbEff[k]; delete tbLast[k]; tbHist[k]=[]; tbSel=-1; markDirty(); renderTabEditor(); });
   const cl=$('#tbClear'); if(cl) cl.onclick=()=>undoable(p, T('Tab geleert.'), ()=>{
@@ -264,7 +264,8 @@ function tbSideHTML(p){
     '<li>'+T('<b>✕</b> oder <b>Entf</b> entfernt, <b>Strg+Z</b> macht rückgängig.')+'</li>'+
     '<li>'+T('Am Touchscreen Baustein oder Kachel <b>kurz halten</b>, dann ziehen. Wischen scrollt.')+'</li></ol></div>');
   const g=tbGrid(p,tbTab), items=tbEff[tbTab], rows=tbRows(items,g), d=SV_W[it.type]||{};
-  const head='<div class="box tbhead"><b>'+esc(it.type==='tile'?T('Baustein-Kachel'):(d.label?T(d.label):T({room:'Raum-Kachel',cat:'Kategorie-Kachel'}[it.type]||'')))+'</b></div>';
+  const bc=it.type==='tile'&&(META.controls||[]).find(c=>c.uuid===it.uuid), bn=bc?bc.name+(bc.roomName?' · '+bc.roomName:''):'';
+  const head='<div class="box tbhead"'+(bn?' title="'+esc(bn)+'"':'')+'><b>'+esc(it.type==='tile'?(bn||T('Baustein-Kachel')):(d.label?T(d.label):T({room:'Raum-Kachel',cat:'Kategorie-Kachel'}[it.type]||'')))+'</b></div>';
   const size='<div class="seg">'+
     gridSizes(it.type,g,tbTabF()).map(([w,hh])=>'<button data-size="'+w+'x'+hh+'" title="'+w+' '+T('breit')+' × '+hh+' '+T('hoch')+'"'+
       (it.w===w&&it.h===hh?' class="on"':(tbFree(items,it.x,it.y,w,hh,tbSel,rows,g)?'':' class="blocked"'))+'>'+w+'×'+hh+'</button>').join('')+'</div>'+
@@ -758,25 +759,22 @@ async function saveRun(){
     // Stand beim Klick einfrieren: nur dieser Stand gilt danach als gespeichert, Aenderungen
     // waehrend der Anfrage bleiben ungespeichert (Upstream #98).
     const n0=dirtyN, SNAP=JSON.parse(JSON.stringify(PANELS));
-    const panels={}; Object.keys(SNAP).forEach(k=>{ if(pOwn(k)) panels[k]=SNAP[k]; });
-    const r=await fetch('/api/panels',{method:'POST',headers:{'Content-Type':'application/json'},
-                          body:JSON.stringify({panels})});
-    const j=await r.json();
+    const ohneDefault=defaultUngespeichert();   // nur vorgeschlagen, nie angefasst: nicht mitspeichern
+    const panels={}; Object.keys(SNAP).forEach(k=>{ if(pOwn(k)&&!(k==='default'&&ohneDefault)) panels[k]=SNAP[k]; });
+    const j=await konfPost('/api/panels',{panels});
     let okT=true, errT='';
-    if(SNAP.__global__){
+    if(j.ok&&SNAP.__global__){
       const g=SNAP.__global__;
-      const r2=await fetch('/api/theme',{method:'POST',headers:{'Content-Type':'application/json'},
-                            body:JSON.stringify({ui:g.ui||{}, categories:g.catColors||{}})});
-      const j2=await r2.json(); okT=j2.ok; errT=j2.error||'';
+      const j2=await konfPost('/api/theme',{ui:g.ui||{}, categories:g.catColors||{}}); okT=j2.ok; errT=j2.error||'';
     }
-    if(j.ok&&okT){ SAVED_SNAP=SNAP;
+    if(j.ok&&okT){ SAVED_SNAP=SNAP; if(!ohneDefault) DEFAULT_ERFUNDEN=false;
       if(dirtyN===n0){ dirty=false; dirtyN=0; } else dirtyN-=n0;   // neue Aenderungen waehrend des Speicherns: bleibt dirty
       saveInfo(); saveBtnFlash(true);
       // Was der Server nicht uebernommen hat (unbekannt/ungueltig), nennen statt
       // es still zu verlieren; die Warnung bleibt stehen (siehe unten). Upstream #59
       const weg=j.verworfen||[];
       t.className='toast show'+(weg.length?' warn':'');
-      t.textContent=T('Gespeichert')+' ('+j.count+' '+T(j.count===1?'Panel':'Panels')+'). '+T('Die Geräte laden das Panel automatisch neu.')+
+      t.textContent=T('Gespeichert')+(j.count?' ('+j.count+' '+T(j.count===1?'Panel':'Panels')+')':'')+'. '+T('Die Geräte laden das Panel automatisch neu.')+
         (weg.length? ' · '+T('Nicht gespeichert:')+' '+weg.join('; ') : ''); }
     else { saveBtnFlash(false); t.className='toast show err'; t.textContent=fehlerText(T('Speichern fehlgeschlagen.'),{error:j.error||errT}); }
   }catch(e){ saveBtnFlash(false); t.className='toast show err'; t.textContent=fehlerText(T('Speichern fehlgeschlagen.'),e); }
