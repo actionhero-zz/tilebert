@@ -10,8 +10,7 @@ function bindLive(g,blocks){
     if(it.nav){ zoomFrom(n); _crumbNext={lvl:stack.length, html:svg(ICONS[it.icon]||ICONS.info)}; nav(it.nav); return; }
     if(it.cmd){ _pressEl=n; sendCmd(it.cmd.uuid,it.cmd.cmd,view&&view.secured); } })); }
   const sh=blocks.find(b=>b.k==='shade');
-  if(sh){ g._shade=sh; g.querySelectorAll('.sbar[data-dir]').forEach(n=>n.addEventListener('pointerdown',ev=>{ ev.preventDefault();
-    const c=(g._shade||{})[n.dataset.dir]; if(c&&c.cmd) sendCmd(c.cmd.uuid,c.cmd.cmd,view&&view.secured); })); }
+  if(sh){ g._shade=sh; g.querySelectorAll('.sbar[data-dir]').forEach(n=>tippen(n, ()=>((g._shade||{})[n.dataset.dir]||{}).cmd, c=>sendCmd(c.uuid,c.cmd,view&&view.secured))); }
   const dm=blocks.find(b=>b.k==='dim'), card=g.querySelector('.dimcard');
   if(dm&&card&&dm.ro){ g._dim=dm; dimPaint(card,dm.value,dm); }
   else if(dm&&card){ g._dim=dm; dimPaint(card,dm.value,dm);
@@ -219,7 +218,11 @@ window.addEventListener('pointercancel', endHold);
 document.addEventListener('visibilitychange', ()=>{ if(document.hidden) endHold(); });
 window.addEventListener('blur', endHold);
 
-function bindCell(btn,c){ btn._cmd=c.cmd||null; btn._release=c.release||null; btn._hold=!!c.hold; btn._menu=c.menu||null; }
+function bindCell(btn,c){ btn._cmd=c.cmd||null; btn._release=c.release||null; btn._hold=!!c.hold; btn._menu=c.menu||null; btn._swap=!!c.swap; }
+// Alarmanlage: Nach "Scharf" steht an derselben Stelle "Unscharf" und umgekehrt. Tauscht die Reihe nach
+// einem eigenen Befehl, nehmen Tasten mit swap 1 s lang nichts an - ein Doppeltipp hoebe ihn sonst auf.
+let _swapBis=0;
+function rowSig(blocks){ return blocks.filter(b=>b.k==='row').map(b=>b.cells.map(c=>c.cmd?c.cmd.cmd:'').join(',')).join('|'); }
 // Strich-Icons der Aktionsreihe (power/minus/plus) als Linie zeichnen, die
 // uebrigen Knopf-Icons (play/pause ...) wie bisher gefuellt.
 const STROKE_ICONS={power:1,minus:1,plus:1,chart:1,shield:1,link:1,bolt:1,list:1,check:1,fail:1};   // als Linie zeichnen (nicht gefuellt)
@@ -977,9 +980,9 @@ function renderPanel(blocks){
         if(btn._menu){ openMenu(btn,btn._menu); return; }
         if(btn._cmd&&btn._hold&&btn._release&&((view&&view.secured)||isSec(btn._cmd.uuid))){
           markSent(); doSecure(btn._cmd.uuid,btn._cmd.cmd,'',btn._release); return; }
-        if(btn._cmd) sendCmd(btn._cmd.uuid,btn._cmd.cmd,view&&view.secured);
-        if(btn._hold) holdRelease=btn._release||null;
+        if(btn._hold&&btn._cmd){ sendCmd(btn._cmd.uuid,btn._cmd.cmd,view&&view.secured); holdRelease=btn._release||null; }
       });
+      tippen(btn, ()=>(c.nav||btn._menu||btn._hold)?null:btn._cmd, x=>{ if(!(btn._swap&&Date.now()<_swapBis)) sendCmd(x.uuid,x.cmd,view&&view.secured); });
     });
   }
   const fb=blocks.find(b=>b.k==='favs'); const fe=g.querySelector('.favs');
@@ -987,6 +990,7 @@ function renderPanel(blocks){
     // Erst beim Tippen: die Favoriten liegen im scrollenden Raster, ein Wischer
     // darueber startet sonst einen Sender (aus LoxPanel #66).
     n.addEventListener('click',()=>{ if(f.cmd){ sendCmdQ(f.cmd.uuid,f.cmd.cmd,view&&view.secured); back(); } }); }); }
+  g._rowSig=rowSig(blocks);
   g.dataset.bsig=blockSig(blocks);   // Grundlage fuer den In-place-Abgleich in updatePanel
   renderTabs();
   panelEinpassen();
@@ -1017,6 +1021,8 @@ function updatePanel(blocks){
   // Struktur anders als zuletzt gerendert (Zeile/Status/Favorit dazu oder weg,
   // Favoriten per roomfav/get nachgeliefert)? Dann komplett neu aufbauen.
   g.classList.toggle('gesperrt', !!(view && view.gesperrt));
+  const rs=rowSig(blocks); if(g._rowSig!=null&&g._rowSig!==rs&&Date.now()-_cmdZeit<15000) _swapBis=Date.now()+1000;
+  g._rowSig=rs;
   if(g.dataset.bsig!==blockSig(blocks)){ renderPanel(blocks); return; }
   const rowBlocks=blocks.filter(b=>b.k==='row');
   const rows=[...g.querySelectorAll('.brow')];

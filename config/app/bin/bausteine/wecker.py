@@ -4,6 +4,7 @@ verschoben; app ist die App (frueher self)."""
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from urllib.parse import quote
 
 from gemeinsam import _EPOCH_2009, _clean
@@ -85,7 +86,16 @@ def _alarm_next_text(app, c: dict) -> str:
         dt = _ms_dt(_EPOCH_2009 + ts)
     except (OverflowError, OSError, ValueError):   # ausserhalb dessen, was die Uhr kennt
         return ""
-    today = _ms_now_dt().date()
+    jetzt = _ms_now_dt()
+    if dt < jetzt - timedelta(minutes=1) and not app._state(c, "isAlarmActive"):
+        # Der Miniserver stellt nextEntryTime nicht immer weiter ("Heute 09:00" am Abend).
+        # Nur taegliche Weckzeiten: naechste ausrechnen; sonst Uhrzeit ohne falschen Tag.
+        aktiv = [e for e in app._alarm_entries(c) if e["active"]]
+        if not aktiv or not all(e["daily"] for e in aktiv):
+            return dt.strftime("%H:%M")
+        tag = jetzt.replace(hour=0, minute=0, second=0, microsecond=0)
+        dt = min(z if z > jetzt else z + timedelta(days=1) for z in (tag + timedelta(seconds=e["secs"]) for e in aktiv))
+    today = jetzt.date()
     d = (dt.date() - today).days
     hm = dt.strftime("%H:%M")
     if d == 0:

@@ -53,13 +53,18 @@ def kachel_nfccodetouch(app, uuid, c, it, t):
         it["tone"] = "warn"
 
 
+def _presence_zusatz(txt: str) -> str:
+    """Infotext des Praesenzmelders ohne das, was der Zustand schon sagt: Loxone meldet
+    "Off / Lock" auch bei erkannter Anwesenheit (Ausgang aus, weil gesperrt) -> "Gesperrt"."""
+    teile = [x.strip() for x in _presence_de(txt or "").split("/")]
+    return " / ".join(x for x in teile if x and x.lower() not in ("an", "aus", "anwesend", "abwesend"))
+
+
 @kachel("PresenceDetector", rang=31)
 def kachel_presencedetector(app, uuid, c, it, t):
     on = bool(app._state(c, "active"))
-    itxt = _presence_de(app._text(c, "infoText"))
-    it.update(icon="info", on=on,
-              sublabel=(itxt if itxt and itxt.lower() not in ("an", "aus")
-                        else ("Anwesend" if on else "Abwesend")))
+    zu = _presence_zusatz(app._text(c, "infoText"))
+    it.update(icon="info", on=on, sublabel=("Anwesend" if on else "Abwesend") + (f" · {zu}" if zu else ""))
     if on:
         it["colorFixed"] = "#52b881"        # gruen, solange Anwesenheit erkannt
 
@@ -165,15 +170,13 @@ def detail_nfccodetouch(app, uuid, c, t, route, tab, reihe):
 @detail("PresenceDetector", rang=25)
 def detail_presencedetector(app, uuid, c, t, route, tab, reihe):
     on = bool(app._state(c, "active"))
-    itxt = app._text(c, "infoText")
-    if itxt:
-        itxt = _presence_de(itxt)
+    zu = _presence_zusatz(app._text(c, "infoText"))
     # Wortlaut der App: "Präsenz aktiv" / "Keine Präsenz", dazu "Aktiv seit 09:24 Uhr"
     # (State activeSince, Doku v16). "Deaktivieren bis"/"Präsenz beenden" stehen nicht in der Doku.
     since = app._ts_any(app._state(c, "activeSince")) if on else None
     bits = [f"Aktiv seit {app._hm_rel(since)} Uhr"] if since else []
-    if itxt and itxt.lower() not in ("an", "aus"):
-        bits.append(itxt)
+    if zu:
+        bits.append(zu)
     return seiten.ansicht._big_view(app, uuid, "info", "Präsenz aktiv" if on else "Keine Präsenz", " · ".join(bits))
 
 
@@ -202,6 +205,9 @@ def detail_alarm(app, uuid, c, t, route, tab, reihe):
         big, tone, sub = "Unscharf", "", ""
         cells = [{"label": "Scharf stellen", "cmd": {"uuid": ua, "cmd": "on"}},
                  {"label": "Verzögert scharf", "cmd": {"uuid": ua, "cmd": "delayedon"}}]
+    if not lvl:                 # Doppeltipp darf den eigenen Befehl nicht aufheben (Panel sperrt nach dem Tausch 1 s)
+        for z in cells:
+            z["swap"] = True
     blocks = [{"k": "big", "text": big, **({"tone": tone} if tone else {})}]
     if sub:
         blocks.append({"k": "status", "text": sub})

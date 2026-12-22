@@ -368,15 +368,12 @@ function bindTile(n, it){
   }
   if(it.toggle){
     const sw=n.querySelector('.tswitch');
-    if(sw) sw.addEventListener('pointerdown', ev=>{ ev.preventDefault();
-      if(justLeftSaver()) return;
-      const t=n._it||it; if(t.toggle&&t.toggle.cmd) sendCmd(t.toggle.cmd.uuid,t.toggle.cmd.cmd,t.secured); });
+    if(sw) tippen(sw, ()=>((n._it||it).toggle||{}).cmd, c=>{ if(!justLeftSaver()) sendCmd(c.uuid,c.cmd,(n._it||it).secured); });
   }
   if(it.tap){
     const tb=n.querySelector('.tapbtn');
-    if(tb) tb.addEventListener('pointerdown', ev=>{ ev.preventDefault();
-      if(justLeftSaver()) return;
-      const t=n._it||it; if(t.tap&&t.tap.cmd) sendCmd(t.tap.cmd.uuid,t.tap.cmd.cmd,t.secured);
+    if(tb) tippen(tb, ()=>((n._it||it).tap||{}).cmd, c=>{ if(justLeftSaver()) return;
+      sendCmd(c.uuid,c.cmd,(n._it||it).secured);
       // 0,8s gruenes Nachleuchten als Bestaetigung, nicht nur :active
       // waehrend des Drauftippens selbst (das ist schon vorbei, sobald der
       // Finger wieder loslaesst).

@@ -514,8 +514,9 @@ function connect(){
     if(msg.t==='setdevice'){ if(msg.name){ try{ localStorage.setItem('lp_device', msg.name); }catch(e){}
         DEVICE_ID=msg.name; ws.close(); } return; }   // in den Einstellungen benannt -> mit Kennung neu verbinden
     if(msg.t==='sec'){ SEC=new Set(msg.u||[]); return; }
-    if(msg.t==='cmdresult'&&msg.needPin){ if(!document.querySelector('.pinov')&&msg.uuid&&msg.cmd) doSecure(msg.uuid,msg.cmd,''); return; }   // Server verlangt PIN (Weg ohne PIN-Abfrage)
-    if(msg.t==='cmdresult'){ if(msg.np||msg.gesperrt){ pendingSecure=null; return; }   // 423 bzw. jLocked: PIN stimmte, nicht erneut fragen (Meldung kommt als notify)
+    if(msg.t==='cmdresult'&&msg.needPin){ secMeld(msg.uuid,null); if(!document.querySelector('.pinov')&&msg.uuid&&msg.cmd) doSecure(msg.uuid,msg.cmd,''); return; }   // Server verlangt PIN (Weg ohne PIN-Abfrage)
+    if(msg.t==='cmdresult'){ if(pendingSecure) secMeld(pendingSecure.uuid, msg.ok?'':(msg.np||msg.gesperrt)?'Befehl nicht ausgeführt.':null);
+      if(msg.np||msg.gesperrt){ pendingSecure=null; return; }   // 423 bzw. jLocked: PIN stimmte, nicht erneut fragen (Meldung kommt als notify)
       if(msg.ok===false && pendingSecure){ const p=pendingSecure; pendingSecure=null; doSecure(p.uuid,p.cmd,'PIN falsch – nochmal',p.rel); } else pendingSecure=null; return; }
     if(msg.t!=='view') return;
     clearSent();

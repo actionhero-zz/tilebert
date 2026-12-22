@@ -38,6 +38,13 @@ Abhängig: 2 nach 1, 4 nach 2 (gemeinsames Alarmobjekt), 7 nach 5 (gleiche Speic
 - **Risiko:** Größter Eingriff ist das Verbergen der Kacheln unter dem Ruhebild (`svdeck`, `P/16-geraet.js`).
 - **Am Gerät:** Ruhebild öffnen und schließen; Klingel, während es offen ist; Audio: Play, Lautstärke, Titel vor an Widget und Baustein.
 
+## Nachtrag aus dem Livetest von 0.21.18 (2026-12-22)
+Alle vier Punkte gab es schon vor 0.21.18. **Erledigt mit 0.21.19**, zusammen mit den Paketen 1 und 2.
+- Eingeschaltete Lampe mit weißem Farblicht ist auf weißer Kachel unsichtbar (`bin/bausteine/licht.py` 24/81: `colorFixed` = Live-Farbe, gesehen `#ffffff`, `#d5d5d5`). Reicht der Kontrast zur Kachelfläche nicht (unter 1,5 : 1, auch im Design „dunkel“ prüfen), das Lampengelb `#f2c14e` nehmen; echte Farben bleiben.
+- `_alarm_next_text` (`bin/bausteine/wecker.py`) zeigt einen vergangenen Zeitpunkt („Heute 09:00“ um 18:15), wenn der Miniserver `nextEntryTime` nicht weiterstellt. Liegt er zurück und klingelt nichts: bei täglichem Eintrag den nächsten Tag nennen, sonst nur die Uhrzeit ohne „Heute“.
+- Präsenzmelder: Kachel zeigt nur den Loxone-Text („Aus / Gesperrt“), die Detailseite „Präsenz aktiv“. Kachel: „Anwesend“/„Abwesend“ zuerst, Loxone-Text dahinter.
+- NFC Code Touch: Fünf Ausgänge in einer Reihe, lange Namen laufen aus der Taste (960 × 480 und Handy). Umbrechen auf zwei Reihen oder Schrift anpassen.
+
 ## Paket 1: Nichts schaltet aus Versehen
 - **Nutzen:** Wischen über eine Taste schaltet nichts. Ein Doppeltipp an der Alarmanlage kehrt den eigenen Befehl nicht um. Ein Tipp in dem Moment, in dem ein Alarm erscheint, trifft keine Alarmtaste.
 - **Umfang:** S1, S2 (beide Richtungen), M32, E8. Nicht dazu: 1 s Halten; Halten-Tasten; Regler, −/+ und Lautstärke (reagieren weiter beim Aufsetzen).

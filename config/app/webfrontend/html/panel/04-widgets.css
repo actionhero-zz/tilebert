@@ -110,8 +110,16 @@
   .secstate{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:18px;}
   .secico{width:64px;height:64px;flex:none;}
   .secico svg{width:100%;height:100%;stroke:#fff;stroke-width:1.8;}
-  .secbig{font-family:var(--font-num,"Sora",var(--font,"Manrope",system-ui,sans-serif));font-weight:600;font-size:56px;line-height:1;}
-  .secsub{font-size:var(--sub-size,15px);opacity:.9;margin-top:6px;}
+  .secbig{font-family:var(--font-num,"Sora",var(--font,"Manrope",system-ui,sans-serif));font-weight:600;font-size:56px;line-height:1.05;overflow-wrap:anywhere;}
+  .secbig.mittel{font-size:42px;} .secbig.lang{font-size:36px;}
+  .sectx{min-width:0;} .secwo{font-size:24px;font-weight:600;line-height:1.2;margin-top:8px;}
+  .secmeld{width:fit-content;margin-top:10px;font-size:16px;font-weight:700;background:rgba(0,0,0,.3);border-radius:var(--r-m,14px);padding:6px 14px;}
+  /* schmal: Symbol ueber dem Text, damit lange Namen passen */
+  @media (max-width:600px){ .secstate{flex-direction:column;gap:10px;text-align:center;} .secico{width:48px;height:48px;} .secbig{font-size:46px;} .secbig.mittel{font-size:36px;} .secbig.lang{font-size:28px;} .secmeld{margin-inline:auto;} }
+  /* Ausgeblendeter Alarm, der noch laeuft */
+  #sechint{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);max-width:calc(100% - 32px);z-index:var(--z-toast);box-sizing:border-box;padding:5px 16px;border-radius:var(--r-pill);
+    background:var(--al-card);color:#fff;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;}
+  html.phone #sechint{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 4px);}   /* unten liegt dort die Tab-Leiste */
   /* Eine Reihe, alle Pillen gleich gross: aussen Zum Baustein/Ausblenden
      (leicht transparent), innen die Befehle (weiss) */
   .secrow{display:flex;gap:10px;}
@@ -119,6 +127,7 @@
     font:inherit;font-size:15px;font-weight:600;cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .secpill:active{background:rgba(255,255,255,.3);}
   @media (max-width:600px){ .secrow{gap:8px;} .secpill{font-size:13px;padding:0 4px;} .secopt{display:none;} }
+  @media (max-width:440px){ .secrow{flex-wrap:wrap;} .secpill{flex:1 1 calc(50% - 4px);order:1;font-size:15px;} .secpill.main{order:0;} }   /* Handy: zwei Reihen, Befehle oben */
   .secpill.main{background:#fff;color:var(--al-on);font-weight:700;}
   .secpill.main:active,.secpill.main.sent{background:var(--al-press);}
   .sectap{display:none;width:max-content;margin-top:8px;font-size:13px;font-weight:600;background:rgba(0,0,0,.25);border-radius:999px;padding:4px 12px;}

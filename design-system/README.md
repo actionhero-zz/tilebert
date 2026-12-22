@@ -13,6 +13,8 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 
 - **Einheitliches Seitenverhältnis je Gerät:** Alle Rasterzellen eines Bildschirms haben dieselbe Form (2×1 = doppelt so breit, 2×2 = vier Zellen inkl. Fuge). Auf Panels ergibt sich das Verhältnis aus der Karte (480×480: etwa 1,2 : 1, die Zellen füllen die Karte ohne Seitenrand), auf dem Handy sind die Zellen quadratisch und es wird senkrecht gescrollt.
 - **480 × 480 muss immer funktionieren.** Das Grundraster ist 3 × 3 Zellen à `cell` (160 px). iPads nutzen automatisch die verfügbare Browserfläche ohne globalen Zoom; vorhandene Rasterzahl, Widget-Belegung und Themes bleiben erhalten. Keine iPad-Profile oder zusätzlichen Widget-Größen im Editor. Schmale Split-View-Fenster nutzen das Handy-Layout. Andere Tablets behalten die bestehende Skalierung (`sqfit`/`sqbig`). Anpassungen gehen nie auf Kosten von 480 × 480.
+- **Tasten schalten beim Loslassen**, und nur, wenn der Finger auf derselben Taste aufgesetzt hat (`tippen()`): Ein Wisch, der auf einer Taste beginnt, schaltet nichts. Ausnahmen: Halten-Tasten, Regler, −/+ am Wert und die Tasten im Audio-Widget.
+- **Eine Taste, die gerade erschienen ist, nimmt 1 s lang nichts an**, wenn der Tipp noch der vorigen gelten kann: Scharf/Unscharf nach dem eigenen Befehl, alle Tasten im neuen Alarmbild.
 - **Hardwareunabhängig.** Keine Gerätegesten, kein Hover als einzige Bedienung, keine Schatten im Panel.
 - **Farben kommen aus dem Theme.** Nie Literalfarben in Komponenten: immer `tile`, `ink`, `ink-2`, `face-*`, `dot-*`, `on`, `good`, `crit`. Ein Nutzer kann jede Farbe in Config → Aussehen → Design umstellen; neue Elemente müssen das mitmachen.
 - **Neue Kacheln und Widgets** übernehmen Schrift, Größen, Farben, Radius und Innenabstand der bestehenden Kacheln (`r-l`, `space-tile`, `tile-name`, `room-label`).
@@ -91,7 +93,7 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - **Blatt** (Status, Wetter, PIN): Hintergrund abgedunkelt, mittig, `r-xl` (sehr hoch: `r-l`), Kopf 56 px mit Titel links und Schließen-Kreis rechts (≥ 44 px Tippfläche). Breite 440 px auf 960 × 480 (breiter Inhalt 720), sonst Bildschirm − 32 px; Höhe nach Inhalt, auf Panels ohne Scrollen. Zeilen nach „Fläche heißt tippbar“, Aktionen als Pillen L, aktiv `ink`. Schließt über ✕, Tippen daneben, Wischen nach unten (Handy) und immer beim Navigieren.
 - **Menü** (Auswahl an einem Knopf): `r-m`, Einträge 44 px, mind. 160 px breit, aktive Wahl `ink`; schließt bei Wahl oder Tippen daneben.
 - **Hinweis** (Meldung, Verbindung, Test-Ton): oben, `r-m`, Theme-Schrift, Stufenfarbe als Token, nicht tippbar, verschwindet selbst.
-- **Vollbild nur für Alarm:** über allem, schließt nur über „Ausblenden“ oder eine Aktion. Die Klingel bleibt ein Hinweis in der Türstation.
+- **Vollbild nur für Alarm:** über allem, schließt nur über „Ausblenden“ oder eine Aktion. Groß steht, was ausgelöst hat (Ursache oder Bausteinname, 28–56 px nach Länge), darunter der Raum; „Alarm“ nur klein im Kopf. Rückmeldungen zu Befehlen stehen im Bild selbst, denn Hinweise liegen darunter. Ausgeblendet bleibt unten „Alarm läuft: <Name>“, bis er endet. Die Klingel bleibt ein Hinweis in der Türstation.
 - Reihenfolge von hinten nach vorn: Menü < Blatt < Hinweis < Alarm < Nachtabdunklung.
 
 ## Fläche heißt tippbar

@@ -147,34 +147,50 @@ function crumbJump(i){
 // Der Server schickt nur Alarme, die dieses Panel zeigen soll (Profil -> Alarme).
 // Stumm/Quittieren/Unscharf gehen direkt an den Baustein; abgesicherte Bausteine
 // fragen wie ueblich den PIN ab. "Ausblenden" schliesst nur hier am Panel.
-const _secAl={};
+const _secAl={}; let _secNeu=0;   // _secNeu: wann zuletzt ein Alarm neu ins Bild kam
 function secAlarm(m){
   // Ton (falls fuer dieses Panel an): bis Stumm/Quittieren/Ausblenden oder Alarm-Ende
-  if(m.on){ const ask=document.querySelector('.spotask'); if(ask) ask.close(); _secAl[m.id]=m; wake(); if(m.sound && sndOn('alarm')) toneOn('sec:'+m.id); } else { delete _secAl[m.id]; toneOff('sec:'+m.id); }
+  if(m.on){ const ask=document.querySelector('.spotask'); if(ask) ask.close(); const v=_secAl[m.id]; if(!v||v.hidden) _secNeu=Date.now(); else { m.meld=v.meld; m.cmd=v.cmd; } if(v) clearTimeout(v._t); _secAl[m.id]=m; wake(); if(m.sound && sndOn('alarm')) toneOn('sec:'+m.id); } else { if(_secAl[m.id]) clearTimeout(_secAl[m.id]._t); delete _secAl[m.id]; toneOff('sec:'+m.id); }
   secRender();
 }
+// Rueckmeldung zu einem Befehl aus dem Alarmbild. Hinweise (lpToast) liegen unter dem Bild und
+// waeren unsichtbar. text: Fehler sofort zeigen; '' = angenommen, nach 4 s nachsehen; null = offen
+function secMeld(uuid,text){
+  Object.values(_secAl).forEach(a=>{ if(a.uuid!==uuid||!a.cmd) return; clearTimeout(a._t); a.meld=text||'';
+    if(text==='' && a.cmd!=='mute') a._t=setTimeout(()=>{ if(_secAl[a.id]===a){ a.meld='Befehl angenommen. Alarm noch aktiv.'; secRender(); } },4000);
+    secRender(); });
+}
+// Gross: was. Melder nennen die Ursache (Rauch, Wasser ...), sonst der Name des Bausteins - nicht
+// "Einbruch": Bausteine vom Typ Alarm ueberwachen auch Regen, Pumpen ... Darunter: wo.
+function secWas(a){ return a.kind==='smoke'&&a.sub&&a.sub!=='Melder ausgelöst' ? a.sub : a.name; }
+function secWo(a){ return [secWas(a)!==a.name?a.name:'',a.room].filter(Boolean).join(' · '); }
 function secRender(){
   const s=document.querySelector('.screen'); let ov=el('secAl');
-  const list=Object.values(_secAl).filter(a=>!a.hidden);
+  const alle=Object.values(_secAl), list=alle.filter(a=>!a.hidden), weg=alle.filter(a=>a.hidden);
+  // Ausgeblendet, aber noch aktiv: Hinweis unten, bis der Alarm endet
+  let hin=el('sechint'); if(!weg.length){ if(hin) hin.remove(); }
+  else { if(!hin){ hin=document.createElement('div'); hin.id='sechint'; hin.setAttribute('role','status'); s.appendChild(hin); } hin.textContent='Alarm läuft: '+weg.map(a=>a.name).join(', '); }
   if(!list.length){ if(ov) ov.remove(); return; }
   if(!ov){ ov=document.createElement('div'); ov.id='secAl'; ov.className='secal'; s.appendChild(ov); }
   const shield='<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M12 8v5"/><path d="M12 16.5h.01"/>';
   ov.innerHTML=list.map(a=>'<div class="secbox" data-id="'+esc(a.id)+'">'+
-    '<div class="dhead"><div class="droom">'+esc((a.room?a.room+' · ':'')+(a.kind==='smoke'?'Rauchmelder':'Alarmanlage'))+'</div>'+
-      '<div class="dname">'+esc(a.name)+'</div></div>'+
+    '<div class="dhead"><div class="dname">Alarm</div></div>'+
     '<div class="secstate"><div class="secico">'+svg(a.kind==='smoke'?ICONS.alarm:shield)+'</div>'+
-      '<div><div class="secbig">Alarm</div><div class="secsub">'+esc(a.sub)+'</div>'+
+      '<div class="sectx"><div class="secbig'+(secWas(a).length>12?(secWas(a).length>18?' lang':' mittel'):'')+'">'+esc(secWas(a))+'</div>'+
+      '<div class="secwo">'+esc(secWo(a))+'</div>'+(a.meld?'<div class="secmeld" role="alert">'+esc(a.meld)+'</div>':'')+
       '<div class="sectap">🔇 Ton gesperrt – Bildschirm antippen</div></div></div>'+
     '<div class="secrow"><button type="button" class="secpill" data-go><span class="secopt">Zum </span>Baustein</button>'+
       (a.acts||[]).map(x=>'<button type="button" class="secpill main" data-cmd="'+esc(x.cmd)+'">'+esc(x.label)+'</button>').join('')+
       '<button type="button" class="secpill" data-hide>Ausblenden</button></div>'+
     '</div>').join('');
+  const zuFrueh=()=>Date.now()-_secNeu<1000;   // Tipp galt noch der Seite darunter
   ov.querySelectorAll('.secbox').forEach(b=>{
     const a=_secAl[b.dataset.id]; if(!a) return;
-    b.querySelectorAll('[data-cmd]').forEach(x=>x.onclick=()=>{ toneOff('sec:'+a.id); sendCmd(a.uuid,x.dataset.cmd,a.secured);
-      x.classList.add('sent'); setTimeout(()=>x.classList.remove('sent'),1500); });
-    b.querySelector('[data-go]').onclick=()=>{ toneOff('sec:'+a.id); a.hidden=true; secRender(); nav({view:'control',id:a.id}); };
-    b.querySelector('[data-hide]').onclick=()=>{ toneOff('sec:'+a.id); a.hidden=true; secRender(); };
+    b.querySelectorAll('[data-cmd]').forEach(x=>x.onclick=()=>{ if(zuFrueh()) return; toneOff('sec:'+a.id); clearTimeout(a._t); a.cmd=x.dataset.cmd; a.meld='';
+      if(!ws||ws.readyState!==1){ secMeld(a.uuid,'Keine Verbindung. Befehl nicht gesendet.'); return; }
+      sendCmd(a.uuid,x.dataset.cmd,a.secured); x.classList.add('sent'); setTimeout(()=>x.classList.remove('sent'),1500); });
+    b.querySelector('[data-go]').onclick=()=>{ if(zuFrueh()) return; toneOff('sec:'+a.id); a.hidden=true; secRender(); nav({view:'control',id:a.id}); };
+    b.querySelector('[data-hide]').onclick=()=>{ if(zuFrueh()) return; toneOff('sec:'+a.id); a.hidden=true; secRender(); };
   });
 }
 // Vom Dashboard aus geoeffnet: "Zurueck" fuehrt wieder zum Dashboard.
@@ -472,6 +488,14 @@ function sendCmd(uuid,cmd,secured){ markSent(); sendCmdQ(uuid,cmd,secured); }
 // (hoechstens 1,5 s). Gilt fuer Knoepfe, Kacheln, Szenen und Mini-Buttons.
 let _pressEl=null;
 document.addEventListener('pointerdown',e=>{ _pressEl=e.target.closest&&e.target.closest('.btn,.scene,.sbar,.tile,.ub,.tswitch,.tapbtn,.tb'); },true);
+// Schalten beim Loslassen: nur, wenn der Finger auf DERSELBEN Taste aufgesetzt hat (Menue und
+// Navigation reagieren schon beim Aufsetzen, der click traefe sonst die Taste darunter) und ihr
+// Befehl noch derselbe ist (haelt der Rollladen dazwischen an, wuerde aus "Stopp" eine neue Fahrt).
+// Ein Wisch loest keinen click aus. befehl() -> {uuid,cmd} | null
+function tippen(n,befehl,tun){
+  const sig=()=>{ const c=befehl(); return c?c.uuid+'/'+c.cmd:''; }; let vor='';
+  n.addEventListener('pointerdown',ev=>{ ev.preventDefault(); vor=sig(); });
+  n.addEventListener('click',ev=>{ ev.stopPropagation(); if(_pressEl!==n||!vor||sig()!==vor) return; tun(befehl()); }); }
 function markSent(){ const n=_pressEl; if(!n) return; n.classList.add('sent'); clearTimeout(n._sentT);
   n._sentT=setTimeout(()=>n.classList.remove('sent'),1500); }
 function clearSent(){ document.querySelectorAll('.sent').forEach(n=>{ clearTimeout(n._sentT); n.classList.remove('sent'); }); }

@@ -156,7 +156,7 @@ def({ id: 'QC-M14', stage: 'pm', role: M, must: false, mode: 'auto', title: 'Rol
 
 def({ id: 'QC-M15', stage: 'pm', role: M, must: true, mode: 'auto', title: 'Reihenfolge Plugin vor TbViewer: bei APK-Aenderung seit Vorgaenger-Tag nennt der Changelog "erst das Plugin", versionCode erhoeht' }, () => {
   const tags = sh("git tag --list 'v*' --sort=-v:refname").out.split('\n').filter(Boolean), prev = tags[1]; if (!prev) return SKIP('kein Vorgaenger-Tag');
-  const chg = sh(`git diff --name-only ${prev} HEAD -- android config/app/android | grep -v '/build/'`).out;
+  const chg = sh(`git diff --name-only ${prev} HEAD -- android config/app/android | grep -v -e '/build/' -e '\\.md$'`).out;
   if (!chg) return PASS(`keine Android-Aenderung seit ${prev}`);
   const rd = read(`${R}/README.md`), top = rd.slice(rd.indexOf('## Eigene Funktionen dieses Forks')).split('\n').find(l => l.startsWith('- **')) || '';
   const bad = []; if (!/erst das Plugin|zuerst das Plugin|Plugin.{0,40}dann/i.test(top)) bad.push('Changelog-Kopf nennt die Reihenfolge "erst Plugin, dann APK" nicht');

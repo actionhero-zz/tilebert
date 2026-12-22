@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 import dienste.audio
 import dienste.statistik
+import theme_colors
 from bausteine import detail_fuer, kachel_fuer
 from gemeinsam import (
     _ANALOG,
@@ -105,6 +106,8 @@ def _control_item_build(app, uuid: str, prof: dict | None = None,
     fn = kachel_fuer(t)
     if fn is not None:
         fn(app, uuid, c, it, t)
+    if it.get("icon") == "bulb" and it.get("colorFixed"):
+        it["colorFixed"] = _lampe_sichtbar(it["colorFixed"], prof)
     # Licht aus: neutrales Symbol. Die Kategoriefarbe (Beleuchtung = Orange) saehe
     # aus wie eine brennende Lampe; eine selbst gewaehlte Kategorie- oder Kachelfarbe gewinnt.
     if not it["on"] and (it["icon"] == "bulb" or t == "CentralLightController") and not app._cat_eigen(c.get("cat")):
@@ -142,6 +145,19 @@ def _control_item_build(app, uuid: str, prof: dict | None = None,
             st.setdefault("bg", "rgba(%s,var(--ov-fill,.16))" % rgb)
             st.setdefault("border", "rgba(%s,var(--ov-bord,.55))" % rgb)
     return _apply_big(app, _apply_tile_style(app, it, uuid, prof), c, uuid, prof)
+
+
+def _lampe_sichtbar(farbe: str, prof: dict | None) -> str:
+    """Live-Farbe einer eingeschalteten Lampe: Weisses oder graues Licht ist auf einer hellen
+    Kachel nicht zu sehen -> Lampengelb wie ohne Farbwahl. Echte Farben bleiben."""
+    rgb = _hex_rgb(farbe)
+    if not rgb:
+        return farbe
+    w = [int(x) for x in rgb.split(",")]
+    kachel = ((prof or {}).get("vars") or {}).get("--tile") or "#ffffff"
+    if max(w) - min(w) >= 60 or not _hex_rgb(kachel) or theme_colors.kontrast(farbe, kachel) >= 1.5:
+        return farbe
+    return "#f2c14e"
 
 
 def _apply_big(app, it: dict, c: dict, uuid: str, prof: dict | None) -> dict:

@@ -24,6 +24,7 @@
   .brow.act.n2:not(.hasc) .btn{flex:1 1 0;}
   .brow.wraprow{row-gap:10px;justify-content:center;}
   .brow.wraprow .btn{flex:0 1 calc((100% - 20px) / 3);}
+  .brow.act.wraprow .btn{padding:0 8px;font-size:14px;line-height:1.15;text-align:center;}
   .brow.act .btn.cht{order:99;flex:1 1 0;height:var(--pill-m);background:transparent;color:var(--muted);
     box-shadow:inset 0 0 0 1.5px rgba(var(--wash,255,255,255),.3);font-size:13px;font-weight:600;}
   .brow.act .btn.cht.on{background:transparent;color:var(--ink);}

@@ -252,7 +252,9 @@ function playTestTone(){
   else boom();
 }
 
+let _cmdZeit=0;   // letzter eigener Befehl (Tausch-Sperre der Aktionsreihe, 12-detail.js)
 function send(o){
+  if(o.t==='cmd') _cmdZeit=Date.now();
   if(o.t==='cmd' && cmdWatch && o.pin==null) return sendWatched(o);
   ws && ws.readyState===1 && ws.send(JSON.stringify(o)); }
 // Befehls-Monitoring (System -> Miniserver): jeder Befehl bekommt eine Nummer,
@@ -263,17 +265,18 @@ function send(o){
 let cmdWatch=false, cmdSeq=0;
 const cmdPend=new Map();   // uuid -> {id, el, t}
 function sendWatched(o){
-  if(!ws || ws.readyState!==1){ showNotify('Keine Verbindung – Befehl nicht gesendet','warn',4); return; }
+  if(!ws || ws.readyState!==1){ secMeld(o.uuid,'Keine Verbindung. Befehl nicht gesendet.'); showNotify('Keine Verbindung – Befehl nicht gesendet','warn',4); return; }
   const id=++cmdSeq, key=o.uuid||'', old=cmdPend.get(key);
   if(old) clearTimeout(old.t);
   const ent={id, el:_pressEl, t:setTimeout(()=>{
-    if(cmdPend.get(key)===ent){ cmdPend.delete(key); showNotify('Keine Antwort – Befehl evtl. nicht ausgeführt','warn',4); } },12000)};
+    if(cmdPend.get(key)===ent){ cmdPend.delete(key); secMeld(key,'Keine Antwort. Befehl evtl. nicht ausgeführt.'); showNotify('Keine Antwort – Befehl evtl. nicht ausgeführt','warn',4); } },12000)};
   cmdPend.set(key,ent);
   ws.send(JSON.stringify({...o,id}));
 }
 function cmdAck(m){
   for(const [k,e] of cmdPend){ if(e.id!==m.id) continue;
     clearTimeout(e.t); cmdPend.delete(k);
+    secMeld(k, m.ok?'':'Befehl nicht ausgeführt.');
     // bestaetigt -> "gesendet"-Puls sofort beenden (Fehler meldet der Server selbst)
     if(m.ok && e.el){ clearTimeout(e.el._sentT); e.el.classList.remove('sent'); }
     break; }
