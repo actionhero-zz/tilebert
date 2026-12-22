@@ -952,7 +952,8 @@ function renderPanel(blocks){
   const vid=blocks.find(b=>b.k==='video'); const vimg=g.querySelector('.video img');
   if(vid&&vimg) camStream(vimg, vid.src, vid.reconnectH||0);   // MJPEG live, mit Neuaufbau (siehe camStream)
   const sb=blocks.find(b=>b.k==='slider'); const sld=g.querySelector('.sld');
-  if(sb&&sld){ sld._uuid=sb.cmd.uuid; sld._tmpl=sb.cmd.tmpl; sldFill(sld);
+  if(sb&&sld){ sldDragging=false;   // neuer Regler: ein Ziehen am alten (Seite wechselte dabei) ist vorbei
+    sld._uuid=sb.cmd.uuid; sld._tmpl=sb.cmd.tmpl; sldFill(sld);
     sld.addEventListener('input',()=>{ sldDragging=true; sldFill(sld); const sv=g.querySelector('.sval'); if(sv)sv.textContent=sld.value; });
     sld.addEventListener('change',()=>{ sldDragging=false; sendCmdQ(sld._uuid,sld._tmpl.replace('{v}',sld.value)); });
     const sdn=g.querySelector('.srow .sbtn[data-sd="dn"]'), sup=g.querySelector('.srow .sbtn[data-sd="up"]');
@@ -991,7 +992,9 @@ function renderPanel(blocks){
   panelEinpassen();
 }
 // Grosse Anzeige ohne Ziffern (Status-Wort) -> .word (auf breiten Seiten kleiner)
-function markWords(g){ g.querySelectorAll('.pbig').forEach(e=>e.classList.toggle('word', !/\d/.test(e.textContent))); }
+// lang: Satz statt Wert (Textbaustein) -> kleiner und mit Umbruch statt abgeschnitten
+function markWords(g){ g.querySelectorAll('.pbig').forEach(e=>{ e.classList.toggle('word', !/\d/.test(e.textContent));
+  e.classList.toggle('lang', !e.classList.contains('lst') && e.textContent.length>18); }); }
 // Szenen/Radiotasten: so viele Reihen, dass alle Tasten ohne Scrollen passen -
 // solange eine Taste dabei mindestens 64 px hoch bleibt (sonst wird geblaettert)
 function fitScenes(g){ g.querySelectorAll('.scenes').forEach(sc=>{

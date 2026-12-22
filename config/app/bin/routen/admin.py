@@ -11,7 +11,7 @@ from aiohttp import web
 
 from gemeinsam import log
 from konfig import _load_cfg, _write_cfg
-from zugang import _ADMIN_SESSIONS, _ADMIN_TTL, _PW_LOCK, _admin_hash, _is_admin, _pw_ok
+from zugang import _ADMIN_SESSIONS, _ADMIN_TTL, _DEV_UNLOCK, _PW_LOCK, _admin_hash, _is_admin, _pw_ok
 
 
 def _pw_hash(pw: str, salt: bytes | None = None) -> str:
@@ -80,6 +80,7 @@ async def api_admin_password(request: web.Request) -> web.Response:
     except OSError as err:
         return web.json_response({"ok": False, "error": str(err)}, status=500)
     _ADMIN_SESSIONS.clear()
+    _DEV_UNLOCK.clear()                          # Freigaben am Geraet gelten fuer das alte Passwort
     resp = web.json_response({"ok": True, "enabled": bool(new)})
     if new:                                     # gleich angemeldet bleiben
         sid = os.urandom(24).hex()

@@ -275,7 +275,7 @@
   .ag .sp{flex:1;min-width:8px;}
   .cmdout{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-s);padding:12px;margin-top:10px;
     font-family:ui-monospace,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-all;color:var(--fg);}
-  @media(max-width:760px){ .wrap{grid-template-columns:1fr;height:auto;} .side{border-right:none;border-bottom:1px solid var(--line);}
+  @media(max-width:760px){ .wrap{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:auto;min-height:100vh;min-height:100dvh;} .side{border-right:none;border-bottom:1px solid var(--line);}
     .main{height:auto;} .scroll{overflow:visible;} }
 
   /* ---------- Übersicht-Rubrik (Beschreibung + Setting-Boxen) ---------- */

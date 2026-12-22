@@ -183,7 +183,8 @@ async function sectSaveAll(){
       const gen0=SECT_GEN[sc.k]||0;   // Stand beim Start: spaetere Eingaben bleiben ungespeichert
       let res; try{ res=await b.onclick(); }catch(e){ ok=false; continue; }
       // false: abgebrochen (z. B. Rueckfrage verneint), Bereich bleibt ungespeichert
-      if(res===false||(toast&&/err|bad/.test(toast.className))) ok=false;
+      // true: gespeichert, auch wenn die Karte einen Hinweis zeigt (Miniserver nicht verbunden)
+      if(res===false||(res!==true&&toast&&/err|bad/.test(toast.className))) ok=false;
       else if((SECT_GEN[sc.k]||0)===gen0) SECT_DIRTY.delete(sc.k); }   // waehrend des Speicherns geaendert: bleibt offen
     // Neuladen noch im Lauf; SECT_SAVING erst danach zuruecksetzen
     if(SECT_RELOAD){ SECT_RELOAD=false; try{ await loadSettings(true); }catch(e){} }

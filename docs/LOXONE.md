@@ -38,7 +38,7 @@ Die Online-Hilfe nennt unter `loxone.com/dede/kb/...` je Baustein Verhalten/Para
   userSettings(+Ts), hasInternet, cloudservice, propsVersion, trustVersion`.
 - **operatingModes:** Map ID → Name. IDs 0-2 = Feiertag/Urlaub/Freier Tag (priorisiert), 3-9 = Mo-So, 10/11 = Heiz-/Kühlperiode, negative IDs
   = benutzerdefinierte Betriebsmodi. Anlage [LIVE]: u. a. `-1 Alarm, -2 Anwesenheitssimulation, -3 Haus im Tiefschlaf, -5 Party, -6 Abwesend,
-  -999 Tag, -1000 Schlafen, -1004 Anwesend` und viele Lichtmodi (LM1-LM5, Schlafmodus Eltern/Emmi/Jungs ...). Genutzt von Daytimern,
+  -999 Tag, -1000 Schlafen, -1004 Anwesend` und viele Lichtmodi (LM1-LM5, Schlafmodus je Zimmer ...). Genutzt von Daytimern,
   IRC, Wecker und (in LoxPanel) für die Nacht-Erkennung (W:3413).
 - **rooms:** `uuid, name, image (Icon-UUID), defaultRating`. **cats:** `uuid, name, image, type (lights|indoortemperature|shading|media), color,
   colorShade (ab 17.0), defaultRating`. Anlage [LIVE]: 23 Räume (inkl. „Nicht zugeordnet“, „Spezial“, „Meldezentralen“), 27 Kategorien.
@@ -152,9 +152,9 @@ Zeilen: K = Kachel (`_control_item_build`, W:5079-5566), D = Detail (`_view_cont
 | TextState | 20 | voll | Status, Luftqualität |
 | InfoOnlyDigital | 18 | voll | Sonnenschein, Türfenster |
 | Jalousie | 16 | voll (Lamellen, Automatik; ohne Positionsregler) | Tür, Essbereich Fenster |
-| Pushbutton | 14 | voll | Emmi Szene Nacht, Bewässerung abbrechen |
+| Pushbutton | 14 | voll | Szene Nacht, Bewässerung abbrechen |
 | Slider | 7 | voll | WW aufheizen Dauer |
-| Tracker | 7 | voll | Gartenpumpe, Doorbird Online Status |
+| Tracker | 7 | voll | Gartenpumpe, Online-Status |
 | AlarmClock | 7 | voll (schalten/stellen; ohne Anlegen/Löschen) | Wecker, Wecker Bewässerung |
 | TimedSwitch | 6 | voll | Beete manuell |
 | PresenceDetector | 5 | voll (nur Anzeige) | EG Wohnzimmer, Präsenz Bad |
@@ -163,7 +163,7 @@ Zeilen: K = Kachel (`_control_item_build`, W:5079-5566), D = Detail (`_view_cont
 | PulseAt | 3 | voll | Fassadenspot an/aus, Haus geht automatisch schlafen |
 | Daytimer | 2 | voll (nur Override) | Schaltuhr, Stoßlüften Timer |
 | Radio | 2 | voll | Licht Betriebsmodus, Sonnenschutz Steuerung |
-| Intercom | 2 | teilw. (Klingelhistorie, kein Gegensprechen) | Coodeknacker, Doorbird |
+| Intercom | 2 | teilw. (Klingelhistorie, kein Gegensprechen) | Türsprechstellen |
 | Irrigation | 2 | voll (Einzelzone mit Dauer) | Bewässerung Beete/Rasen |
 | AalEmergency | 1 | voll | Panikalarm |
 | NfcCodeTouch | 1 | voll | NFC Code Touch |
@@ -503,7 +503,7 @@ Priorität = Nutzen für die vorhandene Anlage × Aufwand-Nutzen-Verhältnis. Be
 11. **Benachrichtigungen und Systemstatus fehlen.** `globalStates.notifications` (`lvl` Info/Fehler/Systemfehler) und `messageCenter` (Herz/Balken in der App, „Warnung/Kritisch“, Lösungshinweise) kommen im Code 0× vor; die Anlage liefert `notifications`, `pastTasks`, `plannedTasks`. → Meldungsleiste/-liste (Panel hat nur eigene `lpnotify`-Toasts, P:664). Größte Funktionslücke gegenüber der App bei Alarm/Störungen.
 12. **Daytimer-Events (Kennung 4):** seit 17.10.2026 geparst (IRC-Zeitleiste zeigt den Plan des laufenden Modus). Offen: Daytimer-Einträge anzeigen/bearbeiten (`set`, `default`, `pulse`).
 13. **Verlauf („Control History“) fehlt.** `hasHistory` kommt bei Jalousie, LightControllerV2, IRoomControllerV2, Gate vor; `gethistory` wird nie aufgerufen (0 Treffer). Die App zeigt damit „Warum fährt die Jalousie/geht das Licht an?“.
-14. **Intercom: Video nur per manueller URL.** W:6992-7006 holt Stream/Zugangsdaten nicht aus `securedDetails`; kein Klingelverlauf (`lastBellEvents`, `camimage/…`), kein `answer`. In der Anlage 2 Intercoms (Doorbird, Coodeknacker). Aufwand hoch (verschlüsselte Abfrage, [SF S.24]).
+14. **Intercom: Video nur per manueller URL.** W:6992-7006 holt Stream/Zugangsdaten nicht aus `securedDetails`; kein Klingelverlauf (`lastBellEvents`, `camimage/…`), kein `answer`. In der Anlage 2 Intercoms. Aufwand hoch (verschlüsselte Abfrage, [SF S.24]).
 15. **Strukturmetadaten ungenutzt:** `defaultRating`/`sortByRating` (App-Sortierung nach Sternen), `cats.type`/`colorShade`, `msInfo.tempUnit` (°F), `msInfo.currency`, `hasControlNotes`, `links`, `preset`, `currentUser.userRights` (Bedien- vs. Leserechte; `restrictions` Bit1 = read-only) – 0 Treffer in W. Relevant für „sieht aus wie die App“ (Sortierung) und Rechtetreue.
 
 **Kleinere Funde:** Gate `PartiallyOpen/forceOpen` und `preventOpen/Close` fehlen; Radio `next/prev` ungenutzt; WindowMonitor testet Offline als Bit 32 (W:6694), Doku kennt kein Bit (kein Wert = offline); AlarmClock: Dauern/Sounds/Nachtlicht nicht einstellbar; Switch `lockedOn` nicht beachtet; Zentralbausteine ohne `selectedcontrols` (nutzt Einzelbefehle – funktioniert, ist aber nicht atomar und umgeht die Berechtigungsprüfung des Miniservers pro Control); `CentralPresence` ohne Detailansicht (CentralGate/Window: seit Runde 2 mit Liste und Sammelbefehlen).

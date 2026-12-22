@@ -84,6 +84,7 @@ from konfig import (
     load_kiosk_last,
     load_panels,
     load_theme,
+    vorgabe_kategorien,
 )
 from loxone_api import LoxoneClient
 from loxone_ws import LoxoneWS
@@ -249,6 +250,8 @@ class App:
         self._front_good_cal: dict = {}
         self._front_dirty = False
         self._tick_memo: dict = {}
+        self._cat_vorgabe = vorgabe_kategorien()
+        self._cat_memo: tuple = (None, {})   # (Farbtabelle, {Kategoriename: Eintrag}), s. _cat_entry
         self._pin_fail: dict = {}                            # uuid -> (Fehlversuche, gesperrt bis)
         self._dt_val: dict = {}                              # analoge Schaltuhr: gewaehlter Timer-Wert je uuid
         self._diag_cpu: tuple | None = None                 # (process_time, monotonic) der letzten Diagnose-Zeile
@@ -678,19 +681,30 @@ class App:
         """Passender categories-Eintrag (Match: Schluessel als Teilstring des
         Kategorienamens). Rueckgabe: str (nur Icon-Farbe) | dict {on,off}
         (Zustandsfarben) | None."""
-        name = _clean((self.cats.get(cat_uuid) or {}).get("name") or "").lower()
+        name = (self.cats.get(cat_uuid) or {}).get("name") or ""
         if not name:
             return None
-        for key, val in self.theme.get("categories", {}).items():
-            if not key.startswith("_") and key.lower() in name:
-                return val
-        return None
+        # Je Name merken; Speichern der Farben ersetzt self.theme (load_theme) -> neuer Speicher
+        cfg = self.theme.get("categories", {})
+        if self._cat_memo[0] is not cfg:
+            self._cat_memo = (cfg, {})
+        memo = self._cat_memo[1]
+        if name not in memo:
+            nm = _clean(name).lower()
+            memo[name] = next((v for k, v in cfg.items() if not k.startswith("_") and k.lower() in nm), None) if nm else None
+        return memo[name]
 
     def _cat_color(self, cat_uuid: str | None) -> str | None:
         val = self._cat_entry(cat_uuid)
         if isinstance(val, dict):
             return val.get("on") or val.get("off")   # Icon-Farbe = Aktiv-Farbe
         return val if isinstance(val, str) else None
+
+    def _cat_eigen(self, cat_uuid: str | None) -> bool:
+        """Kategorie-Farbe selbst gewaehlt (weicht von der mitgelieferten Vorgabe ab)?"""
+        nm = _clean((self.cats.get(cat_uuid) or {}).get("name") or "").lower()
+        vor = next((v for k, v in self._cat_vorgabe.items() if not k.startswith("_") and k.lower() in nm), None)
+        return self._cat_entry(cat_uuid) != vor
 
     def _cat_states(self, cat_uuid: str | None):
         """Zustandsfarben {on, off} einer Kategorie (Ampel) oder None."""

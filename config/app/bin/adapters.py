@@ -12,16 +12,22 @@ Die Adapter arbeiten auf dem rohen LoxAPP3.json-Control-Dict
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from typing import Any
 
 
+@lru_cache(maxsize=512)
+def _json_text(value: str) -> Any:
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
+
+
 def _parse_json_state(value: Any) -> Any:
-    if isinstance(value, str):
-        try:
-            return json.loads(value)
-        except ValueError:
-            return value
-    return value
+    """Zustand als JSON lesen. Gleicher Text -> dasselbe Objekt (zwischengespeichert,
+    Stimmungslisten werden je Takt vielfach gelesen): Ergebnis nur lesen, nie aendern."""
+    return _json_text(value) if isinstance(value, str) else value
 
 
 class ControlAdapter:

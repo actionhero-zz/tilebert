@@ -105,6 +105,10 @@ def _control_item_build(app, uuid: str, prof: dict | None = None,
     fn = kachel_fuer(t)
     if fn is not None:
         fn(app, uuid, c, it, t)
+    # Licht aus: neutrales Symbol. Die Kategoriefarbe (Beleuchtung = Orange) saehe
+    # aus wie eine brennende Lampe; eine selbst gewaehlte Kategorie- oder Kachelfarbe gewinnt.
+    if not it["on"] and (it["icon"] == "bulb" or t == "CentralLightController") and not app._cat_eigen(c.get("cat")):
+        it.pop("color", None)
     # Status-Bausteine antippbar machen -> grosse Wertseite
     if t in STATUS_BIG and "nav" not in it and "cmd" not in it:
         it["nav"] = {"view": "control", "id": uuid}

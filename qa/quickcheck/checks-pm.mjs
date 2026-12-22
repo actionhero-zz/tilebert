@@ -20,7 +20,7 @@ def({ id: 'QC-M01', stage: 'pm', role: M, must: true, mode: 'manuell', title: 'I
 def({ id: 'QC-M02', stage: 'pm', role: M, must: true, mode: 'manuell', title: 'Freigabe: ausdrueckliches "commit" des Nutzers nach der letzten Listenaenderung' }, () => ({ r: 'SKIP', info: 'MANUELL', manual: [
   'Wortlaut "commit" liegt vor, NACH der letzten Aenderung der Liste? (ein "ja/ok" zur Liste zaehlt nicht)'] }));
 def({ id: 'QC-M03', stage: 'pm', role: M, must: true, mode: 'manuell', title: 'Delegation: Commit/Push/ZIP/Tag/Release durch guenstigen Agenten (Haiku); PM prueft Hash und ZIP' }, () => ({ r: 'SKIP', info: 'MANUELL', manual: [
-  'Agent-Typ guenstig (Haiku)? Prompt enthielt Titel, Changelog, Autor actionhero-zz <najrefisch@googlemail.com>?',
+  'Agent-Typ guenstig (Haiku)? Prompt enthielt Titel, Changelog, Autor actionhero-zz?',
   'PM hat danach git log -1 und unzip -l selbst geprueft (hier QC-M05, QC-M08)?'] }));
 
 def({ id: 'QC-M04', stage: 'pm', role: M, must: true, mode: 'auto', title: 'Tag vX.Y.Z existiert, zeigt auf HEAD; Version == Tag; Versionsstellen einheitlich' }, () => {
@@ -37,7 +37,8 @@ def({ id: 'QC-M04', stage: 'pm', role: M, must: true, mode: 'auto', title: 'Tag 
 
 def({ id: 'QC-M05', stage: 'pm', role: M, must: true, mode: 'auto', title: 'Commit-Form: Betreff "x.y.z: Titel", Autor actionhero-zz, kein Fremdinhalt (Keystore, Audit-/Tool-Dateien)' }, () => {
   const v = ver(), l = sh("git log -1 --format='%an <%ae>|%s'").out, [au, subj] = l.split('|'), bad = [];
-  if (au !== 'actionhero-zz <najrefisch@googlemail.com>') bad.push('Autor ' + au);
+  const soll = `actionhero-zz <${sh('git config user.email').out}>`;   // Adresse nur in der lokalen Git-Konfiguration
+  if (au !== soll) bad.push('Autor ' + au);
   if (!new RegExp('^' + v.replace(/\./g, '\\.') + ': \\S').test(subj)) bad.push(`Betreff "${subj}" nicht "${v}: Titel"`);
   const files = sh('git show --name-only --format= HEAD').out.split('\n');
   const odd = files.filter(f => /launcher\.keystore$|^audit\/|\.pyc$|__pycache__|\.zip$|node_modules/.test(f));
@@ -119,8 +120,8 @@ def({ id: 'QC-M10', stage: 'pm', role: K, must: true, mode: 'auto', title: 'Upda
 });
 
 def({ id: 'QC-M11', stage: 'pm', role: M, must: true, mode: 'auto', title: 'Dashboard: dash-Projekt loxpanel-favoriten zeigt die Repo-Version' }, () => {
-  if (sh('which dash').code) return SKIP('dash nicht installiert');
-  const r = sh('dash ls'); const l = r.out.split('\n').find(x => /loxpanel-favoriten/.test(x));
+  const r = sh('dash ls');   // auf Debian ist "dash" auch die Shell: ohne Projekt-Dashboard scheitert "ls"
+  if (sh('which dash').code || r.code) return SKIP('Projekt-Dashboard dash nicht installiert'); const l = r.out.split('\n').find(x => /loxpanel-favoriten/.test(x));
   if (!l) return FAIL('Projekt loxpanel-favoriten nicht in dash ls');
   const got = l.trim().split(/\s+/).pop(), v = ver();
   return got === v ? PASS(l.trim().replace(/\s+/g, ' ')) : FAIL(`dash zeigt ${got} statt ${v}: dash set / dash log nachziehen`);

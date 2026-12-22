@@ -64,6 +64,7 @@
     html.pls .grid:not(.panel) .tile{--nm-s:min(var(--name-size,18px),15px);--sb-s:min(var(--sub-size,15px),13px);--sb-mt:1px;--rm-s:min(var(--room-size,12px),11px);}
   }
   .pbig.sm{font-size:clamp(22px,5vw,30px) !important;}   /* Text statt Zahl als grosser Wert (z. B. Taster "Zuletzt ausgelöst") */
+  .pbig.lang{font-size:clamp(22px,6vw,34px) !important;line-height:1.25;letter-spacing:-.01em;white-space:normal;overflow-wrap:anywhere;max-height:100%;overflow-y:auto;}   /* langer Text: umbrechen */
   .saver.layout.bar2 .sv-bar{height:auto;min-height:52px;}
   .saver.layout.bar2 .sv-grid{top:calc(var(--svbar-h,52px) + 18px);}   /* zweizeilige Statusleiste: Raster rutscht nach */
 

@@ -80,6 +80,7 @@ function ambientApply(){
   const lum=c=>c?(0.2126*c[0]+0.7152*c[1]+0.0722*c[2])/255:1;
   sv.classList.toggle('ambdark', (AMB.bg==='image'&&!!AMB.img) || (!!bg && (lum(bg.top)+lum(bg.bot))/2<0.45));
   if(ck) sv.style.setProperty('--amb-clock', ambRgb(ck.fg)); else sv.style.removeProperty('--amb-clock');
+  svDeck();   // Hintergrund neu: deckt er die Seite darunter noch?
 }
 setInterval(ambientApply, 60000);
 let screensaverCam=null;   // {uuid,name} | null - "Fenster zur Aussenwelt" (Screensaver-Kamera statt Kalender)
@@ -656,10 +657,13 @@ document.addEventListener('click', e=>{ const b=e.target.closest&&e.target.close
 function animOnce(e,cls){ if(e) animBatch([[e,cls]]); }
 // Mehrere Einmal-Animationen mit EINEM erzwungenen Neuberechnen neu starten (statt je Element);
 // ohne aktive Symbol-Animation (CSS greift nur bei html.ianim, nicht motion=off) gar keins.
-function animBatch(list){ list=list.filter(x=>x[0]); if(!list.length) return;
-  const de=document.documentElement;
-  list.forEach(([e,c])=>e.classList.remove(c));
-  if(de.classList.contains('ianim') && de.dataset.motion!=='off') void de.offsetWidth;
+// Verdecktes (Seite unter dem Dashboard, ausgeblendetes Dashboard) wird nicht animiert.
+function animBatch(list){ list=list.filter(x=>x[0]&&!verdeckt(x[0])); if(!list.length) return;
+  // Neu berechnen muss der Browser nur, wenn eine Animation noch laeuft (Klasse haengt noch dran)
+  // und neu starten soll; ohne die Klasse startet sie von selbst.
+  const de=document.documentElement, laeuft=list.filter(([e,c])=>e.classList.contains(c));
+  laeuft.forEach(([e,c])=>e.classList.remove(c));
+  if(laeuft.length && de.classList.contains('ianim') && de.dataset.motion!=='off') void de.offsetWidth;
   list.forEach(([e,c])=>{ e.classList.add(c); clearTimeout(e['_t'+c]); e['_t'+c]=setTimeout(()=>e.classList.remove(c),1200); }); }
 const VBELL='<span class="vbico">'+svg('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>')+'</span>Es klingelt';
 const _stPrev={};   // letzter Stand je Ampel (Gesamtstufe + Stufe je Chip)

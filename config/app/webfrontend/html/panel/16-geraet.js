@@ -512,8 +512,21 @@ function saverOn(){ return !el('saver').classList.contains('hidden'); }
 // Blende als Klasse an <html> (svcover/svhid) -> CSS haelt dort die Endlos-Animationen an.
 let _svCoverT=null;
 function svCover(){ clearTimeout(_svCoverT); const on=saverOn(), h=document.documentElement.classList;
-  h.remove(on?'svhid':'svcover');   // sofort: was jetzt sichtbar wird, laeuft wieder
-  _svCoverT=setTimeout(()=>{ if(saverOn()===on) h.add(on?'svcover':'svhid'); }, 1500); }   // nach der Blende (anim-slow)
+  h.remove(on?'svhid':'svcover'); if(!on) h.remove('svdeck');   // sofort: was jetzt sichtbar wird, laeuft wieder
+  _svCoverT=setTimeout(()=>{ if(saverOn()===on) h.add(on?'svcover':'svhid'); svDeck(); }, 1500); }   // nach der Blende (anim-slow)
+// svdeck: das Dashboard deckt die Seite darunter vollstaendig (Verlauf oder Grundfarbe ohne Durchsicht) -> CSS verbirgt
+// sie, damit der Browser verdeckte Kacheln bei neuen Werten nicht mitzeichnet.
+function svDeck(){ const h=document.documentElement.classList;
+  h.toggle('svdeck', h.contains('svcover') && ((AMB.bg!=='image'&&!!ambientColors(AMB.bg)) ||   // Farbverlauf: immer deckend
+    /^rgb\(/.test(getComputedStyle(el('saver')).backgroundColor))); }
+// Finger auf dem Dashboard: Seite darunter schon jetzt zeichnen, damit die Blende beim Loslassen ohne
+// Ruck startet. Bleibt das Dashboard offen, wird sie danach wieder verborgen.
+let _svDeckT=null;
+document.addEventListener('pointerdown',()=>{ const h=document.documentElement.classList; if(!h.contains('svcover')) return;
+  h.remove('svdeck'); clearTimeout(_svDeckT); _svDeckT=setTimeout(svDeck,3000); },true);
+// Liegt das Element gerade hinter der Blende (Seite unter dem Dashboard bzw. ausgeblendetes Dashboard)?
+function verdeckt(e){ const h=document.documentElement.classList;
+  return h.contains('svhid') ? !!e.closest('#saver') : h.contains('svcover') && !!e.closest('#grid,#tabs'); }
 // Einbrennschutz-Drift per Takt statt CSS-Daueranimation: eine laufende (auch step-end) Animation
 // laesst den Kompositor im WebView jede Bildschirmaktualisierung (60/s) arbeiten, hier gibt es nur
 // einen Stilwechsel je Stufe. Gleiche Positionen und Stufenlaengen wie bisher (Uhr 4x90 s, Raster 4x120 s).

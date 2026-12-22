@@ -31,6 +31,17 @@ if TYPE_CHECKING:
     from app import App
 
 
+def _ansicht(app: App, route: dict, prof: dict) -> dict:
+    """Ansicht rendern. Wirft eine Seite, nicht die Verbindung abreissen lassen (sonst
+    Reconnect-Loop): Fehler loggen, Hinweis anzeigen."""
+    try:
+        return app.render(route, prof)
+    except Exception:
+        log.exception("render() fehlgeschlagen fuer route %s", route)
+        return {"t": "view", "title": "Fehler", "route": {k: v for k, v in route.items() if k != "reihe"},
+                "blocks": [{"k": "status", "text": "Diese Ansicht konnte nicht geladen werden."}]}
+
+
 async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     app: App = request.app["app"]
     ws = web.WebSocketResponse(heartbeat=30)    # halb offene Verbindungen (WLAN weg) nach ~60 s erkennen
@@ -108,7 +119,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                             "agent": dienste.geraete._has_agent(app, dev),
                             # ?panel=<unbekannt>: Standard wird gezeigt, Panel meldet das sichtbar
                             "missing": pid if (pid and pid not in app.panels) else ""})
-        _first = app.render(app.conn_route[ws], prof)
+        _first = _ansicht(app, app.conn_route[ws], prof)
         await verteilung._send_or_drop(app, ws, _first)
         app._last_sent.setdefault(ws, {})["view"] = _first
         # Player-Pane fordert der Client selbst an (setplayer), sobald ein Tab mit
@@ -147,6 +158,14 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
         cmd_q: asyncio.Queue = asyncio.Queue()
         cmd_task = None
 
+        def _echter_stand() -> None:
+            """Befehl nicht ausgefuehrt: Ansicht beim naechsten Tick erneut schicken. Regler zeigen
+            den gezogenen Wert sofort; ohne neue Ansicht bliebe der falsche Wert stehen."""
+            last = app._last_sent.get(ws) or {}
+            last.pop("view", None)
+            last.pop("saver", None)
+            app._mark_dirty()
+
         async def _cmd_worker() -> None:
             """Fuehrt die Befehle dieses Panels nacheinander aus und quittiert sie."""
             while True:
@@ -164,6 +183,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     if pin is not None:
                         await verteilung._send_or_drop(app, ws, {"t": "cmdresult", "ok": False, "gesperrt": True})
                     await verteilung._send_or_drop(app, ws, {"t": "notify", "level": "warn", "secs": 4, "text": sperre})
+                    _echter_stand()
                     continue
                 if pin is None and miniserver.needs_pin(app, str(data.get("uuid") or ""), str(data.get("cmd") or "")):
                     # Gesicherter Baustein ohne PIN (Weg ohne eigene Abfrage): nicht senden, PIN verlangen
@@ -174,6 +194,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     continue
                 code = await app.command(str(data.get("uuid") or ""), str(data.get("cmd") or ""),
                                          None if pin is None else str(pin))
+                if code != "200":
+                    _echter_stand()
                 pu = verteilung.push_uuid(app, str(data.get("uuid") or "")) if data.get("cmd") == "pulse" else None
                 if pu:                           # Taster: mit Ergebnis in die Historie
                     verteilung.push_record(app, pu, code == "200", dev or "Panel")
@@ -209,14 +231,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 # reihe vom Client faellt dabei weg
                 route = seiten.ansicht.aufruf_route(app, data["route"])
                 app.conn_route[ws] = route
-                try:
-                    view_msg = app.render(route, app.conn_prof.get(ws, prof))
-                except Exception:
-                    # Detailseite wirft -> nicht die Verbindung abreissen lassen
-                    # (sonst Reconnect-Loop). Fehler loggen, Hinweis anzeigen.
-                    log.exception("render() (nav) fehlgeschlagen fuer route %s", route)
-                    view_msg = {"t": "view", "title": "Fehler", "route": data["route"],
-                                "blocks": [{"k": "status", "text": "Diese Ansicht konnte nicht geladen werden."}]}
+                view_msg = _ansicht(app, route, app.conn_prof.get(ws, prof))
                 await verteilung._send_or_drop(app, ws, view_msg)
                 # Auch die Navigation sendet am Tick vorbei — eintragen, sonst
                 # schickt der naechste Tick dieselbe Ansicht ein zweites Mal.

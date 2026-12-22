@@ -16,6 +16,8 @@ function calStatHTML(q){
   return '<span class="calst"><b class="ok">'+T('geladen')+'</b> · '+(st.count||0)+' '+T('Termine')+'</span>';
 }
 const CAL_OPEN=new Set();
+// Zeile i entfernt (d=-1) oder wieder eingefuegt (d=1): offene Zeilen dahinter ruecken mit
+function calShift(i,d){ const o=[...CAL_OPEN]; CAL_OPEN.clear(); o.forEach(x=>{ if(d<0&&x===i) return; CAL_OPEN.add(x>=i?x+d:x); }); }
 const IC_OPEN=new Set();    // aufgeklappte Intercom-Boxen (uuid)   // aufgeklappte Kalender-Zeilen (neue/leere immer offen)
 // Einklappbare Listenzeile: Kopf (.xtg) klappt den Inhalt (.xbd) auf, Zustand im Set
 function xfoldBind(row, set, i){ const b=row.querySelector('.xtg'); if(!b) return;
@@ -62,8 +64,8 @@ function renderCals(){
     if(d) d.style.background=inp.value;
   });
   box.querySelectorAll('[data-caldel]').forEach(b=>b.onclick=()=>{
-    const i=+b.dataset.caldel, gone=CALS.splice(i,1)[0]; CAL_DIRTY=true; renderCals();
-    snack(T('Kalender „{n}“ entfernt. Wirksam nach dem Speichern.').replace('{n}',(gone&&(gone.name||gone.url))||''), ()=>{ CALS.splice(i,0,gone); CAL_DIRTY=true; renderCals(); sectDirty('cal'); });
+    const i=+b.dataset.caldel, gone=CALS.splice(i,1)[0]; calShift(i,-1); CAL_DIRTY=true; renderCals();
+    snack(T('Kalender „{n}“ entfernt. Wirksam nach dem Speichern.').replace('{n}',(gone&&(gone.name||gone.url))||''), ()=>{ CALS.splice(i,0,gone); calShift(i,1); CAL_DIRTY=true; renderCals(); sectDirty('cal'); });
   });
 }
 // Erste noch freie Farbe der Palette. Ueber die Listenlaenge zu gehen waere

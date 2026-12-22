@@ -175,7 +175,7 @@ function tbPlaceFirst(p, type, uuid, name){
   else for(let y=0;y<=rows-h&&!t;y++) for(let x=0;x<2*g&&!t;x++) if(tbFree(items,x,y,w,h,-1,rows,g)) t={x,y,w,h};
   if(!t){ snack(T('Kein freier Platz. Erst eine Kachel entfernen.'),null,3500); return; }
   tbLibPlaced=uuid||type; tbAddNew(p,{type,uuid},t); tbCommit(p); renderTabEditor();
-  snack(T('„{n}“ ins Raster gelegt.').replace('{n}',name||''),()=>tbUndo(p),7000);
+  snack(T('„{n}“ ins Raster gelegt.').replace('{n}',name||''),()=>tbUndo(p,k),7000);
   // neben der Liste sichtbar machen (untereinander nicht wegscrollen, die Liste bleibt im Blick)
   const e=$('#tbGridEd .ew.sel'), lib=$('#tbEd .lib'), st=$('#tbEd .stage');
   if(e&&lib&&st&&lib.getBoundingClientRect().right<=st.getBoundingClientRect().left+4) e.scrollIntoView({block:'nearest'}); }
@@ -249,7 +249,8 @@ function tbBindLib(p){
   tbLibV.draw(); const sr=$('#tbLibSr'); if(sr) sr.textContent='';   // Ansage nur nach Eingabe, nicht beim Neuzeichnen
 }
 // Rueckgaengig: Stand vor jeder Aenderung merken (tbCommit)
-function tbUndo(p){ const k=tbTab, h=tbHist[k]||[]; if(!h.length) return;
+// k: Tab der Aktion (Meldung unten bleibt beim Tabwechsel stehen), sonst der offene Tab
+function tbUndo(p,k=tbTab){ const h=tbHist[k]||[]; if(!h.length) return;
   const prev=h.pop(); tbEff[k]=JSON.parse(prev); tbLast[k]=prev; tbSel=-1; tbCommit.mk=null;
   { const lay=k===DK?null:(p.layouts||{})[k]; if(lay&&lay.removed){ const back=new Set(tbEff[k].map(it=>it.uuid).filter(Boolean));
     lay.removed=lay.removed.filter(u=>!back.has(u)); if(!lay.removed.length) delete lay.removed; } }

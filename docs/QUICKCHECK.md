@@ -21,7 +21,7 @@ Option `--full`: zusätzlich die langen Läufe (Wetter-Matrix QC-B09, 5 Viewport
 |---|---|---|
 | `pre` | Release-Kandidat fertig, bevor der Nutzer „commit“ sagt | Syntax, Versionen, Kennungen, i18n, const-Reihenfolge, Brücke, Begriffe, APK-Build in Scratch-Kopie, `lpdev` neu starten, API-Smoke, Browser-Prüfungen (Fehler, Schreibzugriffe, Sensor-/Nachtlogik, Brücke/Token, UX-Matrix) |
 | `pm` | nach Commit, Push, ZIP, Tag und GitHub-Release | Tag/Commit/Push/Spiegel, ZIP-Inhalt, GitHub-Release, Update-Quelle, Dashboard, Doku-Stand; Freigabe-Fragen als manuelle Punkte |
-| `post` | nach der Installation auf dem echten LoxBerry | nur lesende Abfragen: LoxBerry `192.168.1.103:8098`, Proxy `8097` (`?device=claude-audit`, keine Klicks), optional Shelly per adb (nur `dumpsys`/`screencap`) |
+| `post` | nach der Installation auf dem echten LoxBerry | nur lesende Abfragen: LoxBerry aus `QC_LOXBERRY`, Proxy `8097` (`?device=claude-audit`, keine Klicks), optional Shelly per adb (nur `dumpsys`/`screencap`) |
 
 Reihenfolge eines Releases: `pre` → Nutzer-„commit“ → Release durch den günstigen Agenten → `pm` → Installation → `post`.
 

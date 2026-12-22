@@ -321,7 +321,8 @@
   :root{--zoom-dur:calc(240ms * var(--anim-scale));--zoom-ease:cubic-bezier(.2,0,0,1);}
   /* Animationsstufe "Mittel": nur Ueberblendungen (Kachel-/Seitenwechsel,
      Screensaver). Alles, was sich bewegt oder pulsiert, bleibt stehen. */
-  html[data-motion="mid"] .crumb,html[data-motion="mid"] .sent,html[data-motion="mid"] .tabback{animation:none !important;}
+  html[data-motion="mid"] .crumb,html[data-motion="mid"] .tabback{animation:none !important;}
+  html:is([data-motion="mid"],[data-motion="off"]) .sent{animation:none !important;opacity:.55;}   /* ohne Puls: "gesendet" steht still abgedunkelt */
   /* Energiefluss-Punkte (.edot) laufen auch bei "Mittel": Bewegung = Flussrichtung (Info). Nur "Keine" haelt sie an. */
   html[data-motion="off"] .edot{animation:none !important;}
   html[data-motion="mid"] .btn:active,html[data-motion="mid"] .tile:active,html[data-motion="mid"] .sbar:active,

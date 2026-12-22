@@ -51,7 +51,7 @@ log = logging.getLogger("loxpanel.webvisu")
 # kennt sie nicht). Bei jedem Release-Bump hier mitziehen - einziger
 # zuverlaessiger Weg zu pruefen, ob ein Update den Container tatsaechlich neu
 # gebaut hat (z.B. bei einem haengenden Docker-Build-Cache).
-APP_VERSION = "0.21.17"
+APP_VERSION = "0.21.18"
 _BG_MAX_BYTES = 12 * 1024 * 1024
 _BG_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
@@ -1077,6 +1077,7 @@ def _nach_reihe(werte: list, reihe) -> list:
     return sorted(werte, key=lambda w: rang.get(w, len(reihe)))
 
 
+@functools.lru_cache(maxsize=4096)   # Namen der Anlage, je Takt vielfach gebraucht
 def _clean(name: str) -> str:
     return re.sub(r"^[^0-9A-Za-zÄÖÜäöü]+", "", name or "").strip() or (name or "")
 

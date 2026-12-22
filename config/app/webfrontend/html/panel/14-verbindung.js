@@ -546,7 +546,7 @@ function connect(){
       // Struktur geaendert (andere/mehr Kacheln) -> voller Neuaufbau.
       if(!(same && updateGrid(view.items||[]))){ render(); g.scrollTop=st;
         if(!same && st) requestAnimationFrame(()=>{ if(view===msg){ g.scrollTop=st; updateScrollInd(); } }); }
-      else updateScrollInd();   // render() ruft es schon selbst auf - hier nur fuer den Patch-Pfad noetig
+      else onGridScroll();   // nur fuer den Patch-Pfad (render() ruft es selbst auf); einmal vor dem naechsten Bild messen
     }
     if(!same){ el('grid').classList.remove('zhide'); zoomOpen(); tabSlide(msg.route); }
   };

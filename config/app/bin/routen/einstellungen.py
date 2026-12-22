@@ -700,26 +700,28 @@ async def api_settings_intercom_sound(request: web.Request) -> web.Response:
     if not ext:
         return web.json_response(
             {"ok": False, "error": "Dateiformat nicht unterstützt. Erlaubt: MP3, OGG, WAV, M4A, AAC."}, status=400)
+    tmp = SOUNDS_DIR / f".{uuid}.tmp"
     try:
         SOUNDS_DIR.mkdir(parents=True, exist_ok=True)
-        for old in SOUNDS_DIR.glob(f"{uuid}.*"):   # vorherigen Upload dieser Intercom ersetzen
-            old.unlink(missing_ok=True)
         dest = SOUNDS_DIR / f"{uuid}.{ext}"
         size = 0
-        with open(dest, "wb") as f:
+        with open(tmp, "wb") as f:
             while True:
                 chunk = await field.read_chunk(65536)
                 if not chunk:
                     break
                 size += len(chunk)
                 if size > _SOUND_MAX_BYTES:
-                    f.close()
-                    dest.unlink(missing_ok=True)
                     return web.json_response(
                         {"ok": False, "error": "Datei zu groß. Höchstens 5 MB."}, status=400)
                 f.write(chunk)
+        for old in SOUNDS_DIR.glob(f"{uuid}.*"):   # vorherigen Upload erst jetzt ersetzen: bei Abbruch bleibt er
+            old.unlink(missing_ok=True)
+        tmp.replace(dest)
     except OSError as err:
         return web.json_response({"ok": False, "error": str(err)}, status=500)
+    finally:
+        tmp.unlink(missing_ok=True)
     log.info("Eigener Klingelton gespeichert: %s (.%s, %d Bytes)", uuid, ext, size)
     return web.json_response({"ok": True})
 

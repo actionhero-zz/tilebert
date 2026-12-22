@@ -158,6 +158,15 @@ DEFAULT_THEME = {"states": {"active": "#e0a24d", "good": "#52b881",
                             "warn": "#d6a24a", "crit": "#e2695f"}}
 
 
+def vorgabe_kategorien() -> dict:
+    """Mitgelieferte Kategorie-Farben (theme.example.json); {} ohne Datei."""
+    try:
+        v = json.loads((_CFGDIR / "theme.example.json").read_text(encoding="utf-8")).get("categories")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
 def load_theme() -> dict:
     theme = {"states": dict(DEFAULT_THEME["states"]), "categories": {},
              "ui": {"tabs": ["favoriten", "zentral", "raeume", "kategorien"],

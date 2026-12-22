@@ -44,7 +44,7 @@ Installieren übersprungen.
 
 ## Installieren von Hand
 
-    adb connect 192.168.1.103:5555
+    adb connect <Panel-IP>:5555
     adb install -r config/app/android/LoxPanel-Launcher.apk
     adb shell pm enable de.loxpanel.launcher/.Home             # nur Shelly (HOME-Filter)
     adb shell cmd package set-home-activity de.loxpanel.launcher/.Home

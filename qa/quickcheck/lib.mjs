@@ -15,8 +15,9 @@ export const BROWSER_DIR = process.env.QC_BROWSER_DIR || '/home/dietpi/projekte/
 export const CHROMIUM = process.env.QC_CHROMIUM || '/usr/bin/chromium';
 export const LPDEV = process.env.QC_LPDEV || 'http://127.0.0.1:8099';
 export const PROXY = process.env.QC_PROXY || 'http://127.0.0.1:8097';
-export const LOXBERRY = process.env.QC_LOXBERRY || 'http://192.168.1.103:8098';
-export const SHELLY = process.env.QC_SHELLY || '192.168.1.247:5555';
+// Echte Adressen kommen aus der Umgebung (QC_LOXBERRY, QC_SHELLY), nicht ins Repo
+export const LOXBERRY = process.env.QC_LOXBERRY || 'http://loxberry.local:8098';
+export const SHELLY = process.env.QC_SHELLY || 'shelly.local:5555';
 export const RUNS_DIR = process.env.QC_RUNS || '/home/dietpi/projekte/audit/qc-runs';
 export const TOK_SECRET = 'abc123def456';   // nur fuer Stub-Tests (kein echtes Token)
 

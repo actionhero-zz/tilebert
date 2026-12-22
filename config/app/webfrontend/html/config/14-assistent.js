@@ -549,11 +549,12 @@ async function msSave(force){
     https:proto==='auto'?'auto':proto==='https'};
   const pw=$('#ms_pass').value; if(pw) body.pass=pw;
   if(force) body.force=true;
+  let saved;
   $('#ms_save').disabled=true; $('#ms_force').hidden=true;
   try{
     const r=await fetch('/api/settings/miniserver',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
-    if(j.ok&&j.connected===false){ flash($('#ms_toast'),T('Gespeichert, aber nicht verbunden.')+' '+T(String(j.warning||'').replace(/[.\s]+$/,''))+'.'+msProtoText(j.proto),false); if((SECT_GEN.ms||0)===g0) SECT_DIRTY.delete('ms'); saveInfo(); loadSettings(); }   // gespeichert (nur nicht verbunden)
+    if(j.ok&&j.connected===false){ saved=true; flash($('#ms_toast'),T('Gespeichert, aber nicht verbunden.')+' '+T(String(j.warning||'').replace(/[.\s]+$/,''))+'.'+msProtoText(j.proto),false); if((SECT_GEN.ms||0)===g0) SECT_DIRTY.delete('ms'); saveInfo(); loadSettings(); }   // gespeichert (nur nicht verbunden)
     else if(j.ok){ flash($('#ms_toast'),T('Verbunden. {n} Bausteine gefunden.').replace('{n}',j.nControls)+msProtoText(j.proto),true); $('#ms_pass').value=''; loadSettings(); }
     else if(j.canForce){   // Pruefung fehlgeschlagen: nichts gespeichert, auf Wunsch trotzdem
       flash($('#ms_toast'),T('Nicht gespeichert.')+' '+T(String(j.error||'').replace(/[.\s]+$/,''))+'.'+msProtoText(j.proto),false);
@@ -562,6 +563,7 @@ async function msSave(force){
     else flashErr($('#ms_toast'),T('Verbindung fehlgeschlagen.'),j);
   }catch(e){ flashErr($('#ms_toast'),T('Verbindung fehlgeschlagen.'),e); }
   $('#ms_save').disabled=false;
+  return saved;
 }
 $('#ms_save').onclick=()=>msSave(false);
 $('#ms_force').onclick=()=>msSave(true);

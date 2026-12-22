@@ -87,7 +87,7 @@ Umgesetzt mit Launcher 5.0 (siehe „Stand Launcher 5.0“); bleibt als Herkunft
 3. Panel `lpHost` (TbView -> fully -> Browser) inkl. `onProximity`, Server `kiosk=tbview`.
 Build auf dem Pi: aapt/apksigner/zipalign (apt) + `~/projekte/tools/android/{r8.jar,p28/android.jar}` (siehe `android/panel-launcher/build.sh`).
 
-## Gerätetest X2i (192.168.1.247, 2026-10-10, Test-App ~/projekte/tools/tbtest)
+## Gerätetest X2i (2026-10-10, Test-App ~/projekte/tools/tbtest)
 - SELinux permissive, `/dev/input/event0-6` für alle lesbar -> normale App liest event4/5 ohne Root.
 - Näherung über `SensorManager` funktioniert (auch `getDefaultSensor`, Wake-up, max 1.0):
   `0.0` = nah, `1.0` = fern. 15 Wechsel sauber erkannt. -> **SensorManager reicht**.
