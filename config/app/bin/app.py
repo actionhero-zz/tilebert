@@ -301,6 +301,7 @@ class App:
         # Sicherheits-Alarme (Alarmanlage, Rauchmelder): State "level" -> Baustein
         self.sec_map: dict[str, str] = {}
         self._sec_prev: dict[str, object] = {}
+        self._sec_seit: dict[str, float] = {}      # Baustein -> Beginn des laufenden Alarms
         self._pending_sec: list[dict] = []
         self._pending_alarm: list[dict] = []
         self.agents: dict[str, dict] = {}   # ip -> Panel-Agent (Fernstart)
@@ -969,7 +970,17 @@ class App:
         room = (self.rooms.get(c.get("room")) or {}).get("name") or ""
         return {"t": "secalarm", "id": uuid, "on": on, "kind": kind,
                 "name": _clean(c.get("name")) or t, "room": _clean(room), "sub": sub,
-                "uuid": ua, "secured": bool(c.get("isSecured")), "acts": acts}
+                "uuid": ua, "secured": bool(c.get("isSecured")), "acts": acts,
+                # gleicher Wert = derselbe Alarm (Panel behaelt "Ausblenden" beim Wiederverbinden)
+                "seit": f"{self._sec_seit.get(uuid, 0):.0f}|{self._state(c, 'startTime') or ''}"}
+
+    def ereignis_abgleich(self) -> dict:
+        """Fuer ein (wieder) verbundenes Panel: welche Alarme und Wecker beendet sind. Nur
+        nennen, was der Miniserver sicher meldet (verbunden, Zustand vorhanden und 0) - ein
+        echter Alarm darf nie verschwinden, nur weil ein Wert (noch) fehlt."""
+        def aus(m):
+            return [u for su, u in m.items() if su in self.states and not self.states[su]] if self.ms_up else []
+        return {"t": "evsync", "secOff": aus(self.sec_map), "wakeOff": aus(self.alarm_map)}
 
     def sec_alarms_active(self) -> list:
         return [u for su, u in self.sec_map.items() if self.states.get(su)]
@@ -1668,7 +1679,7 @@ class App:
             self._bell_prev[uuid] = value
         if uuid in self.alarm_map:
             now = bool(value)
-            if now != bool(self._alarm_prev.get(uuid)):
+            if now != bool(self._alarm_prev.get(uuid)) or uuid not in self._alarm_prev:
                 # Beide Flanken pushen: 0->1 startet den Weckton, 1->0 (z.B. in
                 # Loxone/App oder am Panel quittiert) stoppt ihn wieder. Global
                 # abschaltbar (Settings -> Global -> Darstellung); dann wird gar
@@ -1689,8 +1700,11 @@ class App:
             self._bell_prev[("push", uuid)] = bool(value)
         if uuid in self.sec_map:
             now = bool(value)
-            if now != bool(self._sec_prev.get(uuid)):
-                # Beide Flanken: an -> Vollbild auf den Panels, aus -> schliessen
+            if now and not self._sec_prev.get(uuid):
+                self._sec_seit[self.sec_map[uuid]] = time.time()
+            if now != bool(self._sec_prev.get(uuid)) or uuid not in self._sec_prev:
+                # Beide Flanken: an -> Vollbild auf den Panels, aus -> schliessen. Der erste Wert nach
+                # dem Start zaehlt auch: ein Alarm kann waehrend des Neustarts geendet haben
                 self._pending_sec.append({"id": self.sec_map[uuid], "on": now})
             self._sec_prev[uuid] = value
 

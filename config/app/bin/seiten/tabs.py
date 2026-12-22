@@ -95,21 +95,16 @@ def status_chip(app, uuid: str) -> dict | None:
     lvl, txt, icon, detail = "ok", "", "info", []
     count = 0                                 # Anzahl fuer die Plakette in der Statusleiste
     if t == "WindowMonitor":
-        op, ti = seiten.zentral._win_counts(app, c, uuid)
+        op, ti, ohne = seiten.zentral._win_counts(app, c, uuid)
         n = op + ti
-        lvl, icon = ("hint" if n else "ok"), "window"
+        # Ohne Meldung: weder gruen noch Warnung - neutral, sonst leuchtet eine leere Batterie dauernd
+        lvl, icon = ("hint" if n else "info" if ohne else "ok"), "window"
         count = n
-        txt = f"{n} offen" if n else "zu"
-        # welche Fenster? windowStates = Bitmaske je Fenster (2 gekippt, 4 offen)
+        txt = f"{n} offen" if n else (f"{ohne} {seiten.zentral.OHNE_MELDUNG}" if ohne else "zu")
+        # welche Fenster?
         wins = (c.get("details") or {}).get("windows") or []
-        raw = str(app._state(c, "windowStates") or "")
-        for i, v in enumerate(x for x in raw.split(",") if x != ""):
-            try:
-                bits = int(float(v))
-            except ValueError:
-                continue
-            if bits & 6 and i < len(wins):
-                w = wins[i] or {}
+        for w, bits in zip(wins, seiten.zentral._fenster_bits(app, c)):
+            if bits and bits & 6:
                 wloc = (_clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
                     or _clean(w.get("installPlace"))
                 # "Raum<TAB>Fenster": das Panel setzt den Raum fett davor.
@@ -121,7 +116,8 @@ def status_chip(app, uuid: str) -> dict | None:
     elif t == "Alarm":
         armed, lv = bool(app._state(c, "armed")), app._state(c, "level") or 0
         icon = "shield"
-        lvl, txt = ("alarm", "Ausgelöst") if lv else (("info", "Scharf") if armed else ("ok", "Unscharf"))
+        lvl, txt = ("alarm", "Ausgelöst") if lv else (("info", "Scharf") if armed else
+                                                  ("info", "Wird scharf") if seiten.zentral.alarm_wird_scharf(app, c) else ("ok", "Unscharf"))
     elif t == "CentralAlarm":
         mem = [app.controls.get(m.get("uuid")) for m in ((c.get("details") or {}).get("controls") or [])]
         mem = [m for m in mem if m]
@@ -130,6 +126,8 @@ def status_chip(app, uuid: str) -> dict | None:
             lvl, txt = "alarm", "Ausgelöst"
         elif any(app._state(m, "armed") for m in mem):
             lvl, txt = "info", "Scharf"
+        elif any(seiten.zentral.alarm_wird_scharf(app, m) for m in mem):
+            lvl, txt = "info", "Wird scharf"
         else:
             lvl, txt = "ok", "Unscharf"
     elif t == "SmokeAlarm":
@@ -150,8 +148,10 @@ def status_chip(app, uuid: str) -> dict | None:
         tone = it.get("tone")
         lvl = {"crit": "alarm", "warn": "hint", "good": "ok"}.get(tone) or ("info" if it.get("on") else "ok")
         txt, icon = str(it.get("sublabel") or ""), it.get("icon") or "info"
+    ohne_meldung = t == "WindowMonitor" and lvl == "info"
     chip = {"id": uuid, "name": name, "level": lvl, "text": txt[:60], "icon": icon,
-            "iconUrl": app._control_icon_url(c), "detail": detail[:6], "count": count}
+            "iconUrl": app._control_icon_url(c), "detail": detail[:6], "count": count,
+            **({"ohne": True} if ohne_meldung else {})}
     if t in ("TextState", "InfoOnlyText"):
         # Statusbaustein: Text und Symbol/Farbe der aktiven Zeile, wie vom Miniserver geliefert
         ic = app._json_state(c, "iconAndColor") if "iconAndColor" in (c.get("states") or {}) else None
@@ -224,6 +224,9 @@ def status_data(app, ctls: list, trk: str | None) -> dict:
         foot = (f"{lead['detail'][0].replace(chr(9), ': ')} · {lead['text']}" if lead["detail"] else f"{lead['name']}: {lead['text']}")
     else:
         foot = "Nichts offen, Haus im Normalbetrieb"
+        ohne = next((x for x in chips if x.get("ohne")), None)
+        if ohne:                # "Alles ok" waere geraten
+            worst, head, foot = "info", "Nicht alles gemeldet", f"{ohne['name']}: {ohne['text']}"
     lines = []
     tc = app.controls.get(trk) if trk else None
     if tc:

@@ -147,10 +147,19 @@ function crumbJump(i){
 // Der Server schickt nur Alarme, die dieses Panel zeigen soll (Profil -> Alarme).
 // Stumm/Quittieren/Unscharf gehen direkt an den Baustein; abgesicherte Bausteine
 // fragen wie ueblich den PIN ab. "Ausblenden" schliesst nur hier am Panel.
+// Laufende Wecker. Nicht am Ton erkennen, der kann am Geraet aus sein: solange einer weckt, kommt
+// kein Ruhebild (resetIdle, armDpms) ueber "Schlummern" und "Aus".
+const _weckt=new Set();
+function wecker(id,on){
+  if(on){ if(_weckt.has(id)) return;   // schon bekannt (Meldung beim Wiederverbinden): nicht erneut hinspringen
+    _weckt.add(id); wake(); if(sndOn('wake')) toneOn('alarm'); if(id) nav({view:'control',id}); return; }
+  const lief=_weckt.delete(id); if(!_weckt.size) toneOff('alarm'); if(lief&&!saverOn()) resetIdle(); }
 const _secAl={}; let _secNeu=0;   // _secNeu: wann zuletzt ein Alarm neu ins Bild kam
 function secAlarm(m){
   // Ton (falls fuer dieses Panel an): bis Stumm/Quittieren/Ausblenden oder Alarm-Ende
-  if(m.on){ const ask=document.querySelector('.spotask'); if(ask) ask.close(); const v=_secAl[m.id]; if(!v||v.hidden) _secNeu=Date.now(); else { m.meld=v.meld; m.cmd=v.cmd; } if(v) clearTimeout(v._t); _secAl[m.id]=m; wake(); if(m.sound && sndOn('alarm')) toneOn('sec:'+m.id); } else { if(_secAl[m.id]) clearTimeout(_secAl[m.id]._t); delete _secAl[m.id]; toneOff('sec:'+m.id); }
+  if(m.on){ const ask=document.querySelector('.spotask'); if(ask) ask.close(); const v=_secAl[m.id];
+    if(v&&v.seit&&v.seit===m.seit) return;   // derselbe Alarm, erneut gemeldet (Wiederverbinden): Ausblenden, Stumm und Rueckmeldung bleiben
+    _secNeu=Date.now(); if(v) clearTimeout(v._t); _secAl[m.id]=m; wake(); if(m.sound && sndOn('alarm')) toneOn('sec:'+m.id); } else { if(_secAl[m.id]) clearTimeout(_secAl[m.id]._t); delete _secAl[m.id]; toneOff('sec:'+m.id); }
   secRender();
 }
 // Rueckmeldung zu einem Befehl aus dem Alarmbild. Hinweise (lpToast) liegen unter dem Bild und
@@ -170,8 +179,8 @@ function secRender(){
   // Ausgeblendet, aber noch aktiv: Hinweis unten, bis der Alarm endet
   let hin=el('sechint'); if(!weg.length){ if(hin) hin.remove(); }
   else { if(!hin){ hin=document.createElement('div'); hin.id='sechint'; hin.setAttribute('role','status'); s.appendChild(hin); } hin.textContent='Alarm läuft: '+weg.map(a=>a.name).join(', '); }
-  if(!list.length){ if(ov) ov.remove(); return; }
-  if(!ov){ ov=document.createElement('div'); ov.id='secAl'; ov.className='secal'; s.appendChild(ov); }
+  if(!list.length){ if(ov){ ov.remove(); applyNight(false); nightWake(); } return; }   // Alarm vorbei: nachts nach der Aufhellzeit wieder dunkel
+  if(!ov){ ov=document.createElement('div'); ov.id='secAl'; ov.className='secal'; s.appendChild(ov); applyNight(true); }
   const shield='<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M12 8v5"/><path d="M12 16.5h.01"/>';
   ov.innerHTML=list.map(a=>'<div class="secbox" data-id="'+esc(a.id)+'">'+
     '<div class="dhead"><div class="dname">Alarm</div></div>'+

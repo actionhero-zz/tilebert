@@ -29,7 +29,7 @@
      bzw. dunkel im Dashboard); die Ampel zeigt sich ueber Akzentfarben */
   .stw.look-auto{background:var(--tile);border:1px solid var(--line);color:var(--ink);
     --st-ok:#43b581;--st-hint:#e0a24d;--st-alarm:#e25c5a;--st-info:#5b9bd5;}
-  .stw.look-auto .sthd{color:var(--st-ok);} .stw.look-auto.lv-hint .sthd{color:var(--st-hint);} .stw.look-auto.lv-alarm .sthd{color:var(--st-alarm);}
+  .stw.look-auto .sthd{color:var(--st-ok);} .stw.look-auto.lv-info .sthd{color:var(--st-info);} .stw.look-auto.lv-hint .sthd{color:var(--st-hint);} .stw.look-auto.lv-alarm .sthd{color:var(--st-alarm);}
   .stw.look-auto.lv-alarm{border-color:rgba(226,92,90,.7);border-color:color-mix(in srgb,var(--st-alarm) 70%,transparent);box-shadow:inset 0 0 0 1px rgba(226,92,90,.5);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--st-alarm) 50%,transparent);}
   .stw.look-auto .stchip{background:rgba(127,127,127,.14);background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);}
   .stw.look-auto .stchip .stci{color:var(--muted);}
@@ -48,7 +48,7 @@
   .stsbox .sthd,.wxsbox .wxhd{display:flex;align-items:center;gap:10px;min-height:56px;flex:none;}
   .stsbox .sthd .sthi,.wxsbox .wxhd .wxico,.wxsbox .wxhd .wxico svg{width:30px;height:30px;flex:none;}
   .stsbox .stsx,.wxsbox .stsx{margin-left:auto;flex:none;}
-  .stsbox .sthi{color:var(--st-ok,#43b581);} .stsbox.lv-hint .sthi{color:var(--st-hint,#e0a24d);} .stsbox.lv-alarm .sthi{color:var(--st-alarm,#e25c5a);}
+  .stsbox .sthi{color:var(--st-ok,#43b581);} .stsbox.lv-info .sthi{color:var(--st-info,#5b9bd5);} .stsbox.lv-hint .sthi{color:var(--st-hint,#e0a24d);} .stsbox.lv-alarm .sthi{color:var(--st-alarm,#e25c5a);}
   .stsbox .sthd{font-size:20px;}
   .stsx{position:relative;margin-left:auto;border:0;background:rgba(var(--wash,255,255,255),.10);color:inherit;width:36px;height:36px;border-radius:50%;font-size:16px;cursor:pointer;display:grid;place-items:center;padding:0;}
   .stsx::after{content:"";position:absolute;inset:-4px;}

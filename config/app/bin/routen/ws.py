@@ -155,6 +155,13 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
         for _au in app.sec_alarms_active():
             if app.sec_alarm_wanted(prof, _au, dev):
                 await verteilung._send_or_drop(app, ws, {**app.sec_alarm_msg(_au, True), "sound": bool(prof.get("alarmTone"))})
+        # Ebenso der Wecker (gleiche Regeln wie beim Beginn, s. App._on_value) ...
+        if (app.theme.get("ui") or {}).get("alarmsEnabled", True):
+            for _su, _wu in app.alarm_map.items():
+                if app.states.get(_su) and app._wants("wake", dev, prof, _wu):
+                    await verteilung._send_or_drop(app, ws, {"t": "alarm", "id": _wu, "on": True})
+        # ... und was waehrend der Trennung geendet hat, raeumt das Panel weg
+        await verteilung._send_or_drop(app, ws, app.ereignis_abgleich())
         cmd_q: asyncio.Queue = asyncio.Queue()
         cmd_task = None
 

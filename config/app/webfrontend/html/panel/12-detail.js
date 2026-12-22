@@ -150,6 +150,7 @@ function patchLive(g,blocks){
   if(sc){ g._scenes=sc.items; g.querySelectorAll('.scene').forEach(n=>{ const it=sc.items[+n.dataset.s]; if(!it) return;
     n.classList.toggle('on',!!it.on); const lb=n.querySelector('b'); if(lb&&lb.textContent!==it.label) lb.textContent=it.label;
     const su=n.querySelector('.ssub'), st=sceneSub(it); if(su&&su.textContent!==st) su.textContent=st;
+    const sv=n.querySelector('.sv'); if(sv&&it.val!=null){ if(sv.textContent!==it.val) sv.textContent=it.val; sv.classList.toggle('b',!!it.vb); }   // Zustandswort (Fenster offen/geschlossen)
     const ic=n.querySelector('.sico'), ih=sceneIco(it); if(ic&&ic._h!==ih){ ic.innerHTML=ih; ic._h=ih; } }); }
   const sh=blocks.find(b=>b.k==='shade');
   if(sh){ g._shade=sh; const f=g.querySelector('.sbar.pos i'); if(f) f.style.height=(sh.pct==null?0:sh.pct)+'%';

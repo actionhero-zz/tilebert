@@ -670,7 +670,7 @@ const _stPrev={};   // letzter Stand je Ampel (Gesamtstufe + Stufe je Chip)
 // ---- Status-Widget (Ampel) ----
 // Symbole: Kopf = Haken / i / !, Chips = Loxone-Icon des Bausteins (sonst eigenes Symbol).
 function stHeadIco(l){
-  const p=l==='alarm'?'<path d="M12 7v6"/><path d="M12 17h.01"/>':(l==='hint'?'<path d="M12 11v6"/><path d="M12 7h.01"/>':'<path d="m7.5 12.5 3 3 6-6.5"/>');
+  const p=l==='alarm'?'<path d="M12 7v6"/><path d="M12 17h.01"/>':(l==='hint'||l==='info'?'<path d="M12 11v6"/><path d="M12 7h.01"/>':'<path d="m7.5 12.5 3 3 6-6.5"/>');
   return '<span class="sthi">'+svg('<circle cx="12" cy="12" r="9"/>'+p)+'</span>';
 }
 function stIco(c){ return c.iconUrl ? '<span class="stci" style="--u:url(\''+esc(c.iconUrl)+'\')"></span>'

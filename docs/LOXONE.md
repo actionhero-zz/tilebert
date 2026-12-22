@@ -246,7 +246,7 @@ Zustand „Geschlossen/Geöffnet/Teilweise geöffnet/Öffnet …/Schließt …�
 ### Window (Dachfenster), WindowMonitor (1) [SF S.141-143]
 - Window: `position`, `direction`, `lockedReason`, `targetPosition`, `type`; Befehle `open/on|off`, `close/on|off`, `fullopen`, `fullclose`, `moveToPosition/<0-100>`, `slightlyOpen`, `stop`. LoxPanel K W:5260, D W:7221.
 - WindowMonitor: States `windowStates` (CSV je Fenster, Bitmaske 1 zu, 2 gekippt, 4 offen, 8 verriegelt, 16 entriegelt; keine Zahl = offline), `numOpen/numClosed/numTilted/numOffline/numLocked/numUnlocked`;
-  Details `windows[{uuid,name,room,installPlace}]`. **LoxPanel voll** (K W:5394, D W:6686). Hinweis: Code testet Bit 32 = offline (W:6694) – laut Doku ist „offline“ *kein Bit*, sondern ein fehlender Wert (Prüfen).
+  Details `windows[{uuid,name,room,installPlace}]`. **LoxPanel voll** (K W:5394, D W:6686). Seit 0.21.20 gelten kein Wert, keine Zahl, 0 und Bit 32 als „ohne Meldung“ (`seiten/zentral.py` `_fenster_bits`); am echten Gerät nicht geprüft, was bei Ausfall kommt.
 
 ### CentralJalousie / CentralLightController / CentralAlarm / CentralAudioZone / CentralGate / CentralWindow / CentralPresence (je 1 der ersten vier) [SF S.42-43]
 Details `controls[{uuid,id}]`; Befehle über `selectedcontrols/...` (siehe A4); `CentralJalousie` hat zusätzlich State `safetyActive`.

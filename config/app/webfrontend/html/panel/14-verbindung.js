@@ -480,8 +480,9 @@ function connect(){
       } else { stopRingAudio(); toneOff('ring:'+msg.id); }   // Ende: Ton immer aus, egal ob mit Ton angekuendigt
       return;
     }   // Klingel: Display an, Uhr weg, optional (je Intercom) eigener Ton oder Wecker-Ton solange der bell-Impuls ansteht
-    if(msg.t==='alarm'){ if(msg.on){ wake(); if(sndOn('wake')) toneOn('alarm'); if(msg.id) nav({view:'control',id:msg.id}); } else { toneOff('alarm'); } return; }
-    if(msg.t==='secalarm'){ dsClose(true); secAlarm(msg); return; }   // Alarmanlage/Rauchmelder ausgeloest -> Vollbild
+    if(msg.t==='alarm'){ wecker(msg.id,msg.on); return; }
+    if(msg.t==='evsync'){ (msg.secOff||[]).forEach(id=>{ if(_secAl[id]) secAlarm({id,on:false}); }); (msg.wakeOff||[]).forEach(id=>{ if(_weckt.has(id)) wecker(id,false); }); return; }   // nach dem Verbinden: Beendetes wegraeumen
+    if(msg.t==='secalarm'){ if(msg.on) dsClose(true); secAlarm(msg); return; }   // Alarmanlage/Rauchmelder ausgeloest -> Vollbild
     if(msg.t==='testtone'){ playTestTone(); return; }
     if(msg.t==='front'){ frontData=(msg.part==='weather'&&frontData) ? Object.assign({}, frontData, {weather:msg.weather}) : msg;   /* Nur-Wetter-Nachricht: Rest bleibt */ ambientApply(); renderFront(); if(view&&view.layout==='cells'&&el('grid').classList.contains('cells')) render(); if(FRONT_TEST) renderFrontRich(el('frontPage')); applyPane(); return; }   // Kalender/Wetter fuer die Uhr-Seite
     if(msg.t==='saver'){ saverData=msg; renderSaverGrid(); return; }   // Live-Daten der Screensaver-Belegung

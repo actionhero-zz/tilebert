@@ -71,14 +71,15 @@ def kachel_presencedetector(app, uuid, c, it, t):
 
 @kachel("WindowMonitor", rang=32)
 def kachel_windowmonitor(app, uuid, c, it, t):
-    wo, wt = seiten.zentral._win_counts(app, c, uuid)
+    wo, wt, wn = seiten.zentral._win_counts(app, c, uuid)
     it.update(icon="window", on=(wo + wt) > 0, nav={"view": "control", "id": uuid},
               # Gleiches Fenster-Piktogramm wie beim einzelnen Fenster -
               # Sammelmelder ueber mehrere Fenster, daher nur binaer
               # (irgendeines offen -> kein Kreuz), keine Prozentangabe.
               winpos=(0 if (wo + wt) else 100),
               sublabel=" · ".join(x for x in (f"{wo} offen" if wo else "",
-                                              f"{wt} gekippt" if wt else "") if x) or "Alle geschlossen")
+                                              f"{wt} gekippt" if wt else "",
+                                              f"{wn} {seiten.zentral.OHNE_MELDUNG}" if wn else "") if x) or "Alle geschlossen")
 
 
 @kachel("Alarm", rang=33)
@@ -87,7 +88,8 @@ def kachel_alarm(app, uuid, c, it, t):
     lvl = app._state(c, "level") or 0
     it.update(icon="alarm", on=armed, tone=("crit" if lvl else None),
               nav={"view": "control", "id": uuid},
-              sublabel=("Alarm!" if lvl else ("Scharf" if armed else "Unscharf")))
+              sublabel=("Alarm!" if lvl else ("Scharf" if armed else
+                                              "Wird scharf" if seiten.zentral.alarm_wird_scharf(app, c) else "Unscharf")))
 
 
 @kachel("MailBox", rang=45)
@@ -105,21 +107,12 @@ def kachel_mailbox(app, uuid, c, it, t):
 @detail("WindowMonitor", rang=4)
 def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
     windows = (c.get("details") or {}).get("windows") or []
-    codes = [x for x in str(app._state(c, "windowStates") or "").split(",") if x != ""]
-
-    def wtext(b):
-        return ("offen" if b & 4 else "gekippt" if b & 2 else "offline" if b & 32
-                else "verriegelt" if b & 8 else "geschlossen" if b & 1 else "–")
-
+    da = seiten.zentral._fenster_da(app, c)
     items = []
-    for i, w in enumerate(windows):
-        try:
-            b = int(float(codes[i])) if i < len(codes) else 0
-        except (ValueError, TypeError):
-            b = 0
-        ent = {"id": f"{uuid}:{i}", "icon": "blind", "on": bool(b & 6),
+    for i, (w, b) in enumerate(zip(windows, seiten.zentral._fenster_bits(app, c))):
+        ent = {"id": f"{uuid}:{i}", "icon": "blind", "on": bool(b and b & 6),
                "label": _clean(w.get("name") or f"Fenster {i + 1}"),
-               "val": wtext(b)}
+               "val": seiten.zentral._fenster_wort(b) if da else "–"}
         # Nur der Raum (Loxone: window.room = Raum-UUID), sonst der Einbauort
         ent["room"] = (_clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
             or _clean(w.get("installPlace"))
@@ -138,11 +131,10 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
     if sammel is not None:
         items = sammel
     # Detail-Schema: grosser Wert, Zeile darunter, Fenster als reine Anzeige-Zeilen
-    n_open = sum(1 for x in items if x["val"] == "offen")
-    n_tilt = sum(1 for x in items if x["val"] == "gekippt")
-    big = f"{n_open} offen" if n_open else ("Alle geschlossen" if not n_tilt else f"{n_tilt} gekippt")
-    sub = " · ".join(x for x in (f"{n_tilt} gekippt" if n_open and n_tilt else "",
-                                  f"{len(items)} Fenster" if sammel is None else "") if x)
+    n_open, n_tilt, n_ohne = seiten.zentral._win_counts(app, c, uuid)
+    teile = [f"{n} {wort}" for n, wort in ((n_open, "offen"), (n_tilt, "gekippt"), (n_ohne, seiten.zentral.OHNE_MELDUNG)) if n]
+    big = teile[0] if teile else ("Alle geschlossen" if da else "Noch keine Werte")
+    sub = " · ".join(teile[1:] + ([f"{len(items)} Fenster"] if sammel is None else []))
     # val = Zustandswort rechts in der Zeile, vb = hervorgehoben (offen/gekippt)
     rows = [{"id": x["id"], "label": x["label"], "icon": "window", "on": x["on"],
              "sub": x.get("room", ""), "val": x["val"], "vb": x["on"]} for x in items]
@@ -185,10 +177,7 @@ def detail_alarm(app, uuid, c, t, route, tab, reihe):
     ua = c.get("uuidAction")
     armed = bool(app._state(c, "armed"))
     lvl = app._state(c, "level") or 0
-    # Verzoegerung: armedAt (Unix-Zeit, Doku ab 13.0; armedDelay ist veraltet) in der Zukunft
-    at = app._num(app._state(c, "armedAt"), 0) or 0
-    atd = app._ts_any(at) if at else None
-    delay = bool(atd and atd > _ms_now_dt()) or bool(app._state(c, "armedDelay") or 0)
+    delay = seiten.zentral.alarm_wird_scharf(app, c)
     # Wie die App: nur die Aktionen, die im Zustand Sinn ergeben (Doku v16: on, delayedon, off, quit)
     if lvl:
         big, tone, sub = "Alarm", "crit", "Alarm ausgelöst"

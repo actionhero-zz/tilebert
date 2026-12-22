@@ -591,7 +591,7 @@ function showNotify(text, level, secs){
   hideSaver();
 }
 function resetIdle(){ clearTimeout(idleTimer);
-  idleTimer=setTimeout(()=>{ goTab(tabsCfg[0]||'favoriten'); showSaver(); }, SAVER_IDLE_MS);
+  idleTimer=setTimeout(()=>{ if(_weckt.size){ resetIdle(); return; } goTab(tabsCfg[0]||'favoriten'); showSaver(); }, SAVER_IDLE_MS);
   armDpms(); }
 // Antippen zum Aufwecken: NICHT auf pointerdown schon ausblenden (opacity:0 +
 // pointer-events:none), sonst hat der Browser beim spaeter folgenden 'click'
@@ -663,8 +663,8 @@ function nightLayer(){
 // Tagsueber regelt auf dem Shelly die Auto-Helligkeit (App) nach dem Lichtsensor.
 let _lastDim=-1;
 function presMute(ms){ try{ PRES.mute=Math.max(PRES.mute, Date.now()+(ms||PRES_MUTE_MS)); }catch(e){} }   // eigene Aenderung am Display (Helligkeit, Kamerabild, Schoner) nicht als Praesenz werten (auch frueh im Start, vor PRES)
-function applyNight(awake){
-  const dim=(NIGHT.on && NIGHT.dim>0 && !awake && !phoneDev()) ? Math.min(90,NIGHT.dim) : 0;
+function applyNight(awake){   // nie abdunkeln, solange das Alarmbild steht
+  const dim=(NIGHT.on && NIGHT.dim>0 && !awake && !phoneDev() && !el('secAl')) ? Math.min(90,NIGHT.dim) : 0;
   // TbView: echte Fensterhelligkeit (Schwarz bleibt schwarz); lehnt die App ab, dunkelt das Overlay
   let real=false;
   if(lpHost.type==='tbview'){ if(dim!==_lastDim){ _lastDim=dim; presMute(dim>0?PRES_MUTE_DIM_MS:0); }   // eigene Helligkeitsaenderung nicht als Praesenz werten
@@ -773,7 +773,7 @@ function armDpms(){ clearTimeout(dpmsTimer); _dpmsIdle=false;
   // Kamera nur anhalten, wenn das Display wirklich ausgeht (Kiosk-App, screenOff).
   // Ein normaler Browser (Laptop, Tablet ohne Fully) bleibt sichtbar - dort haelt
   // nur ein tatsaechlich verborgener Tab die Kamera an (document.hidden).
-  dpmsTimer=setTimeout(()=>{ wakeOff();
+  dpmsTimer=setTimeout(()=>{ if(_weckt.size||el('secAl')){ armDpms(); return; } wakeOff();
     if(dpmsDayOnly()){ _dpmsIdle=true; if(!saverOn()){ goTab(tabsCfg[0]||'favoriten'); showSaver(); } return; }   // TbViewer: Dashboard statt aus
     if(kiosk()) screenOff(); else send({t:'idle'}); }, DISP.dpmsOff*1000); }
 function applyDisplayCfg(msg){

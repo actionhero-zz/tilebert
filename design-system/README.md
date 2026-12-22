@@ -76,6 +76,7 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - Die Aktionsreihe unten enthält nur Hauptaktionen. Die Kopfleiste (Zurück, Pfad, Tabs) bleibt reine Navigation.
 
 ## Sammelbausteine (Zentral-Licht, -Rollladen, -Alarm, -Audio, Fenster/Türen)
+- **Unbekannt ist nicht in Ordnung:** Fehlt ein Wert, steht „ohne Meldung“ da, neutral (`ink-2`, Stufe `info`), nie „geschlossen“ oder grün. „Alle …“ nur, wenn es für alle bekannt ist und stimmt.
 - Kachel und Detail nennen denselben Zustand mit denselben Worten („2 offen · 1 gekippt“, „3 Räume an“, „0 von 2 scharf“) – keine Festtexte wie „Beschattung“.
 - Steht der Zustand als Wort in der Zeile (rechts, „offen“/„gekippt“ in `ink` fett, Ruhezustand in `ink-2`), gibt es keinen Indikator-Punkt. Der Punkt bleibt Zeilen ohne Zustandstext vorbehalten.
 - Zeilen, die einen Einzelbaustein öffnen, sind gefüllt mit Pfeil ›; reine Anzeigen nur Haarlinie – nie gemischt.

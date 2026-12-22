@@ -117,6 +117,7 @@
   .pantop>.pbig ~ .scenes .scene.ro.on .ssub{opacity:1;color:var(--muted);}
   /* Zeile mit Zustandswort rechts (z.B. Fenster): kein Indikator-Quadrat, Wort fest, Titel ellipsiert */
   .pantop>.pbig ~ .scenes .scene.wv.ro.on b::before{display:none;}
+  .pantop>.pbig ~ .scenes .scene.wv.ro.on .sico{color:var(--ink);}   /* offenes Fenster: Tabfarbe ist je Design gruen */
   .scene .sv{flex:none;margin-left:auto;font-size:13px;color:var(--ink-2,var(--muted));white-space:nowrap;}
   .scene .sv.b{font-weight:700;color:var(--ink);}
   /* Eintrag oeffnet eine Ansicht: Pfeil rechts wie bei Kacheln */

@@ -26,8 +26,7 @@ def kachel_zentral(app, uuid, c, it, t):
         n = sum(1 for mu in muuids if (app._state(app.controls[mu], "position") or 0) > 0)
         it["sublabel"] = seiten.zentral._central_sum(t, n, n2)
     elif t == "CentralJalousie":
-        k = sum(1 for mu in muuids if (app._state(app.controls[mu], "position") or 0) < 0.02)
-        it["sublabel"] = seiten.zentral._central_sum(t, k, n2) or "Zentral"
+        it["sublabel"] = seiten.zentral._jal_summe(app, muuids) or "Zentral"
     elif t == "CentralAlarm":
         k = sum(1 for mu in muuids if app._state(app.controls[mu], "armed"))
         it["sublabel"] = seiten.zentral._central_sum(t, k, n2)
