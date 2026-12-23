@@ -503,7 +503,7 @@ function mRowHtml(r,i){
 
     (r.tog?mTog(r.tog.on):'')+
     (r.nav?(r.swatch!=null?'<span class="mbtn nav">'+svg(M_CHEV)+'</span>':'<span class="mchev">'+svg(M_CHEV)+'</span>'):'');
-  return '<div class="mrow'+(r.on?' on':'')+(r.icon||r.thumb?'':' noic')+(r.thumb?' thumb':'')+(r.nav?' nav':'')+(r.vol?' hvol':'')+'" data-r="'+i+'">'+
+  return '<div class="mrow'+(r.on?' on':'')+(r.icon||r.thumb?'':' noic')+(r.thumb?' thumb':'')+(r.nav?' nav':'')+(r.vol?' hvol':'')+(r.plain?' plain':'')+'" data-r="'+i+'">'+
     (r.thumb?'<span class="mthumb">'+svg(ICONS[r.icon]||ICONS.person)+'</span>':(r.icon?'<span class="mi">'+svg(ICONS[r.icon]||ICONS.info)+'</span>':''))+
     '<span class="mt"><b>'+esc(r.label||'')+'</b>'+(r.sub?'<span>'+esc(r.sub)+'</span>':'')+'</span>'+
     '<span class="mr">'+right+'</span></div>'; }
@@ -529,7 +529,7 @@ function mVolTipp(box,it,row,k){ const vol=it.vol; if(vol.lock) return; const al
   const n=row.querySelector('.mvn'), alt=n.textContent, vor=(box._vl||{})[it.id]; vol.value=v; n.textContent=v; rollDigits(n,alt); box._h=null;
   (box._vl=box._vl||{})[it.id]={v,bis:Date.now()+1500,echt:vor?vor.echt:alt0}; clearTimeout(box._vt); box._vt=setTimeout(()=>mVolEnde(box),1500);
   _pressEl=k; markSent(); sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{d}',v-alt0),view&&view.secured); }
-function mCls(b){ return b.k==='minput'?'minputb':b.k==='mlist'?'mlist'+(b.fade?' fade':''):b.k==='msld'?'msldb':b.k==='mseg'?'mseg'+(b.tabs?' tabs':''):b.k==='mhero'?'mhero':'mline'; }
+function mCls(b){ return b.k==='minput'?'minputb':b.k==='mlist'?'mlist'+(b.fade?' fade':'')+(b.zwei?' zwei':''):b.k==='msld'?'msldb':b.k==='mseg'?'mseg'+(b.tabs?' tabs':''):b.k==='mhero'?'mhero':'mline'; }
 function mHtml(b){ return '<div class="'+mCls(b)+'" data-mk="'+b.k+'">'+mInner(b)+'</div>'; }
 function mSend(c,n){ if(!c) return; _pressEl=n||null; sendCmd(c.uuid,c.cmd,view&&view.secured); }
 // Regler ziehen: waagerecht ab 8 px, Tipp springt; Senden beim Loslassen (tmpl mit {v})

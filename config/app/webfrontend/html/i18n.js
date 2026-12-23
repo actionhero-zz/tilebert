@@ -886,6 +886,10 @@
       'Passwortschutz entfernen? Danach kann jeder im Heimnetz die Konfiguration öffnen.':
         'Remove password protection? Afterwards anyone on the home network can open the configuration.',
       'Passwortschutz entfernt.': 'Password protection removed.',
+      'Eigene Namen': 'Own names',
+      'Namen speichern': 'Save names',
+      'Nur nötig, wenn du tilebert über einen eigenen Internetnamen aufrufst, z. B. hinter einem Reverse Proxy. IP-Adressen und Heimnetz-Namen wie loxberry.fritz.box gehen immer. Andere Namen weist tilebert ab, damit fremde Webseiten nicht zugreifen können.':
+        'Only needed if you open tilebert through your own internet name, e.g. behind a reverse proxy. IP addresses and home network names such as loxberry.fritz.box always work. tilebert rejects other names so that foreign websites cannot gain access.',
       'Panel öffnen': 'Open panel',
       'Panel hinzufügen': 'Add panel',
       'Seite, Panel, Tab, Gerät oder Aktion suchen': 'Search for a page, panel, tab, device or action',

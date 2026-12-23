@@ -199,10 +199,10 @@
   .grid.panel .pantop>.epane-detail .ettl,.grid.panel .pantop>.epane-detail .ebot{display:none;}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;align-self:stretch;flex-shrink:0;}
   .kpis>div{background:var(--tile);border-radius:var(--r-m);padding:8px 12px;display:flex;flex-direction:column;gap:2px;}
-  /* Beschriftung immer einzeilig (alle Kacheln gleich hoch, Werte auf einer Linie); schmale Kachel: Schrift schrumpft per Container-Breite bis 10 px */
+  /* Beschriftung immer einzeilig (alle Kacheln gleich hoch, Werte auf einer Linie); schmale Kachel: Schrift schrumpft per Container-Breite bis 11 px */
   .kpis>div{container-type:inline-size;}
   .kpis span{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  @container (max-width:122px){ .kpis span{font-size:max(10px,10.6cqw);} }
+  @container (max-width:122px){ .kpis span{font-size:max(11px,10.6cqw);} }
   .kpis b{font-family:var(--font-num,"Sora",sans-serif);font-size:18px;font-weight:600;}
   /* Audio: Cover transparent im Hintergrund, Titel mittig, Lautstaerke-Balken rechts */
   .dcover{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;border-radius:inherit;}

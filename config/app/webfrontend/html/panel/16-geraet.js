@@ -343,10 +343,19 @@ function eColorCls(n){ if(eBad(n)) return 'idle'; const k=n.kind||(n.flow==='out
 // Animationsrichtung nach ECHTEM Fluss (flow), entkoppelt von der Farbe:
 // in = zur Mitte, out = nach aussen (in den Knoten, z.B. Einspeisung).
 function eDirCls(n){ if(eBad(n)) return ''; return n.flow==='in'?' fin':(n.flow==='out'?' fout':''); }
-function nodeLabel(n){ return (n.name||'')+(n.soc!=null?' · '+Math.round(n.soc)+' %':''); }
+// Gekuerzt wird nur der Name, der Ladestand steht immer ganz da
+// (mw = Platz in px, gemessen in der Panelschrift; ohne mw ungekuerzt)
+let _eCtx=null, _eFont=''; const _eBr=new Map();   // gemessene Breiten je Text und Schrift (Live-Werte kommen oft)
+function eTextW(t,fs,b){ if(!_eCtx){ _eCtx=document.createElement('canvas').getContext('2d'); _eFont=getComputedStyle(document.body).fontFamily; }
+  const k=fs+(b?'b':'')+t; let w=_eBr.get(k); if(w===undefined){ if(_eBr.size>500) _eBr.clear(); _eCtx.font=(b?'600 ':'')+fs+'px '+_eFont; w=_eCtx.measureText(t).width; _eBr.set(k,w); } return w; }
+// Schrift erst nach dem Zeichnen da: neu messen und zeichnen
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ _eCtx=null; _eBr.clear(); document.querySelectorAll('[data-eflow],.epane-host').forEach(e=>{ if(e._ed){ e._esig=''; paintEnergy(e,e._ed,e._px); } }); });
+function nodeLabel(n,mw,fs){ const p=n.soc!=null?' · '+Math.round(n.soc)+' %':'', nm=n.name||''; let k=nm.length, t=nm+p;
+  while(mw&&k>1&&eTextW(t,fs)>mw) t=fitTxt(nm,k--)+p;
+  return t; }
 // Nur Werte, die der Server kennt: unbekannter Verbrauch (null) fehlt, statt "0 W".
-function efooter(tt){ const t=[];
-  if(tt.prod!=null) t.push('Erzeugung <b>'+esc(fmtPower(tt.prod))+'</b>');
+function efooter(tt,eng){ const t=[];   // eng: kleine Kachel, nur der Verbrauch (einzeilig)
+  if(tt.prod!=null&&!(eng&&tt.cons!=null)) t.push('Erzeugung <b>'+esc(fmtPower(tt.prod))+'</b>');
   if(tt.cons!=null) t.push('Verbrauch <b>'+esc(fmtPower(tt.cons))+'</b>');
   return t.join(' · '); }
 // Baut das Radial als HTML-String (fuer Pane UND Detailansicht). Knoten tragen
@@ -360,8 +369,8 @@ function efooter(tt){ const t=[];
 // Hub rn/phi^2, Symbol-Glyph (2/3 der Symbolbox) = rn/phi, Symbol-Strich = Ring/phi, Punkt-Durchmesser rn/phi^3,
 // Chevron-Hoehe = Punkt*phi, Abstand Ring-Text rn/phi, Schrift Name 12 : Wert 12*phi = 19, Zeilenabstand Name->Wert = 12*phi.
 const EPHI=1.618, E_RING=3, E_FS=12, E_FV=Math.round(E_FS*EPHI);
-function eDim(rn){ const ring=+Math.max(2,Math.min(E_RING,rn/Math.pow(EPHI,5))).toFixed(2), dot=Math.max(2.5,rn/(2*EPHI*EPHI*EPHI)); return {rn:rn, ring:ring, spoke:+(ring/EPHI).toFixed(2), hubw:+(ring/EPHI/EPHI).toFixed(2), hub:+(rn/(EPHI*EPHI)).toFixed(1), dot:+dot.toFixed(2), sc:+(2*dot*EPHI/10).toFixed(3),
-  ic:Math.round(1.5*rn/EPHI), gap:Math.round(rn/EPHI), step:+(E_FS*EPHI).toFixed(1)}; }
+function eDim(rn,fs){ const ring=+Math.max(2,Math.min(E_RING,rn/Math.pow(EPHI,5))).toFixed(2), dot=Math.max(2.5,rn/(2*EPHI*EPHI*EPHI)); return {rn:rn, ring:ring, spoke:+(ring/EPHI).toFixed(2), hubw:+(ring/EPHI/EPHI).toFixed(2), hub:+(rn/(EPHI*EPHI)).toFixed(1), dot:+dot.toFixed(2), sc:+(2*dot*EPHI/10).toFixed(3),
+  ic:Math.round(1.5*rn/EPHI), gap:Math.round(rn/EPHI), step:+((fs||E_FS)*EPHI).toFixed(1)}; }
 function eDotHtml(i,k,col,dir,x,y,r,dx,dy,live){
   return '<i data-nd="'+i+'-'+k+'" class="edot d-'+col+dir+'" style="left:'+(x-r).toFixed(1)+'px;top:'+(y-r).toFixed(1)+'px;width:'+(2*r).toFixed(1)+'px;height:'+(2*r).toFixed(1)+'px;--dx:'+dx+'px;--dy:'+dy+'px;animation-delay:'+(k*1.3)+'s'+(live?'':';display:none')+'"></i>'; }
 // Overlay an die tatsaechliche Zeichenflaeche (viewBox "meet") anpassen; nach Neuaufbau und bei Groessenaenderung
@@ -397,18 +406,23 @@ function eChevSet(ge,n,col,dir){
     if(document.documentElement.dataset.motion==='off'){
       ge.classList.remove('once'); void ge.getBoundingClientRect();   // Reflow, damit die Animation neu startet
       ge.classList.add('once'); clearTimeout(ge._t); ge._t=setTimeout(()=>ge.classList.remove('once'),2000); } } }
+// Gruppe (n.nav): Antippen oeffnet ihre Seite wie in der Loxone-App. Tippflaeche mind. 44 px, dazu Name und Wert;
+// der Winkel am Ring zeigt, dass es weitergeht. Nur in der Detailansicht (d.tipp), nicht in der Dashboard-Kachel.
+function eTipp(n,i,d,rn){ return d.tipp&&n.nav ? '<g class="emehr" transform="translate('+((rn+2)*.75).toFixed(1)+','+((rn+2)*.75).toFixed(1)+') scale('+(rn<22?.82:1)+')"><circle r="11"/><path d="M-2.2-5L2.8 0L-2.2 5"/></g><circle class="ehit" data-ek="'+i+'" r="'+Math.max(23,rn)+'" role="button" aria-label="'+esc(n.name||'')+'"/>' : ''; }
+function eKlick(elc){ if(elc._ek) return; elc._ek=true; elc.addEventListener('click',ev=>{ const z=ev.target.closest&&ev.target.closest('[data-ek]'), n=z&&((elc._ed||{}).nodes||[])[+z.dataset.ek];
+  if(n&&n.nav){ ev.stopPropagation(); if(key(stack[stack.length-1])!==key(n.nav)) nav(n.nav); } }); }
 function energyPx(d,dm){
-  const nodes=(d.nodes||[]).slice(0,9), N=nodes.length, W=dm.w, H=dm.h, fs=E_FS, fv=E_FV, cwid=.6;
-  const side=W/H>=1.6, compact=Math.min(W,H)<170||W<300;   // kompakt (kleine Kachel): nur Wert, Name entfaellt (Symbol + Farbe tragen die Rolle)
-  const labs=nodes.map(nodeLabel), vals=nodes.map(eVal);
+  const nodes=(d.nodes||[]).slice(0,9), N=nodes.length, W=dm.w, H=dm.h, fs=d.tipp?13:E_FS, fv=d.tipp?20:(!d.tipp&&dm.w<300&&N>4?14:E_FV), kl=!d.tipp&&W<300&&N>4;   // kl: kleine Dashboard-Kachel mit vielen Knoten -> Werte neben die Knoten, kleinere Schrift
+  const side=W/H>=1.6||kl, compact=W<300||(Math.min(W,H)<170&&!(d.tipp&&side&&H>=120&&N<=6));   // kompakt (kleine Kachel): nur Wert, Name entfaellt (Symbol + Farbe tragen die Rolle)
+  const labs=nodes.map(n=>nodeLabel(n)), vals=nodes.map(eVal);
   const rn0=Math.max(30/EPHI,Math.min(30,Math.round((Math.min(W,H)/2-6)/(1+EPHI*EPHI))));   // Ellipsen-Radius = phi^2 * rn, solange nicht begrenzt (18,5..30)
   // Anordnung: rn so lange verkleinern, bis der Kreis-Kreis-Abstand >= 1,6 rn ist (Mindestmass rn/phi) (dann waechst die Ellipse mit)
   const lay=rn=>{
-    const q=eDim(rn), g=q.gap, tn=Math.round(g+fs*.75), tv=Math.round(tn+q.step);
-    let lw=Math.max(60,...(compact?[]:labs.map(t=>t.length*fs*cwid)),...vals.map(t=>t.length*fv*cwid));
+    const q=eDim(rn,fs), g=q.gap, tn=Math.round(g+fs*.75), tv=Math.round(tn+q.step);
+    let lw=Math.max(kl?40:60,...(compact?[]:labs.map(t=>eTextW(t,fs)+2)),...vals.map(t=>eTextW(t,fv,1)+2));
     lw=Math.min(lw,side?W*.3:W*.4);
     let cy,rx,ry;
-    if(side){ rx=W/2-rn-g-lw; ry=H/2-rn-6; cy=H/2; }
+    if(side){ rx=W/2-rn-g-lw; ry=H/2-rn-(d.tipp?9:6); cy=H/2; }
     else if(compact){ const top=rn+4, bot=H-rn-6; ry=(bot-top)/2; cy=(top+bot)/2; rx=W/2-Math.max(rn,lw/2)-6; }
     else { const top=rn+4, bot=H-rn-(tv+6); ry=(bot-top)/2; cy=(top+bot)/2; rx=W/2-Math.max(rn,lw/2)-6; }
     rx=Math.max(24,rx); ry=Math.max(24,ry);
@@ -418,7 +432,6 @@ function energyPx(d,dm){
   };
   let L=lay(rn0); for(let r=rn0-1;!L.ok&&r>=14;r--){ const t=lay(r); if(t.md/r>L.md/L.rn) L=t; if(t.ok){ L=t; break; } }
   const {rn,q,g,tn,tv,lw,cy,rx,ry}=L;
-  const mc=Math.max(6,Math.floor(lw/(fs*cwid)));
   const cx=W/2;
   const spokes=[],dots=[],chev=[],ng=[],txts=[], rw=' style="stroke-width:'+q.ring+'"';
   nodes.forEach((n,i)=>{
@@ -428,26 +441,27 @@ function energyPx(d,dm){
     const dx=((nx-cx)*.72).toFixed(1), dy=((ny-cy)*.72).toFixed(1), live=n.flow&&!eBad(n);
     for(let k=0;k<2;k++) dots.push(eDotHtml(i,k,col,dir,cx,cy,q.dot,dx,dy,live));
     const top=!side&&N<=6&&Math.abs(nx-cx)<rn/2&&ny<cy-4, bes=side||top;   // oberer Knoten (hoch/schmal, wenige Knoten): Text rechts neben dem Knoten, nicht auf der Linie
-    const geo=eChevGeo(cx,cy,nx,ny,q.hub,rn,q.sc,(!bes&&!compact&&ny<cy-4)?tv+4:0);   // oberer Knoten (hoch/schmal): Beschriftung liegt auf der Linie
+    const auf=!bes&&!compact&&ny<cy-4;   // obere Haelfte (hoch/schmal): Beschriftung ueber dem Knoten, unten laege sie auf der Linie
+    const geo=eChevGeo(cx,cy,nx,ny,q.hub,rn,q.sc,0);
     chev.push('<g class="echev" data-ch="'+i+'" data-g="'+geo+'">'+(live?eChevHtml(geo,n,col,dir):'')+'</g>');
-    ng.push('<g transform="translate('+tx+','+ty+')"><circle class="ering '+col+'" data-ri="'+i+'" r="'+rn+'"'+rw+'/>'+eIconMarkup(n,col,i,q.ic,q.ring)+'</g>');
-    const vcls='enval'+(col==='idle'?' idle':''), nm=esc(fitTxt(labs[i],mc)), val=esc(vals[i]);
+    ng.push('<g transform="translate('+tx+','+ty+')"><g class="ekn"><circle class="ering '+col+'" data-ri="'+i+'" r="'+rn+'"'+rw+'/>'+eIconMarkup(n,col,i,q.ic,q.ring)+eTipp(n,i,d,rn)+'</g></g>');
+    const ek=d.tipp&&n.nav?' data-ek="'+i+'"':'', vcls='enval'+(col==='idle'?' idle':''), nm=esc(nodeLabel(n,lw,fs)), val=esc(vals[i]);
     if(bes){
       const right=nx>=cx-4, ax=right?nx+rn+g:nx-rn-g, st='text-anchor:'+(right?'start':'end');
-      if(compact) txts.push('<text class="'+vcls+'" data-vv="'+i+'" style="'+st+'" x="'+ax.toFixed(1)+'" y="'+(ny+fv*.35).toFixed(1)+'">'+val+'</text>');
-      else txts.push('<text class="enlab" data-vl="'+i+'" data-mc="'+mc+'" style="'+st+'" x="'+ax.toFixed(1)+'" y="'+(ny-fs/3).toFixed(1)+'">'+nm+'</text>'+
-        '<text class="'+vcls+'" data-vv="'+i+'" style="'+st+'" x="'+ax.toFixed(1)+'" y="'+(ny-fs/3+q.step).toFixed(1)+'">'+val+'</text>');
+      if(compact) txts.push('<text class="'+vcls+'" data-vv="'+i+'"'+ek+' style="'+st+'" x="'+ax.toFixed(1)+'" y="'+(ny+fv*.35).toFixed(1)+'">'+val+'</text>');
+      else txts.push('<text class="enlab" data-vl="'+i+'"'+ek+' data-mw="'+lw.toFixed(1)+'" data-fs="'+fs+'" style="'+st+'" x="'+ax.toFixed(1)+'" y="'+(ny-fs/3).toFixed(1)+'">'+nm+'</text>'+
+        '<text class="'+vcls+'" data-vv="'+i+'"'+ek+' style="'+st+'" x="'+ax.toFixed(1)+'" y="'+(ny-fs/3+q.step).toFixed(1)+'">'+val+'</text>');
     } else if(compact){
-      txts.push('<text class="'+vcls+'" data-vv="'+i+'" x="'+tx+'" y="'+(ny+rn+g+fv*.75).toFixed(1)+'">'+val+'</text>');
+      txts.push('<text class="'+vcls+'" data-vv="'+i+'"'+ek+' x="'+tx+'" y="'+(ny+rn+g+fv*.75).toFixed(1)+'">'+val+'</text>');
     } else {
-      txts.push('<text class="enlab" data-vl="'+i+'" data-mc="'+mc+'" x="'+tx+'" y="'+(ny+rn+tn).toFixed(1)+'">'+nm+'</text>'+
-        '<text class="'+vcls+'" data-vv="'+i+'" x="'+tx+'" y="'+(ny+rn+tv).toFixed(1)+'">'+val+'</text>');
+      txts.push('<text class="enlab" data-vl="'+i+'"'+ek+' data-mw="'+lw.toFixed(1)+'" data-fs="'+fs+'" x="'+tx+'" y="'+(auf?ny-rn-g*.6-q.step:ny+rn+tn).toFixed(1)+'">'+nm+'</text>'+
+        '<text class="'+vcls+'" data-vv="'+i+'"'+ek+' x="'+tx+'" y="'+(auf?ny-rn-g*.6:ny+rn+tv).toFixed(1)+'">'+val+'</text>');
     }
   });
   return '<div class="epane"><div class="etop"><span class="ettl">'+esc(d.name||'Energiefluss')+'</span></div>'+
-    '<div class="ewrap"><div class="eov" data-vw="'+W+'" data-vh="'+H+'" style="width:'+W+'px;height:'+H+'px">'+dots.join('')+'</div><svg class="px" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet">'+
+    '<div class="ewrap"><div class="eov" data-vw="'+W+'" data-vh="'+H+'" style="width:'+W+'px;height:'+H+'px">'+dots.join('')+'</div><svg class="px'+(d.tipp?' gr':kl?' kl':'')+'" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet">'+
     spokes.join('')+chev.join('')+'<circle class="ehub" style="stroke-width:'+q.hubw+'" cx="'+cx+'" cy="'+cy+'" r="'+q.hub+'"/>'+ng.join('')+txts.join('')+
-    '</svg></div><div class="ebot">'+efooter(d.totals||{})+'</div></div>';
+    '</svg></div><div class="ebot">'+efooter(d.totals||{},W<260)+'</div></div>';
 }
 function energyInner(d,dm){
   d=d||{};
@@ -477,28 +491,29 @@ function energyInner(d,dm){
     '</svg></div><div class="ebot">'+efooter(d.totals||{})+'</div></div>';
 }
 // Struktur-Signatur: nur bei Aenderung (Knotensatz/Icons) neu zeichnen.
-function energySig(d,dm){ return (dm?dm.w+'x'+dm.h+'@':'')+((d.nodes||[]).map(n=>(n.name||'')+'§'+(n.icon||'')+'§'+(n.iconUrl||'')).join('¦'))+'#'+((d.nodes||[]).length); }
+function energySig(d,dm){ return (dm?dm.w+'x'+dm.h+'@':'')+((d.nodes||[]).map(n=>(n.name||'')+'§'+(n.icon||'')+'§'+(n.iconUrl||'')+(n.nav&&d.tipp?'§k':'')).join('¦'))+'#'+((d.nodes||[]).length); }
 function updateEnergyPane(elc,d){
   (d.nodes||[]).slice(0,9).forEach((n,i)=>{
     const col=eColorCls(n), dir=eDirCls(n);
     const ring=elc.querySelector('.ering[data-ri="'+i+'"]'); if(ring){ const w='ering '+col; if(ring.getAttribute('class')!==w) ring.setAttribute('class',w); }
     const ic=elc.querySelector('[data-ic="'+i+'"]'); if(ic){ const base=ic.classList.contains('emask')?'emask':'eic'; const w=base+' '+col; if(ic.getAttribute('class')!==w) ic.setAttribute('class',w); }
     const vv=elc.querySelector('[data-vv="'+i+'"]'); if(vv){ const t=eVal(n); if(vv.textContent!==t) vv.textContent=t; const w='enval'+(col==='idle'?' idle':''); if(vv.getAttribute('class')!==w) vv.setAttribute('class',w); }
-    const vl=elc.querySelector('[data-vl="'+i+'"]'); if(vl){ const t=fitTxt(nodeLabel(n),+vl.dataset.mc||0); if(vl.textContent!==t) vl.textContent=t; }
+    const vl=elc.querySelector('[data-vl="'+i+'"]'); if(vl){ const t=nodeLabel(n,+vl.dataset.mw||0,+vl.dataset.fs); if(vl.textContent!==t) vl.textContent=t; }
     for(let k=0;k<2;k++){ const dot=elc.querySelector('.edot[data-nd="'+i+'-'+k+'"]'); if(dot){ const w='edot d-'+col+dir; if(dot.getAttribute('class')!==w) dot.setAttribute('class',w); const disp=(n.flow&&!eBad(n))?'':'none'; if(dot.style.display!==disp) dot.style.display=disp; } }
     const ge=elc.querySelector('.echev[data-ch="'+i+'"]'); if(ge) eChevSet(ge,n,col,dir);
   });
   eOvFit(elc);
-  const bot=elc.querySelector('.ebot'); if(bot){ const h=efooter(d.totals||{}); if(bot.innerHTML!==h) bot.innerHTML=h; }
+  const bot=elc.querySelector('.ebot'); if(bot){ const h=efooter(d.totals||{},elc.clientWidth<260); if(bot.innerHTML!==h) bot.innerHTML=h; }
 }
+// Aendert sich die Flaeche nach dem Zeichnen (Bildlaufleiste, Drehen), neu zeichnen, sonst laufen die Punkte neben den Linien
+function eGroesse(elc){ if(elc._ro||!window.ResizeObserver) return; elc._ro=new ResizeObserver(()=>{ if(elc.isConnected&&elc.clientWidth&&elc._ed) paintEnergy(elc,elc._ed,elc._px); }); elc._ro.observe(elc); }
 // Zeichnet in elc: nur bei Strukturaenderung Neuaufbau, sonst in-place -> Punkte laufen weiter.
 function paintEnergy(elc,d,px){
-  d=d||{};
+  d=d||{}; if(px){ elc._ed=d; elc._px=px; eGroesse(elc); } if(px===true){ eKlick(elc); d=Object.assign({},d,{tipp:true}); }   // Gruppen nur in der Detailansicht antippbar
   const dm=px?{w:Math.round(elc.clientWidth),h:Math.round(elc.clientHeight)-(px===2?34:0)}:null;   // px===2: Kachel mit Titel- und Summenzeile (ca. 34 px), Detail blendet beide aus
   const sig=energySig(d,dm);
   if(elc._esig===sig && elc.querySelector('.ewrap svg')){ updateEnergyPane(elc,d); return; }
   elc._esig=sig;
-  if(px) elc._ed=d;
   elc.innerHTML=energyInner(d,dm);
   eOvFit(elc);
   elc.querySelectorAll('.echev').forEach(ge=>{ const n=(d.nodes||[])[+ge.dataset.ch]; if(n){ const live=n.flow&&!eBad(n), cnt=eChevCnt(ge.dataset.g,n); ge._key=live?eColorCls(n)+eDirCls(n)+cnt:''; ge._d=eDirCls(n); ge._w=live?n.w:null; } });   // Ausgangsstand fuer die Wellen-Erkennung

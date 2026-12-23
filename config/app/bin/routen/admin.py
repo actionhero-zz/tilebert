@@ -11,7 +11,7 @@ from aiohttp import web
 
 from gemeinsam import log
 from konfig import _load_cfg, _write_cfg
-from zugang import _ADMIN_SESSIONS, _ADMIN_TTL, _DEV_UNLOCK, _PW_LOCK, _admin_hash, _is_admin, _pw_ok
+from zugang import _ADMIN_SESSIONS, _ADMIN_TTL, _DEV_UNLOCK, _PW_LOCK, _admin_hash, _is_admin, _pw_ok, eigene_hosts, hosts_pruefen
 
 
 def _pw_hash(pw: str, salt: bytes | None = None) -> str:
@@ -21,7 +21,31 @@ def _pw_hash(pw: str, salt: bytes | None = None) -> str:
 
 
 async def api_admin_status(request: web.Request) -> web.Response:
-    return web.json_response({"enabled": bool(_admin_hash()), "authed": _is_admin(request)})
+    adm = _is_admin(request)
+    return web.json_response({"enabled": bool(_admin_hash()), "authed": adm, **({"hosts": eigene_hosts()} if adm else {})})
+
+
+async def api_settings_hosts(request: web.Request) -> web.Response:
+    """Eigene Host-Namen (Reverse Proxy, eigener DNS-Name) freigeben: {hosts: Liste oder Text}."""
+    try:
+        d = await request.json()
+    except (ValueError, aiohttp.ContentTypeError):
+        d = None
+    if not isinstance(d, dict):
+        return web.json_response({"ok": False, "error": "kein gültiges JSON"}, status=400)
+    namen, falsch = hosts_pruefen(d.get("hosts"))
+    if falsch is not None:
+        return web.json_response({"ok": False, "error": f"„{falsch}“ ist kein gültiger Name"}, status=400)
+    cfg = _load_cfg()
+    cfg.pop("hosts", None)
+    if namen:
+        cfg["hosts"] = namen
+    try:
+        _write_cfg(cfg)
+    except OSError as err:
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+    log.info("Eigene Namen: %s", ", ".join(namen) or "keine")
+    return web.json_response({"ok": True, "hosts": namen})
 
 
 async def api_admin_login(request: web.Request) -> web.Response:

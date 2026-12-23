@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import ipaddress
 import os
+import re
 import time
 from urllib.parse import urlparse
 
@@ -75,6 +77,69 @@ def _is_admin(request: web.Request) -> bool:
 
 def _needs_admin(path: str) -> bool:
     return path in _ADMIN_PAGES or path.startswith(_ADMIN_API)
+
+
+# Host-Namen, die im Heimnetz ueblich sind. Einen anderen Namen sieht der Server bei DNS-Rebinding:
+# eine fremde Seite loest IHREN Namen auf unsere LAN-Adresse auf und gilt dem Browser dann als
+# dieselbe Herkunft. Eigene Namen (Reverse Proxy) gibt die Konfiguration frei (System -> Passwortschutz).
+# Nicht ".box": das ist eine oeffentliche Endung, ".fritz.box" reicht.
+_HEIM_ENDUNGEN = (".local", ".lan", ".home", ".internal", ".intranet", ".localdomain", ".home.arpa",
+                  ".fritz.box", ".router", ".corp", ".private", ".localhost")
+_HOST_RE = re.compile(r"(?!-)[a-z0-9-]{1,63}(?:\.(?!-)[a-z0-9-]{1,63})+")
+HOSTS_MAX = 10
+
+
+def _host_name(host: str) -> str:
+    """"name:8098" / "[::1]:8098" -> Name ohne Port, klein."""
+    host = (host or "").strip().lower()
+    if host.startswith("["):
+        return host[1:].split("]", 1)[0]
+    return (host.split(":", 1)[0] if host.count(":") == 1 else host).rstrip(".")
+
+
+def eigene_hosts() -> list[str]:
+    h = _load_cfg().get("hosts")
+    env = os.environ.get("LOXPANEL_HOSTNAMEN", "").split(",")
+    return [x for x in (_host_name(str(e)) for e in [*(h if isinstance(h, list) else []), *env]) if x]
+
+
+def hosts_pruefen(roh) -> tuple[list[str], str | None]:
+    """Eingabe (Liste oder Text) -> (Namen, erster ungueltiger Eintrag)."""
+    teile = roh if isinstance(roh, list) else re.split(r"[\s,;]+", str(roh or ""))
+    raus: list[str] = []
+    for t in teile:
+        n = _host_name(re.sub(r"^https?://", "", str(t).strip().lower()).split("/", 1)[0])
+        if not n:
+            continue
+        if not _HOST_RE.fullmatch(n):
+            return [], str(t)[:80]
+        if n not in raus:
+            raus.append(n)
+    return raus[:HOSTS_MAX], None
+
+
+def fremder_host(request: web.Request) -> str | None:
+    """Aufgerufener Name ist nicht freigegeben -> der Name, sonst None. Hinter einem Proxy steht der
+    Name aus dem Browser in X-Forwarded-Host, auch der muss passen."""
+    for h in (request.headers.get("Host", ""), request.headers.get("X-Forwarded-Host", "").split(",")[0]):
+        n = _host_name(h)
+        if not n or "." not in n or n.endswith(_HEIM_ENDUNGEN):
+            continue
+        try:
+            ipaddress.ip_address(n)
+            continue
+        except ValueError:
+            pass
+        if n not in eigene_hosts():
+            return n
+    return None
+
+
+HOST_HTML = """<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tilebert</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f1a;font-family:system-ui,sans-serif;color:#1f2440}
+div{background:#fff;border-radius:22px;padding:28px 26px;width:min(420px,90vw)}h1{font-size:20px;margin:0 0 8px}p{margin:0 0 12px;font-size:15px;line-height:1.45}b{overflow-wrap:anywhere}</style></head>
+<body><div><h1>Name nicht freigegeben</h1><p>tilebert wurde als <b>%s</b> aufgerufen. Dieser Name ist nicht freigegeben. So sind deine Steuerung und deine Einstellungen vor fremden Webseiten geschützt.</p>
+<p>Öffne tilebert über die IP-Adresse des LoxBerry und trage den Namen ein: <b>Konfiguration → System → Passwortschutz → Eigene Namen</b>.</p></div></body></html>"""
 
 
 def _foreign_origin(request: web.Request) -> bool:

@@ -119,11 +119,16 @@
   .epane .ewrap svg{width:100%;height:100%;display:block;position:relative;}
   .epane .ebot{text-align:center;color:var(--muted);font-size:12px;padding-top:2px;}
   .epane .ebot b{color:var(--ink);font-weight:600;}
-  .epane .spoke{stroke:var(--line);stroke-width:1.85;}   /* Energie-Masse: Proportionen nach goldenem Schnitt, siehe EPHI (JS) */
+  .epane{--accent:var(--good-txt);--crit:var(--crit-txt);}   /* Ringe, Symbole, Punkte: Fassung mit mind. 3:1 auf hellem Grund */
+  .epane .ehit{fill:transparent;stroke:none;} .epane [data-ek]{cursor:pointer;} .epane text[data-ek]{pointer-events:bounding-box;}
+  .epane .emehr circle{fill:var(--ink);} .epane .emehr path{fill:none;stroke:var(--tile);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+  .epane .ekn:has(.ehit:active){transform:scale(.97);}
+  .epane svg.gr .enlab{font-size:13px;} .epane svg.gr .enval{font-size:20px;} .epane svg.kl .enval{font-size:14px;}
+  .epane .spoke{stroke:var(--muted);stroke-opacity:.7;stroke-width:1.85;}   /* Energie-Masse: Proportionen nach goldenem Schnitt, siehe EPHI (JS) */
   .epane .ehub{fill:var(--screen);stroke:var(--line);stroke-width:1.15;}
   .epane .ering{fill:var(--screen);stroke-width:3;}
   .epane .ering.prod{stroke:var(--accent);} .epane .ering.cons{stroke:var(--glow);} .epane .ering.grid{stroke:var(--crit);}
-  .epane .ering.idle{stroke:var(--muted);opacity:.55;}
+  .epane .ering.idle{stroke:var(--muted);stroke-opacity:.8;}
   .epane .eic{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;}
   .epane .eic.prod{stroke:var(--accent);} .epane .eic.cons{stroke:var(--glow);} .epane .eic.grid{stroke:var(--crit);} .epane .eic.idle{stroke:var(--muted);}
   /* echtes Loxone-Icon: SVG-<mask> (Alpha des Bildes), Rechteck in Rollenfarbe darunter */

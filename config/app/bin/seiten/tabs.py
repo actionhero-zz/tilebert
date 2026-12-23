@@ -613,6 +613,132 @@ def _screensaver_cam(app) -> dict | None:
     return {"uuid": uuid, "name": _clean(c.get("name")), "reconnectH": _cam_reconnect_h(app, uuid)}
 
 
+def _efm_soc(app, nd: dict, efm: dict) -> float | None:
+    """Ladestand (0..100 %) eines Speicherknotens: Zaehler am Knoten (ctrlUuid, Meter vom Typ
+    storage, State storage). Mit Prozent-Format ist der Wert schon der Ladestand, sonst der Inhalt
+    (storageMax = 100 %). Rueckfall Ssoc (ganze Anlage) nur bei einem einzigen Speicher.
+    None = unbekannt. (Idee: LoxPanel, kriga88)"""
+    def zahl(c, name):
+        v = app._num(app._state(c, name))
+        return None if v is None or _is_sentinel(v) else v
+
+    def speicher(nodes, tiefe=0):
+        return sum((_efm_typ(k) == "storage") + (speicher(k.get("nodes"), tiefe + 1) if tiefe < _EFM_TIEFE else 0)
+                   for _, k in app._named_items(nodes))
+    soc, m = None, app.controls.get(nd.get("ctrlUuid") or "") or {}
+    if m.get("type") == "Meter":
+        det, v = m.get("details") or {}, zahl(m, "storage")
+        smax = app._num(det.get("storageMax")) or 0
+        if v is not None and "%%" in str(det.get("storageFormat") or ""):
+            soc = v
+        elif v is not None and smax > 0:
+            soc = v / smax * 100
+    if soc is None and speicher((efm.get("details") or {}).get("nodes")) == 1:
+        soc = zahl(efm, "Ssoc")
+    return None if soc is None else max(0.0, min(100.0, soc))
+
+
+_EFM_TIEFE = 6   # Gruppen in Gruppen: Schutz vor Endlosschleifen
+
+
+def _efm_typ(nd: dict) -> str:
+    t = str(nd.get("nodeType") or "").lower()
+    return "storage" if t == "battery" else t
+
+
+def _efm_last(typ: str, w: float) -> float:
+    """Leistung als Last: Bei Erzeuger, Speicher und Netz heisst positiv "liefert", bei Verbraucher,
+    Wallbox und Gruppe "verbraucht" (Structure File 17.0, S. 64). Nur so darf addiert werden."""
+    return -w if typ in ("production", "storage", "grid") else w
+
+
+def _efm_watt(app, nd: dict, to_w: float, tiefe: int = 0) -> float | None:
+    """Leistung eines Unterknotens in W (Vorzeichen seines Typs): eigener Zaehler, sonst Summe der
+    Kinder als Last. Fehlt ein Kind, ist die Summe unbekannt (None), keine zu kleine Zahl."""
+    m = app.controls.get(nd.get("ctrlUuid") or "")
+    if m:
+        v = app._num(app._state(m, "actual"))
+        if v is not None and not _is_sentinel(v):
+            fmt = str((m.get("details") or {}).get("actualFormat") or "").lower()
+            return v * (1000.0 if "kw" in fmt else (1.0 if "w" in fmt else to_w))
+    kinder = [(_efm_typ(k), _efm_watt(app, k, to_w, tiefe + 1)) for _, k in app._named_items(nd.get("nodes"))] if tiefe < _EFM_TIEFE else []
+    if not kinder or any(w is None for _, w in kinder):
+        return None
+    return _efm_last(_efm_typ(nd), sum(_efm_last(typ, w) for typ, w in kinder))
+
+
+def _efm_art(nt, v):
+    """Richtung (flow: in/out/None) UND Farbe/Rolle (kind) je Knoten aus
+    Loxone-nodeType + Vorzeichen:
+      kind "prod" = Quelle, gruen  (PV/Production; Netz-Einspeisung; Speicher entladen)
+      kind "grid" = Netzbezug, ROT (Netz liefert Strom ins Haus)
+      kind "load" = Verbraucher, orange (Load/Group; Speicher laden)
+      kind "idle" = 0 W, grau
+    PV/Production ist immer Quelle (kann nie beziehen). Netz: Bezug (v>0)
+    rein/rot, Einspeisung (v<0) raus/gruen. Speicher wie das Netz aus
+    Sicht des Hauses: entladen (v>0) rein/gruen, laden (v<0) raus/orange."""
+    ntl = (nt or "").lower()
+    if not v:
+        return (None, "idle")
+    if ntl == "production":
+        return ("in", "prod")
+    if ntl == "grid":
+        return ("in", "grid") if v > 0 else ("out", "prod")
+    if ntl in ("storage", "battery"):
+        return ("in", "prod") if v > 0 else ("out", "load")
+    return ("out", "load") if v > 0 else ("in", "prod")
+
+
+def _efm_wert(c: dict, nd: dict, i: int) -> str:
+    """State-Name mit dem Wert eines obersten Knotens: laut Loxone actualEfmState, sonst der Platz."""
+    s = nd.get("actualEfmState")
+    return s if isinstance(s, str) and s in (c.get("states") or {}) else f"actual{i}"
+
+
+def energy_gruppe(app, uuid: str, pfad: list) -> dict | None:
+    """Inhalt einer Gruppe des Energieflusses (pfad = Knoten-IDs von aussen nach innen), wie in der
+    Loxone-App: {"namen", "w", "flow", "nodes"}. Alle Kinder in der Reihenfolge der Loxone
+    Config, ohne Wert mit w=None. Mit rest=true zusaetzlich der nicht gemessene Teil. None = gibt es nicht."""
+    c = app.controls.get(uuid or "") or {}
+    det = c.get("details") or {}
+    if c.get("type") != "EFM" or not pfad:
+        return None
+    to_w = 1000.0 if "kw" in str(det.get("actualFormat") or "%.2f kW").lower() else 1.0
+    nodes, namen, w, nd = det.get("nodes"), [], None, {}
+    for tiefe, nid in enumerate(pfad[:_EFM_TIEFE]):
+        for i, (label, k) in enumerate(app._named_items(nodes)):
+            if str(k.get("uuid") or "") == str(nid) and app._named_items(k.get("nodes")):
+                break
+        else:
+            return None
+        if tiefe == 0:
+            v = app._num(app._state(c, _efm_wert(c, k, i)))
+            w = v * to_w if v is not None and not _is_sentinel(v) else None
+        else:
+            w = _efm_watt(app, k, to_w)
+        nd, nodes = k, k.get("nodes")
+        namen.append(label)
+    out, last = [], 0.0
+    for label, k in app._named_items(nodes):
+        kw = _efm_watt(app, k, to_w)
+        flow, kind = _efm_art(k.get("nodeType"), kw)
+        n = {"name": label, "icon": "load", "iconUrl": app._node_icon_url(k),
+             "w": abs(kw) if kw is not None else None, "flow": flow, "kind": kind}
+        if _efm_typ(k) == "storage" and (soc := _efm_soc(app, k, c)) is not None:
+            n["soc"] = soc
+        if k.get("uuid") and len(pfad) < _EFM_TIEFE and app._named_items(k.get("nodes")):
+            n["nav"] = {"view": "control", "id": uuid, "gruppe": [*map(str, pfad), str(k["uuid"])]}
+        last = None if last is None or kw is None else last + _efm_last(_efm_typ(k), kw)
+        out.append(n)
+    if nd.get("rest"):   # immer zeigen (sonst springt die Seite bei Zaehlerausfall), unbekannt als "–"
+        r = _efm_last(_efm_typ(nd), w) - last if w is not None and last is not None else None
+        r = 0.0 if r is not None and abs(r) < 1 else r   # Rundung der Zaehler ist kein Rest
+        flow, kind = _efm_art("load", r)
+        out.append({"name": _clean(nd.get("restName")) or "Rest", "icon": "load", "iconUrl": None, "w": abs(r) if r is not None else None, "flow": flow, "kind": kind})
+    return {"namen": namen, "w": abs(w) if w is not None else None,
+            "flow": _efm_art(nd.get("nodeType"), w)[0], "nodes": out}
+
+
 def energy_blocks(app, uuid: str, max_cons: int = 6):
     """Energiefluss-Daten (Radial, Loxone-Standard) einer EFM/EnergyManager2-
     Kachel fuers Panel. EFM: genau die in der Loxone-Config angelegten Knoten
@@ -646,26 +772,7 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
             return None
         return v * to_w
 
-    def classify(nt, v):
-        """Richtung (flow: in/out/None) UND Farbe/Rolle (kind) je Knoten aus
-        Loxone-nodeType + Vorzeichen:
-          kind "prod" = Quelle, gruen  (PV/Production; Netz-Einspeisung; Speicher entladen)
-          kind "grid" = Netzbezug, ROT (Netz liefert Strom ins Haus)
-          kind "load" = Verbraucher, orange (Load/Group; Speicher laden)
-          kind "idle" = 0 W, grau
-        PV/Production ist immer Quelle (kann nie beziehen). Netz: Bezug (v>0)
-        rein/rot, Einspeisung (v<0) raus/gruen. Speicher wie das Netz aus
-        Sicht des Hauses: entladen (v>0) rein/gruen, laden (v<0) raus/orange."""
-        ntl = (nt or "").lower()
-        if not v:
-            return (None, "idle")
-        if ntl == "production":
-            return ("in", "prod")
-        if ntl == "grid":
-            return ("in", "grid") if v > 0 else ("out", "prod")
-        if ntl in ("storage", "battery"):
-            return ("in", "prod") if v > 0 else ("out", "load")
-        return ("out", "load") if v > 0 else ("in", "prod")
+    classify = _efm_art
 
     pv = watt("Ppwr")                       # Erzeugung
     g = watt("Gpwr")                        # Netz: >0 Bezug (rein), <0 Einspeisung (raus)
@@ -723,8 +830,9 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
     hat_verbraucher = False
     if c.get("type") == "EFM":
         for i, (label, nd) in enumerate(app._named_items(det.get("nodes"))[:max_cons]):
-            v = watt(f"actual{i}")
-            if v is None and app._state(c, f"actual{i}") is None:
+            wert = _efm_wert(c, nd, i)
+            v = watt(wert)
+            if v is None and app._state(c, wert) is None:
                 continue
             nt = nd.get("nodeType") if isinstance(nd, dict) else None
             flow, kind = classify(nt, v)
@@ -732,6 +840,11 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
             cons.append({"name": label or f"Knoten {i + 1}", "icon": "load",
                          "iconUrl": app._node_icon_url(nd),
                          "w": abs(v) if v is not None else None, "flow": flow, "kind": kind})
+            if isinstance(nd, dict):
+                if ntl in ("storage", "battery") and (ks := _efm_soc(app, nd, c)) is not None:
+                    cons[-1]["soc"] = ks
+                if nd.get("uuid") and app._named_items(nd.get("nodes")):   # Gruppe: eigene Seite (energy_gruppe)
+                    cons[-1]["nav"] = {"view": "control", "id": uuid, "gruppe": [str(nd["uuid"])]}
             if v is None:   # Fehlwert: Knoten bleibt, Wert "–"
                 rang[id(cons[-1])] = {"grid": 0, "storage": 1, "battery": 1, "production": 2}.get(ntl, 3)
                 continue

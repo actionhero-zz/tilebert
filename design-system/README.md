@@ -109,6 +109,7 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 ## Bewegung
 
 - Dezent und abschaltbar: alle Dauern sind `anim-*` × `--anim-scale`; „Animationen aus“ in der Config bzw. `prefers-reduced-motion` setzt 0. Neue Animationen hängen an `html.ianim`.
+- **Energiefluss, Aufbau:** Kreis mit 2 bis 6 Knoten (Netz oben), Name 13 px in `ink-2`, Wert 20 px in `ink`; Ringe in `good-txt`/`on`/`crit-txt`, Linien `ink-2` 70 %. Ladestand steht hinter dem Namen des Speichers und wird nie gekürzt. Gruppen tragen am Ring einen Kreis 22 px in `ink` mit Winkel › und öffnen eine eigene Seite (Kopf: Pfad und Gruppenname, Zurück je Ebene). Dort steht statt der Hauswerte die Summe der Gruppe („… gesamt“ bzw. „… liefert“). Bei einem oder mehr als 6 Einträgen Liste: Werte 18 px, reine Anzeigen nur Haarlinie, Gruppen `tile` mit ›, im Querformat zwei Spalten. Fehlt ein Wert, steht „–“, auch in der Summe.
 - Energiefluss je Animationsstufe: „Viel“ und „Mittel“ zeigen laufende Punkte (Bewegung = Flussrichtung, also Information), als HTML-Overlay mit `transform`/`opacity`, damit sie auf dem Compositor laufen. „Keine“ zeigt stehende Chevrons in Flussrichtung und Rollenfarbe (2/3/4 Stück bei < 1 / < 2,5 / ≥ 2,5 kW) plus eine einmalige kurze Helligkeitswelle nur bei Richtungs- oder deutlicher Wertänderung. Linien ohne Fluss zeigen nichts.
 - Kachel-Einblendung nur über `opacity` (schwache Panel-Hardware wie Shelly). Tippen: `scale(.97)`. Zoom Kachel → Detail `anim-zoom`.
 

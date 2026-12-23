@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import html
 import logging
 import os
 import sys
@@ -27,6 +28,7 @@ from aiohttp import web
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gemeinsam import (  # noqa: E402
+    _log_once_warn,
     _audio_config,
     _audiometa_config,
     _config,
@@ -41,6 +43,8 @@ from zugang import (  # noqa: E402
     DEV_SELF_PATHS,
     _dev_self,
     _ensure_cgi_token,
+    HOST_HTML,
+    fremder_host,
     _foreign_origin,
     _is_admin,
     _needs_admin,
@@ -69,6 +73,7 @@ from routen.admin import (  # noqa: E402
     api_admin_login,
     api_admin_logout,
     api_admin_password,
+    api_settings_hosts,
     api_admin_status,
 )
 from routen.einstellungen import (  # noqa: E402
@@ -169,6 +174,12 @@ async def on_startup(a: web.Application) -> None:
 @web.middleware
 async def security_mw(request: web.Request, handler):
     path = request.path
+    fremd = fremder_host(request)
+    if fremd:
+        _log_once_warn(("host", fremd), "Aufruf mit dem Namen %r abgewiesen (Konfiguration -> System -> Passwortschutz -> Eigene Namen)", fremd)
+        if path.startswith("/api/") or path == "/ws":
+            return web.json_response({"ok": False, "error": "Name nicht freigegeben"}, status=403)
+        return web.Response(text=HOST_HTML % html.escape(fremd), content_type="text/html", status=403, headers={"Cache-Control": "no-store"})
     # Schreibende Anfragen und WebSocket nur von der eigenen Seite (Schutz vor CSRF)
     if (request.method not in ("GET", "HEAD", "OPTIONS") or path == "/ws") and _foreign_origin(request):
         return web.json_response({"ok": False, "error": "fremde Herkunft abgelehnt"}, status=403)
@@ -176,8 +187,7 @@ async def security_mw(request: web.Request, handler):
     # ausloesen lassen (<img src=...>): Browser melden das per Sec-Fetch-Site; der
     # Miniserver schickt diesen Kopf nicht und bleibt unberuehrt.
     if (request.headers.get("Sec-Fetch-Site") == "cross-site"
-            and path.startswith(("/api/display", "/api/notify", "/api/mode", "/api/reload",
-                                 "/api/goto", "/api/testtone", "/api/testring"))):
+            and path.startswith(("/api/", "/ws", "/cover", "/icon", "/mjpeg"))):
         return web.json_response({"ok": False, "error": "fremde Herkunft abgelehnt"}, status=403)
     if path in DEV_SELF_PATHS and "X-Device-Token" in request.headers:
         ds = _dev_self(request.app["app"], request)      # Geraet greift auf SEINE Einstellungen zu
@@ -193,6 +203,8 @@ async def security_mw(request: web.Request, handler):
     if path in _ADMIN_PAGES:
         resp.headers["X-Frame-Options"] = "SAMEORIGIN"       # Konfiguration nicht in fremde Rahmen
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    if resp.content_type == "image/svg+xml":   # direkt geoeffnet koennte ein SVG Skripte ausfuehren
+        resp.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
     # Grosse JSON-Antworten (/api/devices alle 6 s, /api/meta) gzip-komprimieren, wenn der
     # Client es anbietet (aiohttp verhandelt Accept-Encoding; ohne Angebot unveraendert).
     if (type(resp) is web.Response and resp.content_type == "application/json"
@@ -312,6 +324,7 @@ def main() -> None:
     a.router.add_post("/api/admin/login", api_admin_login)
     a.router.add_post("/api/admin/logout", api_admin_logout)
     a.router.add_post("/api/admin/password", api_admin_password)
+    a.router.add_post("/api/settings/hosts", api_settings_hosts)
     a.on_startup.append(on_startup)
     a.on_shutdown.append(on_shutdown)
     a.on_cleanup.append(on_cleanup)

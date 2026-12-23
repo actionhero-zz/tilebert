@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote
 
+import bausteine.energie
 import dienste.audio
 import dienste.statistik
 import theme_colors
@@ -25,6 +26,7 @@ from gemeinsam import (
     _hex_rgb,
     _is_layout_tab,
     _tile_number,
+    cover_link,
     log,
 )
 
@@ -320,7 +322,7 @@ def _view_sources(app, uuid: str) -> dict:
         favs = _cl.favs.get(_pid, [])
         items = [{"label": f["name"],
                   "cmd": {"uuid": ua, "cmd": f"roomfav/play/{f.get('play', f['slot'])}"},
-                  "cover": ("/cover?u=" + quote(f["cover"], safe="")) if f["cover"] else ""}
+                  "cover": cover_link(f["cover"])}
                  for f in favs if f.get("slot") is not None]
         body = ({"k": "favs", "wrap": True, "items": items} if items else
                 {"k": "status", "text": "Noch keine Favoriten. Lege sie in der Loxone-App an."})
@@ -334,7 +336,7 @@ def _view_sources(app, uuid: str) -> dict:
     def strip(items):
         return {"k": "favs", "wrap": True, "items": [
             {"label": f["name"], "cmd": {"uuid": ua, "cmd": f"roomfav/play/{f['slot']}"},
-             "cover": ("/cover?u=" + quote(f["cover"], safe="")) if f["cover"] else ""}
+             "cover": cover_link(f["cover"])}
             for f in items]}
 
     empty = {"k": "status", "text": "Noch keine Favoriten. Lege sie in der Loxone-App an."}
@@ -731,6 +733,10 @@ def _render_route(app, route: dict, prof: dict | None = None) -> dict:
     if v == "control":
         if route.get("entry") is not None:
             return _alarm_edit_view(app, route.get("id"), route.get("entry"))
+        if isinstance(route.get("gruppe"), list):   # Gruppe im Energiefluss; gibt es sie nicht mehr: Hauptseite
+            gv = bausteine.energie.gruppe_efm(app, route.get("id"), route["gruppe"])
+            if gv:
+                return gv
         return _view_control(app, route.get("id"), route.get("range"), bool(route.get("chart")),
                                   route.get("tab") if isinstance(route.get("tab"), str) else None,
                                   route.get("reihe"))

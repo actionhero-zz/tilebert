@@ -150,7 +150,7 @@ const NAV={
       {k:'behavior',label:'Bedienung',sel:'#bhCard',kw:'Doppeltipp Wecker'},
       {k:'catcolors',label:'Kategorie-Farben',sel:'#ccCard',open:true}]},
     {k:'password',label:'Passwortschutz',at:'settings:password',nosave:true,cards:[
-      {k:'password',label:'Passwortschutz',sel:'#ovSec',kw:'Zugriffsschutz'}]},
+      {k:'password',label:'Passwortschutz',sel:'#ovSec',kw:'Zugriffsschutz Host-Name Reverse Proxy Domain'}]},
     {k:'diagnose',label:'Diagnose',at:'settings:diagnose',cards:[
       {k:'log',label:'Server-Protokoll',sel:'#dgCard',kw:'Protokoll Log'},
       {k:'devlogs',label:'Geräteprotokolle',sel:'#dgDevCard',kw:'Protokoll Log'},
@@ -519,13 +519,18 @@ async function renderAdminCard(){
     '</div><div class="actions">'+
       '<button class="btn" id="secSet">'+T(on?'Passwort ändern':'Passwort setzen')+'</button>'+
       (on?'<button class="btn del" id="secOff">'+T('Passwortschutz entfernen')+'</button><button class="btn ghost" id="secOut">'+T('Abmelden')+'</button>':'')+
-      '<span class="toast" id="secToast"></span></div>';
+      '<span class="toast" id="secToast"></span></div>'+
+    '<div class="field mt12"><label class="lbl" for="secHosts">'+T('Eigene Namen')+'</label><input type="text" id="secHosts" autocomplete="off" spellcheck="false" placeholder="panel.example.org" value="'+esc((ADMIN.hosts||[]).join(', '))+'"></div>'+
+    '<p class="note">'+T('Nur nötig, wenn du tilebert über einen eigenen Internetnamen aufrufst, z. B. hinter einem Reverse Proxy. IP-Adressen und Heimnetz-Namen wie loxberry.fritz.box gehen immer. Andere Namen weist tilebert ab, damit fremde Webseiten nicht zugreifen können.')+'</p>'+
+    '<div class="actions"><button class="btn ghost" id="secHostSet">'+T('Namen speichern')+'</button><span class="toast" id="secHostToast"></span></div>';
   const post=async(url,body)=>{ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); return r.json().catch(()=>({ok:false})); };
   $('#secSet').onclick=async()=>{ const n=$('#secNew').value, n2=$('#secNew2').value;
     if(n.length<6) return flash($('#secToast'),T('Das Passwort braucht mindestens 6 Zeichen.'),false);
     if(n!==n2) return flash($('#secToast'),T('Die beiden Passwörter sind nicht gleich.'),false);
     const j=await post('/api/admin/password',{current:on?$('#secCur').value:'',new:n});
     if(j.ok){ snack(T('Passwort gespeichert. Die Konfiguration ist geschützt.')); renderAdminCard(); } else flashErr($('#secToast'),T('Passwort speichern fehlgeschlagen.'),j); };
+  $('#secHostSet').onclick=async()=>{ const j=await post('/api/settings/hosts',{hosts:$('#secHosts').value});
+    if(j.ok){ $('#secHosts').value=(j.hosts||[]).join(', '); flash($('#secHostToast'),T('Gespeichert'),true); } else flashErr($('#secHostToast'),T('Speichern fehlgeschlagen.'),j); };
   const off=$('#secOff'); if(off) off.onclick=async()=>{
     if(!(await dlgAsk(T('Passwortschutz entfernen?'),T('Danach kann jeder im Heimnetz die Konfiguration öffnen.'),T('Entfernen'),true))) return;
     const j=await post('/api/admin/password',{current:$('#secCur').value,new:''});

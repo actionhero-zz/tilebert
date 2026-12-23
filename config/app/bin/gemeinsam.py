@@ -10,6 +10,7 @@ import logging
 import math
 import os
 import re
+from urllib.parse import quote
 import time
 from datetime import datetime
 from pathlib import Path
@@ -51,7 +52,7 @@ log = logging.getLogger("loxpanel.webvisu")
 # kennt sie nicht). Bei jedem Release-Bump hier mitziehen - einziger
 # zuverlaessiger Weg zu pruefen, ob ein Update den Container tatsaechlich neu
 # gebaut hat (z.B. bei einem haengenden Docker-Build-Cache).
-APP_VERSION = "0.21.27"
+APP_VERSION = "0.21.28"
 _BG_MAX_BYTES = 12 * 1024 * 1024
 _BG_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
@@ -1577,6 +1578,28 @@ def _cmd_plausible(cmd: str) -> bool:
     return True
 
 _UUID_CMD_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{16}(/[A-Za-z0-9_]+)?$")
+# /cover holt nur Adressen, die der Server selbst als Cover ins Panel gegeben hat (cover_link). Sonst
+# waere /cover?u=<beliebig> ein Abrufdienst im Heimnetz, auch fuer fremde Webseiten (<img src=...>).
+_COVER_LINKS: dict[str, None] = {}
+_COVER_LINKS_MAX = 2000
+
+
+def cover_link(url) -> str:
+    """Cover-Adresse (Audioserver, Netz) -> /cover?u=... fuers Panel, "" ohne Adresse."""
+    url = str(url or "")
+    if not url:
+        return ""
+    _COVER_LINKS.pop(url, None)
+    _COVER_LINKS[url] = None
+    while len(_COVER_LINKS) > _COVER_LINKS_MAX:
+        _COVER_LINKS.pop(next(iter(_COVER_LINKS)))
+    return "/cover?u=" + quote(url, safe="")
+
+
+def cover_bekannt(url: str) -> bool:
+    return url in _COVER_LINKS
+
+
 async def lies_bis(strom, grenze: int) -> bytes:
     """Antwort ganz lesen, hoechstens grenze + 1 Byte. strom.read(n) allein liefert nur das
     erste angekommene Stueck: Cover fehlte dann der untere Teil."""

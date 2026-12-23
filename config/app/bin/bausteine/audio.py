@@ -4,12 +4,12 @@ verschoben; app ist die App (frueher self)."""
 from __future__ import annotations
 
 import time
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 import aiohttp
 import dienste.audio
 import seiten.ansicht
-from gemeinsam import _clean, log
+from gemeinsam import _clean, cover_link, log
 
 from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 
@@ -60,7 +60,7 @@ def detail_audiozone(app, uuid, c, t, route, tab, reihe):
     cover = app._state(c, "cover")
     blocks = []
     if cover:
-        blocks.append({"k": "cover", "src": "/cover?u=" + quote(str(cover), safe="")})
+        blocks.append({"k": "cover", "src": cover_link(cover)})
     blocks += [
         {"k": "title", "text": title, "sub": sub, "state": dienste.audio._audio_wort(app, c)},
         {"k": "row", "cells": [
@@ -117,7 +117,7 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     if blocks_cover_dyn:
         blocks.append({"k": "cover", "src": blocks_cover_dyn})
     elif cover:
-        blocks.append({"k": "cover", "src": "/cover?u=" + quote(str(cover), safe="")})
+        blocks.append({"k": "cover", "src": cover_link(cover)})
     else:
         blocks.append({"k": "hero", "icon": "music"})
     blocks += [
@@ -152,7 +152,7 @@ def _song_cover(app, artist: str, title: str) -> str | None:
     key = f"{artist}\n{title}".lower()
     hit = app._cover_cache.get(key)
     if hit and hit[1] > time.time():
-        return ("/cover?u=" + quote(hit[0], safe="")) if hit[0] else None
+        return cover_link(hit[0]) or None
     if key not in app._cover_pending:
         app._cover_pending.add(key)
         app._spawn(_lookup_cover(app, artist, title, key))

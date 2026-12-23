@@ -436,7 +436,9 @@ States `actual`, `total`, `totalNeg` (nur bidirectional/storage), `storage` (nur
 - EnergyManager2 [SF S.61-63]: States `Gpwr, Spwr, Ppwr, Ssoc, MinSoc, MaxSpwr, loads` (JSON je Last: prio, id, name, uuid, icon, pwr, ppwr, hasActual, active, activatedManually, deactivatedManually, minimumActiveUntil, activeDueToDailyRuntime); Befehle `manage`, `setMinSoc/<v>`, `setMaxSpwr/<v>`, `<lastUuid>/activate|deactivate|automatic`, `order/<uuids,>`. **tilebert Runde 3 (`_em2_view`):** Kennzahlen PV/Netz/Speicher, Lasten nach `prio` mit Schalter wie in der Loxone-App: `<lastUuid>/activate` bzw. `deactivate`
 (gilt bis Mitternacht), „Auto“ = `automatic`, wenn manuell übersteuert. Ohne Lasten wie bisher (Radial). **Bewusst nicht:** `order`, `setMinSoc`, `setMaxSpwr`.
 - Fronius [SF S.66-68]: `prodCurr, consCurr, gridCurr, batteryCurr, stateOfCharge, earnings*, prod*Day/Month/Year, …`. LoxPanel voll (K W:5256, D W:7260).
-- PvProductionForecast, LoadManager, PowerUnit, Wallbox2/WallboxManager/CarCharger, SpotPriceOptimizer: nicht in Anlage. LoxPanel: nur PvProductionForecast (K W:5472, D W:7509). Übrige **fehlen**.
+- **tilebert 0.21.28, EFM:** Ladestand am Speicher aus dem Zähler am Knoten; Gruppen öffnen eine eigene Seite (`gruppe_efm`, Route `gruppe:[uuid…]`), Werte aus den Zählern (`ctrlUuid`), sonst Summe der Kinder mit Vorzeichen nach Typ; `rest`/`restName` je Gruppe und `actualEfmState` ausgewertet (Idee: LoxPanel 1.0.4). **Grenze:** Ist der Zähler eines Kindes für den Benutzer nicht sichtbar, stehen Kind, Summe und Rest auf „–“; `getNodeValue` wird nicht abgefragt.
+- **Wallbox2** [SF S.145-147], nicht in Anlage, nur gegen Demo geprüft: Befehle `allow/on|off`, `setmode/<1-5|99>`, `manualLimit/<kW>` (Modus 99 = manuell). Kachel und Seite in `bausteine/energie.py`.
+- PvProductionForecast, LoadManager, PowerUnit, WallboxManager/CarCharger, SpotPriceOptimizer: nicht in Anlage. LoxPanel: nur PvProductionForecast (K W:5472, D W:7509). Übrige **fehlen**.
 
 ## B8. Medien / sonstige
 

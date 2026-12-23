@@ -16,6 +16,7 @@ from urllib.parse import quote, urlparse
 import aiohttp
 from aiohttp import web
 from gemeinsam import (
+    cover_bekannt,
     _BG_TYPES,
     _LOXLIB_NAME,
     _NOCACHE,
@@ -285,7 +286,8 @@ def _cover_host_ok(u: str) -> bool:
 async def cover_handler(request: web.Request) -> web.Response:
     app: App = request.app["app"]
     u = request.query.get("u", "")
-    if not (u.startswith("http://") or u.startswith("https://")) or not _cover_host_ok(u):
+    if not (u.startswith("http://") or u.startswith("https://")) or not _cover_host_ok(u) \
+            or not cover_bekannt(u):
         return web.Response(status=400, text="bad cover")
     res = await app.fetch_cover(u)
     if not res:

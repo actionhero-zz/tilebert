@@ -3,8 +3,10 @@ Aus App._control_item_build und App._view_control_body
 verschoben; app ist die App (frueher self)."""
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime
+from urllib.parse import unquote
 
 import dienste.statistik
 import seiten.tabs
@@ -27,6 +29,47 @@ def kachel_spotpriceoptimizer(app, uuid, c, it, t):
     an = bool(app._state(c, "active"))
     it.update(icon="central", on=an, nav={"view": "control", "id": uuid},
               sublabel=" · ".join(x for x in ("Ein" if an else "", preis) if x) or "Aus")
+
+
+def _wb_zustand(app, c: dict) -> tuple[str, str]:
+    """(Zustandswort, Zusatz) der Wallbox Gen. 2."""
+    if app._state(c, "active"):
+        return "Lädt", app._fmt_num(app._state(c, "actual"), (c.get("details") or {}).get("actualFormat") or "%.1f kW")
+    if app._state(c, "phaseSwitching"):
+        return "Pausiert", "Phasenumschaltung"
+    if app._state(c, "loadshed"):
+        return "Pausiert", "Lastabwurf"
+    if app._state(c, "connected"):
+        return "Angesteckt", "" if app._state(c, "enabled") else "Laden gesperrt"
+    return "Kein Auto", "" if app._state(c, "enabled") else "Laden gesperrt"
+
+
+def _wb_modi(app, c: dict) -> list[dict]:
+    """Benannte Lademodi 1-5 (Details, je nach Firmware auch als State "modes") und 99 = Manuell."""
+    det = (c.get("details") or {}).get("modes")
+    roh = app._state(c, "modes")
+    if isinstance(roh, str):
+        try:
+            roh = json.loads(unquote(roh))
+        except ValueError:
+            roh = None
+    if isinstance(roh, dict):
+        roh = roh.get("modes") or list(roh.values())
+    m = {}
+    for e in [*(det if isinstance(det, list) else []), *(roh if isinstance(roh, list) else [])]:
+        i = app._num(e.get("id")) if isinstance(e, dict) else None
+        if i is not None and 1 <= i <= 5:
+            m[int(i)] = {**m.get(int(i), {}), **{k: v for k, v in e.items() if v not in (None, "")}}
+    return [{**e, "id": i} for i, e in sorted(m.items()) if e.get("name")] + [{"id": 99, "name": "Manuell"}]
+
+
+@kachel("Wallbox2", rang=80)
+def kachel_wallbox2(app, uuid, c, it, t):
+    wort, zusatz = _wb_zustand(app, c)
+    an = bool(app._state(c, "enabled"))
+    it.update(icon="plug", on=wort == "Lädt", nav={"view": "control", "id": uuid},
+              sublabel=" · ".join(x for x in (wort, zusatz) if x),
+              toggle={"on": an, "cmd": {"uuid": c.get("uuidAction"), "cmd": "allow/off" if an else "allow/on"}})
 
 
 @kachel("EFM", rang=41)
@@ -92,6 +135,39 @@ def detail_spotpriceoptimizer(app, uuid, c, t, route, tab, reihe):
     return _spot_view(app, uuid, c, route)
 
 
+@detail("Wallbox2", rang=80)
+def detail_wallbox2(app, uuid, c, t, route, tab, reihe):
+    """Wallbox Gen. 2 (Strukturdoku 17.0): allow/on|off, setmode/<1-5|99>, manualLimit/<kW>."""
+    ua, det = c.get("uuidAction"), c.get("details") or {}
+    wort, zusatz = _wb_zustand(app, c)
+    an, modus = bool(app._state(c, "enabled")), app._num(app._state(c, "mode"))
+    kwh = det.get("totalFormat") or "%.1f kWh"
+    sitzung = app._state(c, "session")
+    if isinstance(sitzung, str):
+        try:
+            sitzung = json.loads(unquote(sitzung))
+        except ValueError:
+            sitzung = None
+    werte = [("Ladevorgang", sitzung.get("energy") if isinstance(sitzung, dict) else None, kwh),
+             ("Heute", app._state(c, "totalDay"), kwh), ("Limit", app._state(c, "limit"), "%.1f kW")]
+    kp = [{"l": n, "v": app._fmt_num(v, f)} for n, v, f in werte if app._num(v) is not None]
+    modi = _wb_modi(app, c)
+    blocks = [{"k": "dhead", "room": _clean((app.rooms.get(c.get("room")) or {}).get("name")), "name": _clean(c.get("name"))},
+              {"k": "big", "text": wort, "line": True, "extra": zusatz},
+              {"k": "mline", "text": "", "chip": {"label": "Laden erlaubt", "on": an, "cmd": {"uuid": ua, "cmd": "allow/off" if an else "allow/on"}}}]
+    if kp:
+        blocks.append({"k": "kpis", "items": kp})
+    blocks.append({"k": "scenes", "items": [
+        {"id": f"{uuid}:{m['id']}", "label": _clean(str(m["name"])), "on": modus == m["id"], "icon": "plug",
+         "sub": app._fmt_num(m["value"], "%.1f kW") if app._num(m.get("value")) else "",
+         "cmd": {"uuid": ua, "cmd": f"setmode/{m['id']}"}} for m in modi]})
+    lim, mx = app._num(app._state(c, "limit")), app._num(det.get("max"))
+    if modus == 99 and lim is not None and mx:
+        blocks.append({"k": "msld", "items": [{"id": "lim", "label": "Limit", "value": lim, "min": app._num(det.get("min")) or 0, "max": mx,
+                                               "step": 0.5, "unit": " kW", "cmd": {"uuid": ua, "tmpl": "manualLimit/{v}"}}]})
+    return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
+
+
 @detail("EFM", rang=43)
 def detail_efm(app, uuid, c, t, route, tab, reihe):
     det = c.get("details") or {}
@@ -131,13 +207,43 @@ def detail_efm(app, uuid, c, t, route, tab, reihe):
             if scv is not None and 0 <= scv <= 1.0001 and scv != 0:
                 scv *= 100
             ok = scv is not None and 0 <= scv <= 100 and (p is None or float(p or 0) > 0)
-            kp.append({"l": "PV-Eigenverbrauch", "v": app._fmt_num(scv, "%.0f %%") if ok else "–"})
+            kp.append({"l": "Eigenverbrauch", "v": app._fmt_num(scv, "%.0f %%") if ok else "–"})
         blocks = [{"k": "eflow", "e": eb}] + ([{"k": "kpis", "items": kp[:3]}] if kp else [])
     else:
         blocks = [{"k": "hero", "icon": "central"},
                   {"k": "big", "text": (app._fmt_num(p, fmt) if p is not None else "–")},
                   {"k": "status", "text": "Aktuelle Erzeugung"}, *rows]
     return {"t": "view", "title": _clean(c.get("name")), "route": route, "blocks": blocks}
+
+
+def gruppe_efm(app, uuid, pfad):
+    """Seite einer Gruppe im Energiefluss: 2 bis 6 Kinder als Kreis wie auf der Hauptseite, sonst als
+    Liste (mehr passt auf 480 px nicht lesbar). Dazu der Wert der Gruppe statt der Hauswerte.
+    None = Gruppe gibt es nicht mehr."""
+    e = seiten.tabs.energy_gruppe(app, uuid, pfad)
+    if not e:
+        return None
+    c, name = app.controls[uuid], e["namen"][-1]
+
+    def watt(w):
+        return "–" if w is None else (app._fmt_num(w / 1000, "%.1f kW") if w >= 1000 else f"{w:.0f} W")
+    summe = {"k": "kpis", "items": [{"l": f"{name} {'liefert' if e['flow'] == 'in' else 'gesamt'}", "v": watt(e["w"])}]}
+    if 2 <= len(e["nodes"]) <= 6:
+        blocks = [{"k": "eflow", "e": {"control": uuid, "name": name, "nodes": e["nodes"], "totals": {}}}, summe]
+    else:
+        rows = []
+        for i, n in enumerate(e["nodes"]):
+            sub = [f"{n['soc']:.0f} % geladen"] if n.get("soc") is not None else []
+            if n["flow"] == "in":
+                sub.append("liefert")
+            rows.append({"id": f"n{i}", "label": n["name"], "sub": " · ".join(sub), "val": watt(n["w"]), "vc": "gr" if n["flow"] else "gr z",
+                         **({"nav": n["nav"]} if n.get("nav") else {"plain": True})})
+        if len(rows) > 3:   # nicht alle Zeilen sichtbar: Anzahl nennen
+            summe["items"][0]["l"] += f" · {len(rows)} Einträge"
+        blocks = [summe, {"k": "mlist", "rows": rows, "fade": len(rows) > 3, "zwei": True}]
+    kopf = {"k": "dhead", "room": " · ".join([_clean(c.get("name")) or "Energiefluss", *e["namen"][:-1]]), "name": name}
+    return {"t": "view", "title": name, "route": {"view": "control", "id": uuid, "gruppe": pfad}, "anchor": "bottom",
+            "blocks": [kopf, *blocks]}
 
 
 @detail("EnergyManager2", rang=44)

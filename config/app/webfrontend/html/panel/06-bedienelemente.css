@@ -112,7 +112,8 @@
   .mlist::-webkit-scrollbar{display:none;}
   .grid.panel.anchorbot .pantop:has(>.mlist){flex:1 1 0;min-height:0;justify-content:flex-start;}
   .grid.panel.anchorbot .pantop>.mlist{flex:1 1 0;}
-  .mlist.fade{-webkit-mask-image:linear-gradient(180deg,#000 78%,transparent);mask-image:linear-gradient(180deg,#000 78%,transparent);}
+  /* Ausblendung 32 px hoch; gleich viel Innenabstand, damit die letzte Zeile am Listenende ganz sichtbar ist */
+  .mlist.fade{padding-bottom:32px;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 32px),transparent);}
   .mrow{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;column-gap:12px;text-align:left;
     min-height:52px;padding:4px 6px 4px 14px;border-radius:var(--r-m);background:rgba(var(--wash,255,255,255),.06);flex:none;color:var(--ink);}
   .mrow.noic{grid-template-columns:minmax(0,1fr) auto;}
@@ -128,6 +129,9 @@
   .mrow .mv.b{color:var(--ink);font-weight:700;} .mrow .mv.glow{color:var(--glow);font-weight:700;}
   .mrow .mv.good{color:var(--good-txt,var(--good));font-weight:700;} .mrow .mv.crit{color:var(--crit-txt,var(--crit));font-weight:700;}
   .mrow .mvw{width:40px;text-align:right;}
+  /* Werteliste (Energiefluss-Gruppe): reine Anzeige nur Haarlinie, Zeile mit Unterseite gefuellt; Wert wie im Kreis vor dem Namen */
+  .mlist.zwei .mrow{min-height:46px;} .mrow.plain{background:none;border-radius:0;border-bottom:1px solid var(--line);} .mlist.zwei .mrow.nav{background:var(--tile);}
+  .mrow .mv.gr{font-family:var(--font-num,"Sora",sans-serif);font-size:18px;font-weight:600;color:var(--ink);} .mrow .mv.gr.z{color:var(--muted);}
   .mrow .msl{width:128px;}
   /* Zentral Audio: je Zone Play/Pause und -/+, rechts der gemeinsame Balken wie auf der Musikseite */
   .mvol{display:flex;align-items:center;gap:4px;} .mvn{width:32px;text-align:center;font-family:var(--font-num,"Sora",sans-serif);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
@@ -163,7 +167,8 @@
   .mseg.tabs>div.on{background:rgba(var(--wash,255,255,255),.16);color:var(--ink);}
   /* Regler mit Beschriftung: Zeile 44 hoch, Daumen 26 px; Ziehen erst beim Loslassen senden */
   .msldb{display:flex;flex-direction:column;gap:2px;align-self:stretch;flex:none;}
-  .mslid{display:grid;grid-template-columns:78px minmax(0,1fr) 62px;align-items:center;column-gap:12px;height:44px;flex:none;padding:0 4px;text-align:left;}
+  .mrow .mr>.mv:last-child{padding-right:8px;}   /* Wert ohne Knopf dahinter: gleicher Rand wie links */
+  .mslid{display:grid;grid-template-columns:78px minmax(0,1fr) 62px;align-items:center;column-gap:20px;height:44px;flex:none;padding:0 4px;text-align:left;}
   .mslid.nol{grid-template-columns:minmax(0,1fr) 62px;}
   .mslid .ml{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .mslid .mvv{font-family:var(--font-num,"Sora",sans-serif);font-size:15px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
@@ -187,7 +192,8 @@
   .mdot.good{background:var(--good-txt,var(--good));} .mdot.glow{background:var(--glow);} .mdot.crit{background:var(--crit-txt,var(--crit));}
   .grid.panel:has(.msldb) .pantop{gap:6px;}
   .grid.panel.wide :is(.msldb,.mlist,.mseg,.mline,.minputb){width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
-  .grid.panel.wide .pantop:has(>.mlist)>.kpis{width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
+  .grid.panel.wide .mlist.zwei{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-content:start;max-width:none;}
+  .grid.panel.wide .pantop:has(>.mlist:not(.zwei))>.kpis{width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
   .mchev{width:36px;align-self:stretch;margin:-4px -6px -4px 0;}
   .mrow .mbtn.nav{width:44px;height:44px;}
   @media (max-width:460px){ .mrow .msl{width:72px;} }
