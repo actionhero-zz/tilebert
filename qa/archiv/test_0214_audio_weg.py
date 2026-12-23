@@ -46,11 +46,28 @@ class AudioWegTests(unittest.IsolatedAsyncioTestCase):
             for cmd in ('play', 'pause', 'prev', 'next', 'volume/35', 'queueplus'):
                 with self.subTest(paired=paired, cmd=cmd):
                     a, acl = self.make(paired)
-                    code, ms, backend = await self.run_cmd(a, cmd)
+                    with patch.object(app_mod.dienste.audio, '_audio_playing', return_value=True):
+                        code, ms, backend = await self.run_cmd(a, cmd)
                     self.assertEqual(code, '200')
                     ms.assert_awaited_once_with(a, f'sps/io/{ZONE}/{cmd}')
                     backend.command.assert_not_called()
                     acl.player_cmd.assert_not_called()
+
+    async def test_lautstaerke_startet_keine_musik(self):   # 0.21.26
+        for spielt, senden, direkt in ((False, True, True), (True, True, False), (False, False, False)):
+            for annahme in (True, False):
+                with self.subTest(spielt=spielt, senden=senden, annahme=annahme):
+                    a, acl = self.make(True, authed=senden)
+                    acl.player_cmd = AsyncMock(return_value=annahme)
+                    with patch.object(app_mod.dienste.audio, '_audio_playing', return_value=spielt):
+                        code, ms, _ = await self.run_cmd(a, 'volume/35')
+                    if direkt:
+                        acl.player_cmd.assert_awaited_once_with(3, 'volume/35')
+                        ms.assert_not_called()   # auch bei Ablehnung nicht: das startete die Musik
+                        self.assertEqual(code, '200' if annahme else None)
+                    else:
+                        ms.assert_awaited_once_with(a, f'sps/io/{ZONE}/volume/35')
+                        acl.player_cmd.assert_not_called()
 
     async def test_v2_extras_ueber_audioserver(self):
         a, acl = self.make(False)

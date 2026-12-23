@@ -120,6 +120,7 @@ class App:
         self.mediaserver_names: dict[str, str] = {}     # serverUUID -> Name aus der Struktur
         self.audio_clients: dict[str, AudioEventClient] = {}  # host -> Client
         # uuidAction -> Loxone-playerid (fuer Audioserver-Kommandos)
+        self._vol_ziel: dict[str, tuple[int, float]] = {}   # Zone -> (zuletzt gesendete Lautstaerke, gilt bis)
         self.playerid_by_action: dict[str, int] = {}
         # uuidAction -> Audioserver-Host (aus mediaServer der Struktur). So
         # steht der Host auch fest, wenn nichts spielt (kein Cover zum Ableiten).
@@ -1624,6 +1625,12 @@ class App:
                     and (seiten.ansicht._resolve_control_by_action(self, uuid) or {}).get("type") == "AudioZoneV2":
                 ok = await acl.player_cmd(pid, cmd)
                 return "200" if ok else None
+            # Lautstaerke einer stehenden Zone: der Miniserver startet dabei die Wiedergabe (Doku
+            # Audio Player, Eingang V). Direkt am Audioserver, wie in der Loxone-App, bleibt sie still.
+            if pid is not None and cmd.startswith("volume/") and acl is not None and acl.can_send():
+                c = seiten.ansicht._resolve_control_by_action(self, uuid) or {}
+                if c.get("type") == "AudioZoneV2" and not dienste.audio._audio_playing(self, c):
+                    return "200" if await acl.player_cmd(pid, cmd) else None
             # Raumfavorit abspielen: bei einem gekoppelten Audioserver ueber die
             # angemeldete Ereignis-Verbindung (der Direktkanal ohne Anmeldung
             # wuerde die Verbindung schliessen), bei einem Nachbau (paired=False)

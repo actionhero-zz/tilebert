@@ -61,16 +61,18 @@ function avPaint(g,vol,roll){ const bar=g.querySelector('.avbar'); if(!bar||!vol
 function avSoll(g,vol){ const a=g._am; if(Date.now()<(a.bis||0)){ a.srv=vol; return; } a.vol=vol; avPaint(g,vol); }
 function avEigen(g){ const a=g._am; a.srv=null; a.bis=Date.now()+1500; clearTimeout(a.t);
   a.t=setTimeout(()=>{ a.bis=0; if(g._am===a&&a.srv) avSoll(g,a.srv); },1500); }
+function avolHtml(cls){ return '<div class="avol'+(cls||'')+'"><div class="btn" data-av="1" role="button" aria-label="Lauter">'+svg(ICONS.plus)+'</div><div class="avbar"><i></i><b></b></div><div class="btn" data-av="-1" role="button" aria-label="Leiser">'+svg(ICONS.minus)+'</div></div>'; }
+// tmpl: {v} = neuer Wert (eine Zone), {d} = Aenderung (Zentral Audio: alle Zonen um denselben Betrag)
 function bindAudio(g,am){
   if(!am||!am.vol) return; g._am=am; avPaint(g,am.vol);
-  const setV=(v,roll)=>{ const vol=g._am.vol; v=Math.round(Math.max(vol.min,Math.min(vol.max,v))); vol.value=v; avPaint(g,vol,roll); avEigen(g);
-    sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{v}',v)); };
-  g.querySelectorAll('.avol [data-av]').forEach(b=>b.addEventListener('click',()=>{ _pressEl=b; markSent(); setV(g._am.vol.value+5*(+b.dataset.av),true); }));
-  const bar=g.querySelector('.avbar'); let drag=false, v=0;
+  const setV=(v,roll,alt)=>{ const vol=g._am.vol; v=Math.round(Math.max(vol.min,Math.min(vol.max,v))); vol.value=v; avPaint(g,vol,roll); avEigen(g);
+    const d=v-Math.round(alt); if(d||!vol.cmd.tmpl.includes('{d}')) sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{v}',v).replace('{d}',d),view&&view.secured); };
+  g.querySelectorAll('.avol [data-av]').forEach(b=>b.addEventListener('click',()=>{ _pressEl=b; markSent(); const a=g._am.vol.value; setV(a+5*(+b.dataset.av),true,a); }));
+  const bar=g.querySelector('.avbar'); let drag=false, v=0, v0=0;
   const at=y=>{ const r=bar.getBoundingClientRect(), vol=g._am.vol; return vol.min+(1-(y-r.top)/r.height)*(vol.max-vol.min); };
-  bar.addEventListener('pointerdown',e=>{ e.preventDefault(); drag=true; clearTimeout(g._am.t); g._am.bis=Infinity; bar.setPointerCapture(e.pointerId); v=at(e.clientY); g._am.vol.value=v; avPaint(g,g._am.vol); });
+  bar.addEventListener('pointerdown',e=>{ e.preventDefault(); drag=true; v0=g._am.vol.value; clearTimeout(g._am.t); g._am.bis=Infinity; bar.setPointerCapture(e.pointerId); v=at(e.clientY); g._am.vol.value=v; avPaint(g,g._am.vol); });
   bar.addEventListener('pointermove',e=>{ if(drag){ v=at(e.clientY); g._am.vol.value=v; avPaint(g,g._am.vol); } });
-  const end=()=>{ if(!drag) return; drag=false; setV(v); };
+  const end=()=>{ if(!drag) return; drag=false; setV(v,false,v0); };
   bar.addEventListener('pointerup',end); bar.addEventListener('pointercancel',end);
 }
 // ---- Wecker-Eintrag bearbeiten (lokal aendern, "Speichern" schickt ihn) ----
@@ -145,6 +147,7 @@ function patchLive(g,blocks){
     if(t&&t.textContent!==am.title) t.textContent=am.title; if(u&&u.textContent!==am.sub) u.textContent=am.sub;
     const gi=g.querySelector('.amt .agrp i'); if(gi&&gi.textContent!==(am.grp||'')) gi.textContent=am.grp||'';
     if(am.vol&&g._am) avSoll(g,am.vol); }
+  const za=blocks.find(b=>b.k==='avol'); if(za&&g._am) avSoll(g,za.vol);
   const lg=blocks.find(b=>b.k==='log'), le=g.querySelector('.dlog');
   if(lg&&le){ const h=(lg.rows||[]).map(r=>'<div><b>'+esc(r.t||'')+'</b><span>'+esc(r.text||'')+'</span></div>').join(''); if(le.innerHTML!==h) le.innerHTML=h; }
   const kp=blocks.find(b=>b.k==='kpis'), ke=g.querySelector('.kpis');
@@ -201,7 +204,8 @@ function rollDigits(el,old){
       if(/\d/.test(ch)&&(!same||oc!==ch)){
         if(buf){ f.appendChild(document.createTextNode(buf)); buf=''; }
         const r=document.createElement('span'); r.className='rd '+dir; r.dataset.o=(oc&&/\d/.test(oc))?oc:''; r.setAttribute('aria-hidden','true');
-        const i=document.createElement('i'); i.textContent=ch; r.appendChild(i); f.appendChild(r); hit=true; }
+        const i=document.createElement('span'); i.className='rz'; i.textContent=ch; r.appendChild(i);   // kein <i>: Fuellbalken-Regeln (.avbar i, .dimcard i) blendeten die Ziffer aus
+        f.appendChild(r); hit=true; }
       else buf+=ch; }
     if(buf) f.appendChild(document.createTextNode(buf)); c.replaceWith(f); }); };
   walk(el);
@@ -482,6 +486,7 @@ function mTrack(s,cls){ const p=mPct(s,s.value);
 function mRowHtml(r,i){
   const right=(r.sld?mTrack(r.sld,'msl')+'<span class="mv b mvw">'+esc(mVal(r.sld,r.sld.value))+'</span>':'')+
     (r.val!=null&&r.val!==''?'<span class="mv'+(r.vc?' '+esc(r.vc):'')+'">'+esc(r.val)+'</span>':'')+
+    (r.vol?'<span class="mvol"><span class="mbtn" data-mv="-1" role="button" aria-label="Leiser">'+svg(ICONS.minus)+'</span><b class="mvn">'+Math.round(r.vol.value)+'</b><span class="mbtn" data-mv="1" role="button" aria-label="Lauter">'+svg(ICONS.plus)+'</span></span>':'')+
     (r.swatch?'<span class="mswatch" style="background:'+esc(r.swatch)+'"></span>':'')+
     (r.pill?'<span class="mpill" data-mp="1">'+esc(r.pill.label)+'</span>':'')+
     (r.btn?'<span class="mbtn'+(r.btn.on?' on':'')+'" data-mb="0" role="button" aria-label="'+esc(r.btn.label||'')+'">'+svg(ICONS[r.btn.icon]||ICONS.info)+'</span>':'')+
@@ -489,7 +494,7 @@ function mRowHtml(r,i){
 
     (r.tog?mTog(r.tog.on):'')+
     (r.nav?(r.swatch!=null?'<span class="mbtn nav">'+svg(M_CHEV)+'</span>':'<span class="mchev">'+svg(M_CHEV)+'</span>'):'');
-  return '<div class="mrow'+(r.on?' on':'')+(r.icon||r.thumb?'':' noic')+(r.thumb?' thumb':'')+(r.nav?' nav':'')+'" data-r="'+i+'">'+
+  return '<div class="mrow'+(r.on?' on':'')+(r.icon||r.thumb?'':' noic')+(r.thumb?' thumb':'')+(r.nav?' nav':'')+(r.vol?' hvol':'')+'" data-r="'+i+'">'+
     (r.thumb?'<span class="mthumb">'+svg(ICONS[r.icon]||ICONS.person)+'</span>':(r.icon?'<span class="mi">'+svg(ICONS[r.icon]||ICONS.info)+'</span>':''))+
     '<span class="mt"><b>'+esc(r.label||'')+'</b>'+(r.sub?'<span>'+esc(r.sub)+'</span>':'')+'</span>'+
     '<span class="mr">'+right+'</span></div>'; }
@@ -507,6 +512,13 @@ function mInner(b){
   return ''; }
 // Freitext nur auf grossen Geraeten (Handy, Tablet, PC); kleine Wandpanels (480 px) nur Anzeige
 function mInputOk(){ return isPhone() || Math.min(innerWidth, innerHeight) > 480; }
+// Lautstaerke je Zeile: kurz nach dem eigenen Tipp gilt der eigene Wert (wie avSoll beim Balken)
+function mVolHalt(box,b){ if(b.k!=='mlist'||!box._vl) return; const n=Date.now();
+  (b.rows||[]).forEach(r=>{ const h=r.vol&&box._vl[r.id]; if(h&&n<h.bis){ h.srv=r.vol.value; r.vol.value=h.v; } }); }
+function mVolTipp(box,it,row,k){ const vol=it.vol, v=Math.max(vol.min,Math.min(vol.max,Math.round(vol.value)+5*(+k.dataset.mv))); if(v===vol.value) return;
+  const n=row.querySelector('.mvn'), alt=n.textContent; vol.value=v; n.textContent=v; rollDigits(n,alt); box._h=null; const h={v,bis:Date.now()+1500,srv:null}; (box._vl=box._vl||{})[it.id]=h;
+  setTimeout(()=>{ if(box._vl[it.id]!==h) return; delete box._vl[it.id]; const r=(box._b.rows||[]).find(x=>x.id===it.id), n=box.querySelector('[data-r="'+(box._b.rows||[]).indexOf(r)+'"] .mvn'); if(r&&r.vol&&h.srv!=null){ r.vol.value=h.srv; if(n&&n.textContent!==String(Math.round(h.srv))){ n.textContent=Math.round(h.srv); } } },1500);
+  _pressEl=k; markSent(); sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{v}',v),view&&view.secured); }
 function mCls(b){ return b.k==='minput'?'minputb':b.k==='mlist'?'mlist'+(b.fade?' fade':''):b.k==='msld'?'msldb':b.k==='mseg'?'mseg'+(b.tabs?' tabs':''):b.k==='mhero'?'mhero':'mline'; }
 function mHtml(b){ return '<div class="'+mCls(b)+'" data-mk="'+b.k+'">'+mInner(b)+'</div>'; }
 function mSend(c,n){ if(!c) return; _pressEl=n||null; sendCmd(c.uuid,c.cmd,view&&view.secured); }
@@ -551,6 +563,7 @@ function bindM(g,blocks){
         if(it.cmd){ box.querySelectorAll('[data-i]').forEach(x=>x.classList.toggle('on',x===n)); box._h=null; mSend(it.cmd,n); } return; }
       if(B.k==='mlist'){ const row=e.target.closest('[data-r]'); const it=row&&(B.rows||[])[+row.dataset.r]; if(!it) return;
         if(e.target.closest('.mtrack')) return;
+        const vk=e.target.closest('[data-mv]'); if(vk&&it.vol){ mVolTipp(box,it,row,vk); return; } if(e.target.closest('.mvol')) return;
         // Schalter: auch knapp daneben (rechter Bereich ausser Pfeil) schaltet, oeffnet nie versehentlich
         const tgl=row.querySelector('.mtog');
         const tz=e.target.closest('.mtog')||(it.tog&&tgl&&!e.target.closest('.mchev,.mbtn,.mpill,.mtrack')&&e.clientX>=tgl.getBoundingClientRect().left-16&&e.clientX<=tgl.getBoundingClientRect().right+4);
@@ -562,7 +575,7 @@ function bindM(g,blocks){
 }
 function patchM(g,blocks){
   const els=[...g.querySelectorAll('[data-mk]')];
-  blocks.filter(b=>MK[b.k]).forEach((b,i)=>{ const box=els[i]; if(!box) return; box._b=b; if(box._drag||(box._down&&Date.now()-box._down<1500)) return;
+  blocks.filter(b=>MK[b.k]).forEach((b,i)=>{ const box=els[i]; if(!box) return; mVolHalt(box,b); box._b=b; if(box._drag||(box._down&&Date.now()-box._down<1500)) return;
     if(b.k==='minput'&&box.contains(document.activeElement)){ const c=box.querySelector('.minput-cur b'); if(c) c.textContent=b.cur||'–'; return; }   // Eingabe nicht unter dem Tippen ersetzen   // Tipp laeuft: nicht unter dem Finger austauschen
     const h=mInner(b); if(h!==box._h){ const st=box.scrollTop; box.innerHTML=h; box._h=h; box.scrollTop=st; } });
 }
@@ -862,7 +875,7 @@ function renderPanel(blocks){
   const anchorBot = !!(view && view.anchor==='bottom');
   g.classList.toggle('anchorbot', anchorBot);
   const TOPK = {dhead:1,hero:1,cover:1,video:1,status:1,title:1,value:1,big:1,astat:1,eflow:1,scenes:1,shade:1,dim:1,
-    state:1,log:1,kpis:1,audiomid:1,alarmedit:1,web:1,chips:1,setp:1,tline:1,ist:1,sline:1,mlist:1,msld:1,mseg:1,mline:1,mhero:1,minput:1};
+    state:1,log:1,kpis:1,audiomid:1,avol:1,alarmedit:1,web:1,chips:1,setp:1,tline:1,ist:1,sline:1,mlist:1,msld:1,mseg:1,mline:1,mhero:1,minput:1};
   const bh = b => {
     if(b.k==='spotform') return spotFormHtml(b);
     if(b.k==='eflow') return '<div class="epane-detail" data-eflow></div>';   // Radial; wird nach dem Einfuegen von paintEnergy gefuellt
@@ -879,7 +892,8 @@ function renderPanel(blocks){
     if(b.k==='log') return '<div class="dlog">'+(b.rows||[]).map(r=>'<div><b>'+esc(r.t||'')+'</b><span>'+esc(r.text||'')+'</span></div>').join('')+'</div>';
     if(b.k==='kpis') return '<div class="kpis">'+(b.items||[]).map(k=>'<div><span>'+esc(k.l)+'</span><b>'+esc(k.v)+'</b></div>').join('')+'</div>';
     if(b.k==='audiomid') return '<div class="amid"><div class="amsp"></div><div class="amt"><b>'+esc(b.title||'')+'</b><span>'+esc(b.sub||'')+'</span>'+(b.grp!=null?'<span class="agrp">'+svg(ICONS.link)+'<i>'+esc(b.grp)+'</i></span>':'')+'</div>'+
-      (b.vol?'<div class="avol"><div class="btn" data-av="1">'+svg(ICONS.plus)+'</div><div class="avbar"><i></i><b></b></div><div class="btn" data-av="-1">'+svg(ICONS.minus)+'</div></div>':'<div class="amsp"></div>')+'</div>';
+      (b.vol?avolHtml():'<div class="amsp"></div>')+'</div>';
+    if(b.k==='avol') return avolHtml(' avolc');
     if(b.k==='alarmedit') return alarmEditHtml(b);
     if(b.k==='web') return '<div class="webframe"><iframe src="'+esc(b.url||'')+'" referrerpolicy="no-referrer"></iframe></div>';
     if(b.k==='chips') return chipsHtml(b);
@@ -977,7 +991,7 @@ function renderPanel(blocks){
   bindLive(g,blocks);
   bindRegler(g,blocks);
   bindDhead(g,blocks);
-  bindAudio(g,blocks.find(b=>b.k==='audiomid'));
+  bindAudio(g,blocks.find(b=>b.k==='audiomid'||b.k==='avol'));
   bindAlarmEdit(g,blocks);
   bindM(g,blocks);
   fitBig(g);

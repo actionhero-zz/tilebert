@@ -89,7 +89,7 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     playing = app._state(c, "playState") == 2
     title = dienste.audio._song(app, c)
     sub = app._text(c, "artist") or app._text(c, "album")
-    vol = int(app._state(c, "volume") or 0)
+    vol = dienste.audio._audio_vol(app, c)
     cover = app._state(c, "cover")
     # Sonn/Audioserver4Home reicht Track-Metadaten NICHT ueber das
     # Loxone-Protokoll durch -> per Namensabgleich aus der Sonn-API
@@ -100,11 +100,6 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
         title = title or sm.get("title") or ""
         sub = sub or sm.get("artist") or sm.get("album") or ""
         cover = cover or sm.get("cover")
-        if not vol and sm.get("volume") is not None:
-            try:
-                vol = int(sm.get("volume"))
-            except (TypeError, ValueError):
-                pass
     # Dynamisches Song-Cover: Der Audioserver (Sonn) liefert bei Radio oft
     # nur das Sender-Logo. Laeuft ein echter Titel, das passende Album-
     # Cover (iTunes) nachschlagen und statt des Logos zeigen. Bei

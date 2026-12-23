@@ -2,6 +2,8 @@
 Sammelbefehle, Fenster-Sammelansicht. Aus App verschoben; app = App."""
 from __future__ import annotations
 
+import re
+
 import dienste.audio
 import miniserver
 from gemeinsam import LIGHT, _clean, _nach_reihe
@@ -285,9 +287,16 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
             sm = dienste.audio._sonn_for(app, mc) if mc.get("type") == "AudioZoneV2" else None
             play = dienste.audio._audio_playing(app, mc)
             row["sub"] = dienste.audio._song(app, mc) or ((sm or {}).get("title") or "")
-            row["val"] = "spielt" if play else dienste.audio._audio_wort(app, mc)
-            row["vc"] = "b" if play else ""
+            row["sub"] = row["sub"] if play and row["sub"] else dienste.audio._audio_wort(app, mc)
             row["on"] = play
+            za = mc.get("uuidAction")
+            if mc.get("type") in ("AudioZone", "AudioZoneV2") and za:   # Steuerung nur dieser Zone
+                row["btn"] = {"icon": "pause" if play else "play", "label": "Pause" if play else "Abspielen",
+                              "cmd": {"uuid": za, "cmd": "pause" if play else "play"}}
+                row["vol"] = {"value": dienste.audio._audio_vol(app, mc), "min": 0, "max": 100,
+                              "cmd": {"uuid": za, "tmpl": "volume/{v}"}}
+            else:   # z. B. MediaClient: nicht bedienbar, keine tote Zeile zwischen den Zonen
+                continue
         elif t == "CentralAlarm":
             lvl = app._state(mc, "level") or 0
             armed = bool(app._state(mc, "armed"))
@@ -313,11 +322,12 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
     word = {"CentralAudioZone": "Zonen", "CentralAlarm": "Anlagen", "CentralGate": "Tore", "CentralWindow": "Fenster"}[t]
     summary = _central_sum(t, n, len(rows)) if rows else "Keine Mitglieder"
     if t == "CentralAudioZone":
-        cells = [{"icon": "play", "label": "Alle abspielen", "cmd": {"uuid": ua, "cmd": "play"}},
-                 {"icon": "pause", "label": "Alle pausieren", "cmd": {"uuid": ua, "cmd": "pause"}},
-                 {"label": "Alle aus", "cmd": {"uuid": gid, "cmd": "__central/off"}},
-                 {"icon": "voldn", "label": "Lautstärke alle leiser", "cmd": {"uuid": ua, "cmd": "voldown"}},
-                 {"icon": "volup", "label": "Lautstärke alle lauter", "cmd": {"uuid": ua, "cmd": "volup"}}]
+        # Eine Taste je nach Zustand (Loxone: Eingang Tg). "Alle aus" nur mit Gen.-1-Zonen:
+        # bei Gen. 2 schaltet Pause die Zone ab.
+        cells = [{"icon": "pause" if n else "play", "big": True, "label": "Alle pausieren" if n else "Alle abspielen",
+                  "cmd": {"uuid": ua, "cmd": "pause" if n else "play"}}]
+        if any((app.controls.get(x["id"]) or {}).get("type") == "AudioZone" for x in items):
+            cells.append({"label": "Alle aus", "cmd": {"uuid": gid, "cmd": "__central/off"}})
     elif t == "CentralAlarm":
         cells = [{"label": "Alle scharf", "cmd": {"uuid": ua, "cmd": "on"}},
                  {"label": "Verzögert", "cmd": {"uuid": ua, "cmd": "delayedon"}},
@@ -332,6 +342,12 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
                  {"label": "Alle zu", "cmd": {"uuid": ua, "cmd": "fullclose"}}]
     blocks = [{"k": "dhead", "room": "Zentral", "name": _clean(c.get("name"))},
               {"k": "big", "text": summary, "line": True, "extra": f"{len(rows)} {word}" if rows else ""}]
+    # Gemeinsame Lautstaerke (Loxone: V+/V-): Balken zeigt den Mittelwert der spielenden, sonst
+    # aller Zonen; geaendert werden alle um denselben Betrag, ihr Verhaeltnis bleibt.
+    laut = [r["vol"]["value"] for r in rows if r.get("vol") and (r["on"] or not n)]
+    if laut:
+        blocks.append({"k": "avol", "vol": {"value": round(sum(laut) / len(laut)), "min": 0, "max": 100,
+                                             "cmd": {"uuid": gid, "tmpl": "__central/vol/{d}"}}})
     if rows:   # ohne Mitglieder keine Liste und keine Sammeltasten
         blocks += [{"k": "mlist", "rows": rows, "fade": len(rows) > 3}, {"k": "row", "act": True, "cells": cells}]
     v = {"t": "view", "title": _clean(c.get("name")), "tab": "zentral", "route": route,
@@ -346,10 +362,19 @@ async def _central_do(app, gid: str, action: str, pin: str | None = None) -> str
     -> "200", oder der erste Fehlercode eines Mitglieds (Rueckmeldung ans Panel)."""
     c = app.controls.get(gid) or {}
     by_type = app._CENTRAL_ACT.get(action) or {}
+    laut = re.fullmatch(r"vol/(-?\d{1,3})", action) if c.get("type") == "CentralAudioZone" else None
+    spielt = laut and any(dienste.audio._audio_playing(app, app.controls.get(m.get("uuid")) or {})
+                          for m in ((c.get("details") or {}).get("controls") or []))
     res = "200"
     for m in ((c.get("details") or {}).get("controls") or []):
         mc = app.controls.get(m.get("uuid")) or {}
         cmd = by_type.get(mc.get("type"))
+        if laut and mc.get("type") in ("AudioZone", "AudioZoneV2"):
+            # Stehende Zone ohne direkten Kanal: der Miniserver wuerde sie einschalten. Spielt
+            # irgendwo Musik, bleibt sie deshalb aussen vor.
+            if spielt and not dienste.audio._audio_playing(app, mc) and not dienste.audio._audio_direkt(app, mc):
+                continue
+            cmd = f"volume/{dienste.audio._audio_vol_plus(app, m.get('uuid'), mc, int(laut[1]))}"
         if cmd and mc.get("uuidAction"):
             r = await app.command(mc["uuidAction"], cmd, pin if mc.get("isSecured") else None)
             if r != "200" and res == "200":

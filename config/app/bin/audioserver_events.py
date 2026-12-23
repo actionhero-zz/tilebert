@@ -158,7 +158,7 @@ class AudioEventClient:
             return False
         w = self._warte
         if w and not w[1].done() and (msg.get("command") == w[0] or w[0].split("/")[2] + "_result" in msg):
-            w[1].set_result(not msg.get("error"))
+            w[1].set_result(not msg.get("error") and msg.get(w[0].split("/")[2] + "_result") is not False)
         if msg.get("error"):
             log.warning("Audioserver %s: %s (%s)", self.host, str(msg["error"])[:120], str(msg.get("command") or "")[:80])
         if "audio_event" in msg:
@@ -227,7 +227,7 @@ class AudioEventClient:
     async def player_cmd(self, playerid: int, cmd: str) -> bool:
         """Zonen-Befehl ueber den Audioserver (audio/<zone>/<cmd>), die der Miniserver fuer
         AudioZoneV2 nicht anbietet: shuffle/<0|1> (auf dem Kanal enable/disable wie in der
-        Loxone-App), repeat/<0|1|3>. -> angenommen? Ohne Antwort zaehlt, ob die Verbindung noch steht."""
+        Loxone-App), repeat/<0|1|3>, dazu volume/<n> bei stehender Zone. -> angenommen? Ohne Antwort zaehlt, ob die Verbindung noch steht."""
         if playerid is None or not self.can_send():
             return False
         cmd = {"shuffle/1": "shuffle/enable", "shuffle/0": "shuffle/disable"}.get(cmd, cmd)

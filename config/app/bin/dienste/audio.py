@@ -206,6 +206,35 @@ def _audio_playing(app, c: dict) -> bool:
     return bool(sm and sm.get("playing"))
 
 
+def _audio_direkt(app, c: dict) -> bool:
+    """Nimmt der Audioserver dieser Zone Befehle direkt an (angemeldet oder Nachbau)?"""
+    cl, _ = _audio_client_for(app, c) if c.get("type") == "AudioZoneV2" else (None, None)
+    return bool(cl and cl.can_send())
+
+
+def _audio_vol(app, c: dict) -> int:
+    """Lautstaerke einer Zone in %. Steht eine Gen.-2-Zone, geht die Lautstaerke direkt an den
+    Audioserver (sonst startete der Miniserver die Musik); dann gilt dessen Wert."""
+    vol = app._state(c, "volume")
+    if c.get("type") == "AudioZoneV2" and (not vol or not _audio_playing(app, c)):
+        sm = (_sonn_for(app, c) or {}).get("volume")
+        vol = vol if sm is None else sm
+    try:
+        return max(0, min(100, int(float(vol or 0))))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _audio_vol_plus(app, uuid: str, c: dict, d: int) -> int:
+    """Neue Lautstaerke fuer "d lauter". Bei schnellen Tipps zaehlt das letzte Ziel weiter: die
+    Rueckmeldung ist dann noch unterwegs, sonst ginge ein Schritt verloren."""
+    v, bis = app._vol_ziel.get(uuid, (0, 0))
+    now = time.monotonic()
+    neu = max(0, min(100, (v if now < bis else _audio_vol(app, c)) + d))
+    app._vol_ziel[uuid] = (neu, now + 1.5)
+    return neu
+
+
 def _audio_an(app, c: dict) -> bool | None:
     """Ist die Zone eingeschaltet? Zuerst der Miniserver (weiss es auch direkt nach einem
     Neustart), sonst die letzte Meldung des Audioservers. None = unbekannt."""
