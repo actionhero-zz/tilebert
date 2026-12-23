@@ -201,7 +201,8 @@ def _audio_modes(app, c: dict) -> dict:
     """Zufall/Wiederholen/Ein einer Zone + Befehle. Gen. 1 (AudioZone): States und
     Befehle des Miniservers (shuffle = umschalten, repeat/<0|1|3>, on/off). Gen. 2:
     nur wenn der Audioserver die Werte meldet UND Befehle annimmt (shuffle/<0|1>,
-    repeat/<n>, on/off ueber audio/<zone>/...). Leeres dict = nichts anbieten."""
+    repeat/<n>), und nur mit Titelliste (nicht bei Radio, Eingang, AirPlay, Bluetooth).
+    Ein/Aus gibt es bei Gen. 2 nicht: Pause schaltet die Zone ab. Leeres dict = nichts anbieten."""
     ua = c.get("uuidAction")
     if c.get("type") == "AudioZone":
         st = c.get("states") or {}
@@ -222,6 +223,8 @@ def _audio_modes(app, c: dict) -> dict:
     if not cl or not cl.can_send():
         return {}
     sm = cl.now.get(pid) or {}   # leer, bis der Audioserver zum ersten Mal etwas meldet
+    if sm.get("audiotype") in (1, 3, 4, 6):
+        return {}
     out = {}
     if sm.get("shuffle") is not None:
         sh = bool(sm.get("shuffle"))
@@ -232,9 +235,6 @@ def _audio_modes(app, c: dict) -> dict:
         except (TypeError, ValueError):
             rp = 0
         out["repeat"] = {"on": rp != 0, "mode": rp, "cmd": {"uuid": ua, "cmd": f"repeat/{ {0: 1, 1: 3}.get(rp, 0) }"}}
-    pw = dienste.audio._audio_an(app, c)
-    if pw is not None:
-        out["power"] = {"on": pw, "cmd": {"uuid": ua, "cmd": "off" if pw else "on"}}
     return out
 
 

@@ -51,7 +51,7 @@ log = logging.getLogger("loxpanel.webvisu")
 # kennt sie nicht). Bei jedem Release-Bump hier mitziehen - einziger
 # zuverlaessiger Weg zu pruefen, ob ein Update den Container tatsaechlich neu
 # gebaut hat (z.B. bei einem haengenden Docker-Build-Cache).
-APP_VERSION = "0.21.23"
+APP_VERSION = "0.21.24"
 _BG_MAX_BYTES = 12 * 1024 * 1024
 _BG_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
@@ -1577,7 +1577,16 @@ def _cmd_plausible(cmd: str) -> bool:
     return True
 
 _UUID_CMD_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{16}(/[A-Za-z0-9_]+)?$")
-_AUDIO_V2_EXTRA_RE = re.compile(r"^(?:shuffle/[01]|repeat/[013]|on|off)$")
+async def lies_bis(strom, grenze: int) -> bytes:
+    """Antwort ganz lesen, hoechstens grenze + 1 Byte. strom.read(n) allein liefert nur das
+    erste angekommene Stueck: Cover fehlte dann der untere Teil."""
+    buf = bytearray()
+    while len(buf) <= grenze and (teil := await strom.read(grenze + 1 - len(buf))):
+        buf += teil
+    return bytes(buf)
+
+
+_AUDIO_V2_EXTRA_RE = re.compile(r"^(?:shuffle/[01]|repeat/[013])$")
 _CMD_OK_RE = re.compile(r"^(?:-\d+(?:\.\d+)?|[A-Za-z0-9_%][A-Za-z0-9_ .,:;/+()=%\-]*)$")   # % am Anfang: kodierter Text (z. B. "Über")   # temp(..), hsv(..), %XX (Weckername)
 # Prozentkodierung nur als %XX und nie fuer Pfad-/Query-Zeichen (/ . \ ? # NUL)
 _CMD_BAD_PCT_RE = re.compile(r"%(?![0-9A-Fa-f]{2})|%(?:2[EeFf]|5[Cc]|3[Ff]|23|[01][0-9A-Fa-f]|7[Ff])")

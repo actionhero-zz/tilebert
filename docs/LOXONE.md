@@ -446,8 +446,8 @@ States `actual`, `total`, `totalNeg` (nur bidirectional/storage), `storage` (nur
 - AudioZoneV2 (Audioserver Gen 2): schlanker – States `playState, power, volume (ab 14.0), maxVolume, serverState, clientState, bluetooth, presence, isLocked`; Befehle `volUp/volDown/volume/<v>`, `play/pause/prev/next`, `playZoneFav/<id>`, `tts/<text>/<vol>`, `bluetooth/<0|1>`, `presence/on|off`. Titel/Cover/Quelle bei V2 liefert nicht der Miniserver, sondern der **Audioserver-Websocket 7091** (`audioserver*.py`).
 - **tilebert: voll (Runde 2, 10/2026).** Cover, Titel, Prev/Play/Next, Lautstärke, Quellen; neu (`_audio_extras`): Zufall, Wiederholen (aus → alle → Titel), Ein/Aus als schmale
   Pillen, „Gruppe mit …“ (`details.groupObjects`, nur Anzeige). Gen. 1: States `shuffle/repeat/power`, Befehle `shuffle`, `repeat/<0|1|3>`, `on/off` über den Miniserver.
-  Gen. 2: `power` vom Miniserver (sonst Audioserver), `plshuffle/plrepeat` aus den Audioserver-Ereignissen (kommen am echten Gerät nur bei Änderung, nicht beim Verbinden); Befehle `audio/<zone>/shuffle/<0|1>`, `repeat/<n>`, `on|off` über den Audioserver-Kanal
-  (nur angemeldet bzw. Nachbau; gesicherte Zone: keine Extras). **Ungeprüft an echter Hardware:** Gen.-2-Befehle/Werte. **Bewusst nicht:** Gruppen bilden/lösen, Warteschlange.
+  Gen. 2: `power` vom Miniserver (sonst Audioserver; `pause` schaltet am echten Gerät auch `power` ab, ein eigenes `on/off` gibt es nicht), `plshuffle/plrepeat/audiotype` aus den Audioserver-Ereignissen (erst nach der Anmeldung); Befehle `audio/<zone>/shuffle/enable|disable`, `repeat/<0|1|3>` über den Audioserver-Kanal, nicht bei Radio
+  (nur angemeldet bzw. Nachbau; gesicherte Zone: keine Extras). Gekoppelt erkennt tilebert an „not allowed when paired“ oder am Feld `master` in `audio/cfg/all` (Firmware 17.3 antwortet dort mit 200); jeder Befehl ohne Anmeldung beendet die Verbindung. **Bewusst nicht:** Gruppen bilden/lösen, Warteschlange.
 
 ### Webpage (1: Kamera) [SF S.141]
 Details `url`, `urlHd`, `image`, `iconColor`. **LoxPanel voll** (K W:5273, D W:7275, iframe `k:"web"`).

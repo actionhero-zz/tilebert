@@ -56,6 +56,7 @@ class AudioEventClient:
     # der Audioserver in Millisekunden; 6 s lassen einem ausgelasteten Geraet
     # Luft. loxpanel.cfg: audiometa.response_timeout.
     PRUEF_ZEITLIMIT_S = 6
+    ANTWORT_S = 2   # s: so lange wartet player_cmd auf die Antwort
     # HTTP-Status, die nur "gerade nicht" heissen (dazu 5xx): sagen nichts
     # ueber die Kopplung, der bisherige Wert bleibt.
     STATUS_UNKLAR = (408, 429)
@@ -80,6 +81,8 @@ class AudioEventClient:
         self.paired: bool | None = None
         # True, sobald secure/authenticate auf dieser Verbindung erfolgreich war.
         self.authed = False
+        self._warte: tuple | None = None    # (Befehl, Future) der Antwort, auf die player_cmd wartet
+        self._einzeln = asyncio.Lock()
         self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._session: aiohttp.ClientSession | None = None
         self._on_change = None
@@ -111,6 +114,7 @@ class AudioEventClient:
                 "shuffle": e.get("plshuffle"),
                 "repeat": e.get("plrepeat"),
                 "power": e.get("power"),
+                "audiotype": e.get("audiotype"),   # 1 = Radio (keine Titelliste)
             }
             if self.now.get(pid) != np:
                 self.now[pid] = np
@@ -152,6 +156,11 @@ class AudioEventClient:
             return False   # Banner o.ae. -> ignorieren
         if not isinstance(msg, dict):
             return False
+        w = self._warte
+        if w and not w[1].done() and (msg.get("command") == w[0] or w[0].split("/")[2] + "_result" in msg):
+            w[1].set_result(not msg.get("error"))
+        if msg.get("error"):
+            log.warning("Audioserver %s: %s (%s)", self.host, str(msg["error"])[:120], str(msg.get("command") or "")[:80])
         if "audio_event" in msg:
             return self._apply_event(msg.get("audio_event"))
         if "status_result" in msg:
@@ -213,14 +222,27 @@ class AudioEventClient:
 
     def can_send(self) -> bool:
         """Darf auf diesem Kanal ein Befehl gehen? Nachbau (nicht gekoppelt) oder angemeldet."""
-        return self.paired is False or bool(self.authed)
+        return self._ws is not None and not self._ws.closed and (self.paired is False or bool(self.authed))
 
     async def player_cmd(self, playerid: int, cmd: str) -> bool:
-        """Zonen-Befehl ueber den Audioserver (audio/<zone>/<cmd>), z. B. shuffle/1, repeat/3,
-        on, off - die der Miniserver fuer AudioZoneV2 nicht anbietet. -> gesendet?"""
+        """Zonen-Befehl ueber den Audioserver (audio/<zone>/<cmd>), die der Miniserver fuer
+        AudioZoneV2 nicht anbietet: shuffle/<0|1> (auf dem Kanal enable/disable wie in der
+        Loxone-App), repeat/<0|1|3>. -> angenommen? Ohne Antwort zaehlt, ob die Verbindung noch steht."""
         if playerid is None or not self.can_send():
             return False
-        return await self._send(f"audio/{int(playerid)}/{cmd}")
+        cmd = {"shuffle/1": "shuffle/enable", "shuffle/0": "shuffle/disable"}.get(cmd, cmd)
+        voll = f"audio/{int(playerid)}/{cmd}"
+        async with self._einzeln:
+            fut = asyncio.get_running_loop().create_future()
+            self._warte = (voll, fut)
+            try:
+                if not await self._send(voll):
+                    return False
+                return await asyncio.wait_for(fut, self.ANTWORT_S)
+            except asyncio.TimeoutError:
+                return self.can_send()
+            finally:
+                self._warte = None
 
     def _kopplung_unklar(self, grund: str) -> None:
         """Pruefung ohne Ergebnis, der bisherige Wert bleibt. Ist die Kopplung
@@ -232,6 +254,15 @@ class AudioEventClient:
                      "neue Pruefung alle %s s", self.host, grund, self.neu_versuch_s)
         else:
             log.debug("Audioserver %s: audio/cfg/all %s", self.host, grund)
+
+    @staticmethod
+    def _hat_miniserver(text: str) -> bool:
+        """Nennt die Antwort auf audio/cfg/all einen Miniserver ("master")?"""
+        try:
+            cfg = json.loads(text).get("configall_result")
+        except (ValueError, AttributeError):
+            return False
+        return any(isinstance(e, dict) and str(e.get("master") or "").strip("0: ") for e in (cfg if isinstance(cfg, list) else [cfg]))
 
     async def _check_paired(self) -> None:
         """Per HTTP pruefen, ob der Audioserver Befehle ohne Anmeldung annimmt.
@@ -252,7 +283,9 @@ class AudioEventClient:
             Direktbefehle. Befehle laufen dann sicher ueber den Miniserver
             (0.21.12 schickte sie bei 404 ungeprueft an 7091, wo ein
             gekoppelter Audioserver sie verwarf).
-          - Nur HTTP 200 ohne Kopplungstext -> nicht gekoppelt (False)."""
+          - HTTP 200 mit eingetragenem Miniserver ("master" in configall_result,
+            so antwortet z. B. ein Lautsprecher mit Firmware 17.3) -> gekoppelt.
+          - Nur HTTP 200 ohne beides -> nicht gekoppelt (False)."""
         if self.paired is True:
             return
         try:
@@ -263,7 +296,7 @@ class AudioEventClient:
         except Exception as err:
             self._kopplung_unklar(f"nicht abfragbar: {str(err) or type(err).__name__}")
             return
-        if self.PAIRED_ERROR in text:
+        if self.PAIRED_ERROR in text or (status == 200 and self._hat_miniserver(text)):
             paired = True
         elif status >= 500 or status in self.STATUS_UNKLAR:
             self._kopplung_unklar(f"HTTP {status}")

@@ -23,12 +23,10 @@ for play, power, sm, soll in ((2, 1, None, "Spielt"), (0, 1, None, "Gestoppt"), 
     it = {}; b.kachel_audiozonev2(a, "u", c, it, "AudioZoneV2"); assert it["sublabel"] == soll
     v = b.detail_audiozonev2(a, "u", c, "AudioZoneV2", {}, None, None); assert [x for x in v["blocks"] if x["k"] == "title"][0]["text"] == soll
     assert it["on"] is (soll == "Spielt")
-# Ein/Aus-Taste direkt nach dem Neustart (Audioserver hat noch nichts gemeldet), passend zum Wort
 P = lambda *x, **k: b._audio_modes(*zone(*x, **k)).get("power")
-assert P(0, 1)["cmd"]["cmd"] == "off" and P(0, 0)["cmd"]["cmd"] == "on"
-assert P(0, 0, AN)["on"] is False and P(0) is None
+assert P(0, 1) is None and P(0, 0, AN) is None, "seit 0.21.24: Gen. 2 kennt kein Ein/Aus"
 assert b._audio_modes(*zone(0, 1, senden=False)) == {} and b._audio_modes(*zone(0, 1, sec=True)) == {}
-assert set(b._audio_modes(*zone(0, 1))) == {"power"}
+assert b._audio_modes(*zone(0, 1)) == {}
 # Gen. 1
 for play, power, soll in ((0, 1, "Gestoppt"), (0, 0, "Aus"), (2, 1, "Spielt")):
     assert d._audio_wort(*zone(play, power, typ="AudioZone")) == soll

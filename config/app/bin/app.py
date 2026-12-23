@@ -69,6 +69,7 @@ from gemeinsam import (
     _sperre_lesen,
     log,
     seed_kiosk_last,
+    lies_bis,
 )
 from konfig import (
     _CFGDIR,
@@ -1135,7 +1136,7 @@ class App:
                     return None
                 if (r.content_length or 0) > _COVER_MAX_BYTES:
                     return None
-                body = await r.content.read(_COVER_MAX_BYTES + 1)
+                body = await lies_bis(r.content, _COVER_MAX_BYTES)
                 return None if len(body) > _COVER_MAX_BYTES else (body, ctype)
         except (aiohttp.ClientError, asyncio.TimeoutError):
             return None
@@ -1408,7 +1409,7 @@ class App:
                     "shade": {"Jalousie": "shade"}, "auto": {"Jalousie": "auto"},
                     "arm": {"Alarm": "on"},
                     "pause": {"AudioZone": "pause", "AudioZoneV2": "pause"},
-                    "off": {"AudioZone": "off", "AudioZoneV2": "off"}}
+                    "off": {"AudioZone": "off", "AudioZoneV2": "pause"}}
     # Zentralbausteine, deren Sammelbefehle direkt an den Zentralbaustein gehen
     # (Doku "Central Objects": CentralAudio play/pause/volup/voldown, CentralAlarm
     # on/off, CentralGate open/close/stop, CentralWindow fullopen/fullclose/stop)
@@ -1610,14 +1611,14 @@ class App:
             # deshalb ueber den Miniserver (sps/io/{uuid}/{cmd}), wie in
             # audioserver_events.py dokumentiert - seit 0.21.14 fuer alle
             # Audioserver. Direkt an Port 7091 gehen nur noch, was der
-            # Miniserver nicht kennt: Zufall/Wiederholen/Ein/Aus bei AudioZoneV2
+            # Miniserver nicht kennt: Zufall/Wiederholen bei AudioZoneV2
             # und Raumfavoriten eines Nachbaus (Sonn/MS4H, paired=False).
             # roomfav/get immer ueber den Miniserver, sie befuellt den
             # sourceList-State fuer die Anzeige.
             pid = self.playerid_by_action.get(uuid)
             host = self.audiohost_by_action.get(uuid)
             acl = self.audio_clients.get(host) if host else None
-            # AudioZoneV2: Zufall/Wiederholen/Ein/Aus kennt der Miniserver nicht (Doku) -> ueber
+            # AudioZoneV2: Zufall/Wiederholen kennt der Miniserver nicht (Doku) -> ueber
             # den Audioserver-Kanal, wenn er Befehle annimmt (sonst bietet die Seite sie nicht an)
             if pid is not None and acl is not None and acl.can_send() and _AUDIO_V2_EXTRA_RE.match(cmd) \
                     and (seiten.ansicht._resolve_control_by_action(self, uuid) or {}).get("type") == "AudioZoneV2":

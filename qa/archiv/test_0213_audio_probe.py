@@ -13,6 +13,7 @@ class ProbeTests(unittest.IsolatedAsyncioTestCase):
     async def probe(self, status, body='', previous=None):
         client = AudioEventClient('fixture.invalid')
         client.paired = previous
+        client._ws = MagicMock(closed=False)   # seit 0.21.24: Befehle nur bei stehender Verbindung
         response = MagicMock(status=status)
         response.text = AsyncMock(return_value=body)
         client._session = MagicMock()

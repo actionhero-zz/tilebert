@@ -43,6 +43,7 @@ from gemeinsam import (
     device_auto_name,
     guess_device_model,
     log,
+    lies_bis,
 )
 from konfig import (
     ADB_HOME,
@@ -469,7 +470,7 @@ async def _fully_apk(app) -> tuple[Path | None, str, str]:
         async with sess.get(url, timeout=aiohttp.ClientTimeout(total=180), headers=hdr) as r:
             if r.status != 200:
                 return None, f"Download fehlgeschlagen (HTTP {r.status}){hint}", url
-            data = await r.content.read(FULLY_MAX_BYTES + 1)
+            data = await lies_bis(r.content, FULLY_MAX_BYTES)
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
         return None, f"Download fehlgeschlagen ({err}){hint}", url
     if len(data) > FULLY_MAX_BYTES or not data.startswith(b"PK"):
