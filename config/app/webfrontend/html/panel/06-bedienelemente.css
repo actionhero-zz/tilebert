@@ -130,12 +130,15 @@
   .mrow .mvw{width:40px;text-align:right;}
   .mrow .msl{width:128px;}
   /* Zentral Audio: je Zone Play/Pause und -/+, rechts der gemeinsame Balken wie auf der Musikseite */
-  .mvol{display:flex;align-items:center;gap:4px;} .mvn{width:28px;text-align:center;font-family:var(--font-num,"Sora",sans-serif);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
+  .mvol{display:flex;align-items:center;gap:4px;} .mvn{width:32px;text-align:center;font-family:var(--font-num,"Sora",sans-serif);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
+  .avol.lock,.mvol.lock{opacity:.4;} .avol.lock *,.mvol.lock *{cursor:default;}   /* Zone steht: Designsystem "gesperrt" = 40 % */
   .mrow.hvol .mbtn{background:var(--tile);}   /* Designsystem: Tippbares hat die Flaeche tile */
-  @media (max-width:500px){ .mrow.hvol{grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;padding-left:10px;} .mrow.hvol .mi svg{width:16px;height:16px;} .mrow.hvol .mvol{gap:0;} }
-  @media (max-width:460px){ .mrow.hvol{grid-template-columns:22px minmax(0,1fr);row-gap:4px;padding:8px 8px 8px 14px;} .mrow.hvol .mi svg{width:22px;height:22px;} .mrow.hvol .mr{grid-column:1 / -1;justify-content:space-between;margin-left:-6px;} .mrow.hvol .mvol{gap:4px;} }
+  @media (max-width:500px){ .mrow.hvol{grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;padding-left:10px;} .mrow.hvol .mi svg{width:16px;height:16px;} .mrow.hvol .mvol{gap:0;} .mrow.hvol .mt b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;hyphens:auto;overflow-wrap:anywhere;} }
+  @media (max-width:460px){ .mrow.hvol{grid-template-columns:22px minmax(0,1fr);row-gap:4px;padding:8px 8px 8px 14px;} .mrow.hvol .mi svg{width:22px;height:22px;} .mrow.hvol .mr{grid-column:1 / -1;margin-left:-6px;} .mrow.hvol .mvol{margin-right:auto;gap:4px;} }
   .pantop:has(>.avolc){display:grid !important;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto auto minmax(0,1fr);column-gap:12px;}
   .pantop:has(>.avolc)>*{grid-column:1;} .pantop>.avolc{grid-column:2 !important;grid-row:1 / -1;align-self:stretch;}
+  .pantop:has(>.avolc)>.mlist{max-height:100%;margin-block:0;}   /* viele Zonen: die Liste scrollt, nicht die Seite */
+  .grid.panel:has(>.pantop>.avolc)>.panbot{padding-right:56px;}   /* Taste mittig unter der Liste */
   .mswatch{flex:none;width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(var(--wash,255,255,255),.18);}
   .mchev{color:var(--muted);display:grid;place-items:center;cursor:pointer;}
   .mchev svg{width:18px;height:18px;}

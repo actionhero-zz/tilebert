@@ -157,7 +157,7 @@ class AudioEventClient:
         if not isinstance(msg, dict):
             return False
         w = self._warte
-        if w and not w[1].done() and (msg.get("command") == w[0] or w[0].split("/")[2] + "_result" in msg):
+        if w and not w[1].done() and (msg["command"] == w[0] if msg.get("command") else w[0].split("/")[2] + "_result" in msg):
             w[1].set_result(not msg.get("error") and msg.get(w[0].split("/")[2] + "_result") is not False)
         if msg.get("error"):
             log.warning("Audioserver %s: %s (%s)", self.host, str(msg["error"])[:120], str(msg.get("command") or "")[:80])
@@ -227,7 +227,7 @@ class AudioEventClient:
     async def player_cmd(self, playerid: int, cmd: str) -> bool:
         """Zonen-Befehl ueber den Audioserver (audio/<zone>/<cmd>), die der Miniserver fuer
         AudioZoneV2 nicht anbietet: shuffle/<0|1> (auf dem Kanal enable/disable wie in der
-        Loxone-App), repeat/<0|1|3>, dazu volume/<n> bei stehender Zone. -> angenommen? Ohne Antwort zaehlt, ob die Verbindung noch steht."""
+        Loxone-App), repeat/<0|1|3>. -> angenommen? Ohne Antwort zaehlt, ob die Verbindung noch steht."""
         if playerid is None or not self.can_send():
             return False
         cmd = {"shuffle/1": "shuffle/enable", "shuffle/0": "shuffle/disable"}.get(cmd, cmd)
@@ -262,7 +262,7 @@ class AudioEventClient:
             cfg = json.loads(text).get("configall_result")
         except (ValueError, AttributeError):
             return False
-        return any(isinstance(e, dict) and str(e.get("master") or "").strip("0: ") for e in (cfg if isinstance(cfg, list) else [cfg]))
+        return any(isinstance(e, dict) and str(e.get("master") or "").strip("0:. ") for e in (cfg if isinstance(cfg, list) else [cfg]))
 
     async def _check_paired(self) -> None:
         """Per HTTP pruefen, ob der Audioserver Befehle ohne Anmeldung annimmt.
@@ -464,6 +464,8 @@ class AudioEventClient:
                     nachholen.cancel()
             self._ws = None
             self.authed = False
+            for np in self.now.values():   # ohne Verbindung weiss nur der Miniserver, ob noch etwas spielt
+                np["playing"] = False
             if self._stop:
                 break
             if self._sofort_neu:

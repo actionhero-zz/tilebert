@@ -51,7 +51,7 @@ log = logging.getLogger("loxpanel.webvisu")
 # kennt sie nicht). Bei jedem Release-Bump hier mitziehen - einziger
 # zuverlaessiger Weg zu pruefen, ob ein Update den Container tatsaechlich neu
 # gebaut hat (z.B. bei einem haengenden Docker-Build-Cache).
-APP_VERSION = "0.21.26"
+APP_VERSION = "0.21.27"
 _BG_MAX_BYTES = 12 * 1024 * 1024
 _BG_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
@@ -703,7 +703,7 @@ SAVER_SIZES = {
     "wxdetail": ((3, 1), (3, 2)),                     # Wetter-Details (Verlauf, Wind, Sonne ...)
     "energy": ((2, 2), (3, 2), (3, 3)),               # Energiefluss (EFM / EnergyManager2)
     "chart": ((2, 1), (3, 1), (2, 2), (3, 2)),        # Verlauf eines Bausteins mit Statistik
-    "player": ((2, 2), (3, 2), (3, 3)),               # Audio-Zone (Cover, Titel, Steuerung)
+    "player": ((1, 1), (2, 2), (3, 2), (3, 3)),               # Audio-Zone (Cover, Titel, Steuerung)
     "camera": ((1, 1), (2, 1), (2, 2), (3, 2), (3, 3)),   # Kameras (Intercoms + eigene), per Pillen umschaltbar
     "status": ((1, 1), (2, 1), (2, 2), (3, 1), (3, 2)),   # Status-Ampel aus bis zu 4 Bausteinen
     # Schnellstart: Liste von Bausteinen mit Schnellfunktion (Auf/Ab, Szene, Ein/Aus ...).
@@ -729,7 +729,7 @@ GRID_SIZES = {
     3: {**SAVER_SIZES, "tile": ((1, 1), (2, 1), (2, 2))},
     2: {"clock": ((1, 1), (2, 1), (2, 2)), "weather": ((2, 1), (2, 2)), "calendar": ((2, 1), (2, 2)),
         "intercom": ((2, 1), (2, 2)), "tile": ((1, 1), (2, 1), (2, 2)), "wxdetail": ((2, 1), (2, 2)),
-        "energy": ((1, 1), (2, 1), (2, 2)), "chart": ((1, 1), (2, 1), (2, 2)), "player": ((2, 1), (2, 2)),
+        "energy": ((1, 1), (2, 1), (2, 2)), "chart": ((1, 1), (2, 1), (2, 2)), "player": ((1, 1), (2, 1), (2, 2)),
         "camera": ((1, 1), (2, 1), (2, 2)), "status": ((1, 1), (2, 1), (2, 2)),
         "quick": ((1, 1), (1, 2))},
 }

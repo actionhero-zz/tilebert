@@ -212,16 +212,15 @@
   html.lite .svw .svw-player:not(.covtint) .dcover{background:none;}
   /* Dashboard (helle Schrift auf dunklem Glas): aktive Taste und Lautstaerke-Zahl lesbar */
   .saver .svw .svw-player .brow.act .btn.on{background:var(--ink);color:var(--bg);}
-  .saver .svw .svw-player .avbar b{color:var(--ink);text-shadow:0 0 4px var(--bg);}
+  .saver .svw .svw-player .avbar b{color:var(--ink);text-shadow:0 0 4px var(--bg);} .saver .svw .svw-player .avbar b.auf{color:#1f2440;text-shadow:none;}
   .svw .svw-player .dhead .droom{font-size:11px;}
   .svw .svw-player .dhead .dname{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .svw .svw-player .amt{gap:2px;}
   .svw .svw-player .amt b{font-size:18px;font-size:clamp(16px,7cqi,26px);max-width:100%;
     display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
   .svw .svw-player .amt span{font-size:13px;font-size:clamp(13px,4.5cqi,18px);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .svw .svw-player .avol{width:36px;gap:4px;}
-  .svw .svw-player .avol .btn{height:36px;width:36px;position:relative;}
-  .svw .svw-player .avol .btn::after{content:"";position:absolute;inset:-4px 0;}   /* Tippflaeche 44 px */
+  .svw .svw-player .avol{width:44px;gap:4px;}
+  .svw .svw-player .avol .btn{height:44px;width:44px;position:relative;}
   .svw .svw-player .avol .btn svg{width:18px;height:18px;}
   .svw .svw-player .avbar{min-height:24px;}
   .svw .svw-player .avbar b{font-size:13px;margin-bottom:4px;}
@@ -234,9 +233,33 @@
   /* Schmale Karte (2x2 im 3er-Raster, Handy): alle Knoepfe gleich breit */
   @container (max-width:320px){
     .svw .svw-player .brow.act{gap:4px;}
-    .svw .svw-player .brow.act .btn,.svw .svw-player .brow.act .btn.icon.mini{flex:1 1 0;height:38px;padding:0;}
+    .svw .svw-player .brow.act .btn,.svw .svw-player .brow.act .btn.icon.mini{flex:1 1 0;height:44px;padding:0;}
     .svw .svw-player .brow.act .btn svg{width:20px;height:20px;}
   }
+  /* Eine Reihe hoch (2x1; am Handy quer auch breiter): Titel einzeilig, Lautstaerke als -, Zahl, + in der Tastenreihe */
+  .svw[data-sz$="x1"] .svw-player:not(.mini){grid-template:"h h" auto "t t" minmax(0,1fr) "r v" auto / minmax(0,1fr) auto;gap:6px 10px;}
+  .svw[data-sz$="x1"] .svw-player:not(.mini) .dhead .droom{display:none;}
+  .svw[data-sz$="x1"] .svw-player:not(.mini) .amt b{font-size:18px;-webkit-line-clamp:1;}
+  .svw[data-sz$="x1"] .svw-player:not(.mini) .avol{width:auto;flex-direction:row-reverse;align-items:center;gap:4px;}
+  .svw[data-sz$="x1"] .svw-player:not(.mini) .avbar{flex:none;width:32px;min-height:0;background:none;overflow:visible;place-items:center;}
+  .svw[data-sz$="x1"] .svw-player:not(.mini) .avbar i{display:none;} .svw[data-sz$="x1"] .svw-player:not(.mini) .avbar b,.saver .svw[data-sz$="x1"] .svw-player:not(.mini) .avbar b{margin:0;font-size:15px;color:var(--ink);text-shadow:none;}
+  /* 1x1: 2er-Raster Cover + Raum, Titel, drei Tasten; 3er-Raster Cover + Play/Pause, Titel, Raum */
+  .svw .svw-player.mini{padding:14px;gap:8px;cursor:pointer;grid-template:"c r" 44px "t t" minmax(0,1fr) "p p" 44px / 44px minmax(0,1fr);align-items:center;}
+  .mini .pmc{grid-area:c;position:relative;width:44px;height:44px;border-radius:var(--r-s,8px);overflow:hidden;display:grid;place-items:center;background:rgba(var(--wash,255,255,255),.10);color:var(--muted);}
+  .mini .pmc svg{width:24px;height:24px;} .mini .pmc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+  .mini .pmr{grid-area:r;min-width:0;font-size:13px;color:var(--ink);opacity:.82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;}
+  .mini .spt{grid-area:t;min-width:0;font-family:var(--font-num,"Sora",sans-serif);font-weight:600;font-size:18px;line-height:22px;text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;hyphens:auto;}
+  .svw .svw-player.mini .sptr{grid-area:p;display:flex;justify-content:space-between;}
+  .mini .sptr .btn{flex:none;width:44px;height:44px;border-radius:50%;padding:0;border:0;display:grid;place-items:center;background:var(--tile);color:var(--ink);}
+  .mini:not(.hascov) .sptr .btn{background:rgba(var(--wash,255,255,255),.10);} .saver .mini .sptr .btn{background:rgba(var(--bezel-ink-rgb,255,255,255),.16);} .mini .sptr .btn svg{width:22px;height:22px;}
+  .cells.g3 .svw .svw-player.mini{padding:10px;gap:1px 8px;grid-template:"c p" 44px "t t" minmax(0,1fr) "r r" 15px / 44px minmax(0,1fr);}
+  .cells.g3 .mini .sptr{justify-content:flex-end;} .cells.g3 .mini .sptr .btn:not([data-pm="play"]){display:none;}
+  .cells.g3 .mini .spt{font-size:15px;line-height:18px;} .cells.g3 .mini .pmr{font-size:12px;line-height:15px;}
+  .svw:has(>.svw-player){container-type:size;}
+  @container (max-height:150px){ .svw-player:not(.mini) .dhead,.svw-player:not(.mini) .amt span{display:none;} }   /* Handy quer: nur Titel und Tasten */
+  @container (max-height:210px) and (min-width:400px){ .svw .svw-player:not(.mini) .amt b{-webkit-line-clamp:1;} }
+  @container (max-height:100px){ .svw[data-sz$="x1"] .svw-player:not(.mini){padding:6px 12px;gap:2px 10px;} .svw[data-sz$="x1"] .svw-player:not(.mini) .amt b{font-size:15px;line-height:18px;} .cells.g3 .svw .svw-player.mini{grid-template:"c p" 44px "t t" minmax(0,1fr) / 44px minmax(0,1fr);} .cells.g3 .mini .pmr{display:none;} }
+  @container (max-height:112px){.cells.g3 .mini .spt{-webkit-line-clamp:1;}} @container (min-width:150px) and (max-height:165px){.mini .spt{-webkit-line-clamp:1;}}   /* niedrige Zelle (Handy): Titel einzeilig */
   /* Menueleiste des Dashboards: links Statussymbole, rechts das X (optional
      je Profil) im Stil eines Tab-Symbols */
   .saver .sv-bar{display:none;}

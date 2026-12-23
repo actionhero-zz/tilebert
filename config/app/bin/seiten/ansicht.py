@@ -300,11 +300,9 @@ def _view_group(app, route: dict, prof: dict | None = None) -> dict:
 
 
 def _view_sources(app, uuid: str) -> dict:
-    """Musikauswahl einer AudioZone: feste Rubriken (immer sichtbar, auch leer).
+    """Musikauswahl einer AudioZone: die Favoriten der Zone.
 
-    'Favoriten' = die Zonen-Favoriten (roomfavs, vom Miniserver). 'Playlisten'
-    ist vorerst ein Platzhalter (Bibliothek/Playlisten liegen im Audioserver
-    und werden noch nicht abgefragt).
+    'Favoriten' = die Zonen-Favoriten (roomfavs, vom Miniserver).
     """
     c = app.controls.get(uuid, {})
     ua = c.get("uuidAction")
@@ -325,10 +323,10 @@ def _view_sources(app, uuid: str) -> dict:
                   "cover": ("/cover?u=" + quote(f["cover"], safe="")) if f["cover"] else ""}
                  for f in favs if f.get("slot") is not None]
         body = ({"k": "favs", "wrap": True, "items": items} if items else
-                {"k": "status", "text": "noch keine – in der App/am Tablet anlegen"})
+                {"k": "status", "text": "Noch keine Favoriten. Lege sie in der Loxone-App an."})
         return {"t": "view", "title": _clean(c.get("name")),
                 "route": {"view": "sources", "id": uuid},
-                "blocks": [{"k": "title", "text": _clean(c.get("name")), "sub": "Musikauswahl"},
+                "blocks": [{"k": "dhead", "room": "Musikauswahl", "name": _clean(c.get("name"))},
                            {"k": "head", "text": "Favoriten"}, body]}
 
     favs = dienste.audio._audio_favs(app, c)
@@ -339,12 +337,10 @@ def _view_sources(app, uuid: str) -> dict:
              "cover": ("/cover?u=" + quote(f["cover"], safe="")) if f["cover"] else ""}
             for f in items]}
 
-    empty = {"k": "status", "text": "noch keine – im Tablet / der App anlegen"}
-    blocks = [{"k": "title", "text": _clean(c.get("name")), "sub": "Musikauswahl"},
+    empty = {"k": "status", "text": "Noch keine Favoriten. Lege sie in der Loxone-App an."}
+    blocks = [{"k": "dhead", "room": "Musikauswahl", "name": _clean(c.get("name"))},
               {"k": "head", "text": "Favoriten"},
-              strip(favs) if favs else dict(empty),
-              {"k": "head", "text": "Playlisten"},
-              dict(empty)]
+              strip(favs) if favs else dict(empty)]
     return {"t": "view", "title": _clean(c.get("name")),
             "route": {"view": "sources", "id": uuid}, "blocks": blocks}
 
@@ -412,7 +408,7 @@ def _audio_view(v: dict, c: dict) -> dict:
         mid["grp"] = title["grp"]
     if vol:
         mid["vol"] = {"value": vol.get("value", 0), "min": vol.get("min", 0), "max": vol.get("max", 100),
-                      "cmd": vol.get("cmd")}
+                      "cmd": vol.get("cmd"), **({"lock": True} if vol.get("lock") else {})}
     if rows and more:
         rows[-1]["cells"] = rows[-1]["cells"] + [{"label": "Quellen", "icon": "list", "nav": more}]
     v["blocks"] = rest + [mid] + rows

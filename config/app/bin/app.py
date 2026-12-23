@@ -1558,6 +1558,24 @@ class App:
             return None
         if cmd.startswith("__central/"):
             return await seiten.zentral._central_do(self, uuid, cmd.split("/", 1)[1], pin)
+        if re.fullmatch(r"__vol/-?\d{1,3}", cmd):   # lauter/leiser einer Zone um n
+            c = seiten.ansicht._resolve_control_by_action(self, uuid) or {}
+            if c.get("type") not in ("AudioZone", "AudioZoneV2"):
+                return None
+            return await self.command(uuid, f"volume/{max(0, min(100, dienste.audio._audio_vol_ist(self, c) + int(cmd[6:])))}", pin)
+        if cmd.startswith("volume/"):
+            if dienste.audio._audio_vol_zu(self, seiten.ansicht._resolve_control_by_action(self, uuid) or {}):
+                self._dirty = True   # stehende Zone: nicht senden (sie wuerde starten), echten Stand zeigen
+                return "200"
+            if cmd[7:].isdigit():
+                self._vol_ziel[uuid] = (int(cmd[7:]), time.monotonic() + 1.5)
+                code = await self._command_senden(uuid, cmd, pin)
+                if code != "200":
+                    self._vol_ziel.pop(uuid, None)
+                return code
+        return await self._command_senden(uuid, cmd, pin)
+
+    async def _command_senden(self, uuid: str, cmd: str, pin: str | None = None) -> str | None:
         if cmd.startswith("__irrig/"):   # Bewaesserung: Zone fuer eine Dauer (tilebert stoppt danach)
             try:
                 _, zid, secs = cmd.split("/")
@@ -1625,12 +1643,6 @@ class App:
                     and (seiten.ansicht._resolve_control_by_action(self, uuid) or {}).get("type") == "AudioZoneV2":
                 ok = await acl.player_cmd(pid, cmd)
                 return "200" if ok else None
-            # Lautstaerke einer stehenden Zone: der Miniserver startet dabei die Wiedergabe (Doku
-            # Audio Player, Eingang V). Direkt am Audioserver, wie in der Loxone-App, bleibt sie still.
-            if pid is not None and cmd.startswith("volume/") and acl is not None and acl.can_send():
-                c = seiten.ansicht._resolve_control_by_action(self, uuid) or {}
-                if c.get("type") == "AudioZoneV2" and not dienste.audio._audio_playing(self, c):
-                    return "200" if await acl.player_cmd(pid, cmd) else None
             # Raumfavorit abspielen: bei einem gekoppelten Audioserver ueber die
             # angemeldete Ereignis-Verbindung (der Direktkanal ohne Anmeldung
             # wuerde die Verbindung schliessen), bei einem Nachbau (paired=False)

@@ -11,7 +11,7 @@ const SV_W={
   wxdetail:{label:'Wetter-Details', sizes:[[3,1],[3,2]], def:[3,2]},
   energy:{label:'Energiefluss', sizes:[[2,2],[3,2],[3,3]], def:[3,3]},
   chart:{label:'Verlauf', sizes:[[2,1],[3,1],[2,2],[3,2]], def:[3,1]},
-  player:{label:'Audio', sizes:[[2,2],[3,2],[3,3]], def:[3,2]},
+  player:{label:'Audio', sizes:[[1,1],[2,2],[3,2],[3,3]], def:[3,2]},
   camera:{label:'Kamera', sizes:[[1,1],[2,1],[2,2],[3,2],[3,3]], def:[3,2]},
   status:{label:'Status (Ampel)', sizes:[[1,1],[2,1],[2,2],[3,1],[3,2]], def:[1,1]},
   quick:{label:'Schnellstart', sizes:[[1,1],[1,2],[1,3],[2,1],[2,2],[2,3]], def:[1,2]}
@@ -29,7 +29,7 @@ function svCfg(p){ if(!p.saver||typeof p.saver!=='object') p.saver={items:[],exi
 // ---- Raster 2x2 / 3x3 (Tabs und Dashboard) ----
 // Erlaubte Groessen im 2x2-Raster (Spiegel von GRID_SIZES[2] im Server).
 const SIZES2={clock:[[1,1],[2,1],[2,2]],weather:[[2,1],[2,2]],calendar:[[2,1],[2,2]],intercom:[[2,1],[2,2]],
-  tile:[[1,1],[2,1],[2,2]],room:[[1,1],[2,1],[2,2]],cat:[[1,1],[2,1],[2,2]],wxdetail:[[2,1],[2,2]],energy:[[1,1],[2,1],[2,2]],chart:[[1,1],[2,1],[2,2]],player:[[2,1],[2,2]],camera:[[1,1],[2,1],[2,2]],status:[[1,1],[2,1],[2,2]],quick:[[1,1],[1,2]]};
+  tile:[[1,1],[2,1],[2,2]],room:[[1,1],[2,1],[2,2]],cat:[[1,1],[2,1],[2,2]],wxdetail:[[2,1],[2,2]],energy:[[1,1],[2,1],[2,2]],chart:[[1,1],[2,1],[2,2]],player:[[1,1],[2,1],[2,2]],camera:[[1,1],[2,1],[2,2]],status:[[1,1],[2,1],[2,2]],quick:[[1,1],[1,2]]};
 // Dashboard mit zwei Panels: Kamera auch ueber beide Flaechen (Spiegel von SAVER_WIDE_SIZES)
 // Zwei Panels: Kamera/Intercom ueber beide Panels - im Dashboard und in allen Tabs gleich
 const DASH_WIDE={3:{camera:[[6,3]],intercom:[[6,3]]},2:{camera:[[4,2]],intercom:[[4,2]]}};

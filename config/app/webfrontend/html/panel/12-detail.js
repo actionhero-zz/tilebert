@@ -51,30 +51,39 @@ function sceneIco(it){ return (SCENE_LIGHT&&it.icon==='mood') ? sceneLightIco(it
 function sceneSub(it){ return it.sub||''; }
 // Beschattung: Stellung in %; Tor: Oeffnung ("40 % offen")
 function shadeTxt(b){ return b.pct==null?'–':(b.pct+(b.dir==='open'&&!b.lbl?' % offen':' %')); }   // beschriftet (Tor): Zustand steht darunter
-// Audio: Lautstaerke-Balken (+ ueber, - unter, Ziehen stellt ein)
+// Audio: Lautstaerke-Balken (+ ueber, - unter, Ziehen stellt ein). lock: Zone steht - ein Lautstaerkebefehl
+// wuerde sie einschalten, deshalb ausgegraut
 function avPaint(g,vol,roll){ const bar=g.querySelector('.avbar'); if(!bar||!vol) return;
-  const p=vol.max>vol.min?(vol.value-vol.min)/(vol.max-vol.min)*100:0;
+  const p=vol.max>vol.min?(vol.value-vol.min)/(vol.max-vol.min)*100:0, av=bar.parentNode;
+  av.classList.toggle('lock',!!vol.lock); av.setAttribute('aria-disabled',vol.lock?'true':'false');
   bar.querySelector('i').style.height=Math.max(0,Math.min(100,p))+'%';
-  const t=String(Math.round(vol.value)); const b=bar.querySelector('b'); if(b.textContent!==t){ const old=b.textContent; b.textContent=t; if(roll) rollDigits(b,old); } }
+  const t=String(Math.round(vol.value)); const b=bar.querySelector('b'); b.classList.toggle('auf',p/100*bar.clientHeight>16);   // Zahl liegt auf der Fuellung
+  if(b.textContent!==t){ const old=b.textContent; b.textContent=t; if(roll) rollDigits(b,old); } }
 // Lautstaerke vom Server zeigen. Kurz nach einem eigenen Tipp und waehrend des Ziehens gilt der eigene
 // Wert: die Bestaetigung des ersten Tipps setzte sonst den zweiten zurueck. Danach zaehlt die letzte Meldung.
-function avSoll(g,vol){ const a=g._am; if(Date.now()<(a.bis||0)){ a.srv=vol; return; } a.vol=vol; avPaint(g,vol); }
+function avSoll(g,vol){ const a=g._am; a.echt=vol; if(Date.now()<(a.bis||0)&&!vol.lock){ a.srv=vol; return; } a.vol=Object.assign({},vol); avPaint(g,vol); }
 function avEigen(g){ const a=g._am; a.srv=null; a.bis=Date.now()+1500; clearTimeout(a.t);
   a.t=setTimeout(()=>{ a.bis=0; if(g._am===a&&a.srv) avSoll(g,a.srv); },1500); }
-function avolHtml(cls){ return '<div class="avol'+(cls||'')+'"><div class="btn" data-av="1" role="button" aria-label="Lauter">'+svg(ICONS.plus)+'</div><div class="avbar"><i></i><b></b></div><div class="btn" data-av="-1" role="button" aria-label="Leiser">'+svg(ICONS.minus)+'</div></div>'; }
-// tmpl: {v} = neuer Wert (eine Zone), {d} = Aenderung (Zentral Audio: alle Zonen um denselben Betrag)
+function avZurueck(g){ const a=g._am; if(!a||!a.echt) return; clearTimeout(a.t); a.bis=0; avSoll(g,a.echt); }
+function avolHtml(cls){ return '<div class="avol'+(cls||'')+'"><div class="btn" data-av="1" role="button" aria-label="'+esc(dsT('Lauter'))+'">'+svg(ICONS.plus)+'</div><div class="avbar"><i></i><b></b></div><div class="btn" data-av="-1" role="button" aria-label="'+esc(dsT('Leiser'))+'">'+svg(ICONS.minus)+'</div></div>'; }
+// Gesendet wird immer die Aenderung ({d}), der Server rechnet: Tipps an zwei Panels zaehlen zusammen.
 function bindAudio(g,am){
-  if(!am||!am.vol) return; g._am=am; avPaint(g,am.vol);
-  const setV=(v,roll,alt)=>{ const vol=g._am.vol; v=Math.round(Math.max(vol.min,Math.min(vol.max,v))); vol.value=v; avPaint(g,vol,roll); avEigen(g);
-    const d=v-Math.round(alt); if(d||!vol.cmd.tmpl.includes('{d}')) sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{v}',v).replace('{d}',d),view&&view.secured); };
-  g.querySelectorAll('.avol [data-av]').forEach(b=>b.addEventListener('click',()=>{ _pressEl=b; markSent(); const a=g._am.vol.value; setV(a+5*(+b.dataset.av),true,a); }));
-  const bar=g.querySelector('.avbar'); let drag=false, v=0, v0=0;
-  const at=y=>{ const r=bar.getBoundingClientRect(), vol=g._am.vol; return vol.min+(1-(y-r.top)/r.height)*(vol.max-vol.min); };
-  bar.addEventListener('pointerdown',e=>{ e.preventDefault(); drag=true; v0=g._am.vol.value; clearTimeout(g._am.t); g._am.bis=Infinity; bar.setPointerCapture(e.pointerId); v=at(e.clientY); g._am.vol.value=v; avPaint(g,g._am.vol); });
-  bar.addEventListener('pointermove',e=>{ if(drag){ v=at(e.clientY); g._am.vol.value=v; avPaint(g,g._am.vol); } });
-  const end=()=>{ if(!drag) return; drag=false; setV(v,false,v0); };
-  bar.addEventListener('pointerup',end); bar.addEventListener('pointercancel',end);
+  if(!am||!am.vol) return; g._am={vol:Object.assign({},am.vol),echt:am.vol}; avPaint(g,am.vol);
+  const setV=(v,roll,alt)=>{ const vol=g._am.vol; v=Math.round(Math.max(vol.min,Math.min(vol.max,v))); alt=Math.round(alt); vol.value=v; avPaint(g,vol,roll); avEigen(g);
+    if(v!==alt) sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{d}',v-alt),view&&view.secured); };
+  g.querySelectorAll('.avol [data-av]').forEach(b=>b.addEventListener('click',()=>{ const vol=g._am.vol; if(vol.lock) return; _pressEl=b; markSent(); setV(vol.value+5*(+b.dataset.av),true,vol.value); }));
+  // Ziehen zaehlt ab dem jetzigen Wert (nicht ab der Fingerposition: ein Streifen am oberen Ende
+  // machte sonst schlagartig laut). Tipp allein aendert nichts, abgebrochene Geste sendet nichts.
+  const bar=g.querySelector('.avbar'); let drag=false, y0=0, v0=0, weit=false;
+  bar.addEventListener('pointerdown',e=>{ e.preventDefault(); const a=g._am; if(a.vol.lock) return; drag=true; weit=false; y0=e.clientY; v0=a.vol.value; clearTimeout(a.t); a.bis=Infinity; bar.setPointerCapture(e.pointerId); });
+  bar.addEventListener('pointermove',e=>{ if(!drag) return; const d=y0-e.clientY; if(!weit&&Math.abs(d)<6) return; weit=true;
+    const vol=g._am.vol, h=Math.max(100,bar.clientHeight); vol.value=Math.max(vol.min,Math.min(vol.max,v0+d/h*(vol.max-vol.min))); avPaint(g,vol); });
+  bar.addEventListener('pointerup',()=>{ if(!drag) return; drag=false; if(weit) setV(g._am.vol.value,false,v0); else avZurueck(g); });
+  bar.addEventListener('pointercancel',()=>{ if(!drag) return; drag=false; avZurueck(g); });
 }
+// PIN abgebrochen: nichts gesendet, also wieder der echte Wert
+window.addEventListener('pinweg',()=>{ avZurueck(el('grid')); document.querySelectorAll('.svw-player').forEach(c=>c._am&&avZurueck(c));
+  document.querySelectorAll('[data-mk="mlist"]').forEach(mVolEnde); });
 // ---- Wecker-Eintrag bearbeiten (lokal aendern, "Speichern" schickt ihn) ----
 function alarmEditHtml(b){
   const col=(k,val)=>'<div class="aecol"><b class="pbig aev" data-aev="'+k+'">'+val+'</b>'+
@@ -486,10 +495,10 @@ function mTrack(s,cls){ const p=mPct(s,s.value);
 function mRowHtml(r,i){
   const right=(r.sld?mTrack(r.sld,'msl')+'<span class="mv b mvw">'+esc(mVal(r.sld,r.sld.value))+'</span>':'')+
     (r.val!=null&&r.val!==''?'<span class="mv'+(r.vc?' '+esc(r.vc):'')+'">'+esc(r.val)+'</span>':'')+
-    (r.vol?'<span class="mvol"><span class="mbtn" data-mv="-1" role="button" aria-label="Leiser">'+svg(ICONS.minus)+'</span><b class="mvn">'+Math.round(r.vol.value)+'</b><span class="mbtn" data-mv="1" role="button" aria-label="Lauter">'+svg(ICONS.plus)+'</span></span>':'')+
+    (r.vol?'<span class="mvol'+(r.vol.lock?' lock':'')+'"><span class="mbtn" data-mv="-1" role="button" aria-label="Leiser">'+svg(ICONS.minus)+'</span><b class="mvn">'+Math.round(r.vol.value)+'</b><span class="mbtn" data-mv="1" role="button" aria-label="Lauter">'+svg(ICONS.plus)+'</span></span>':'')+
     (r.swatch?'<span class="mswatch" style="background:'+esc(r.swatch)+'"></span>':'')+
     (r.pill?'<span class="mpill" data-mp="1">'+esc(r.pill.label)+'</span>':'')+
-    (r.btn?'<span class="mbtn'+(r.btn.on?' on':'')+'" data-mb="0" role="button" aria-label="'+esc(r.btn.label||'')+'">'+svg(ICONS[r.btn.icon]||ICONS.info)+'</span>':'')+
+    (r.btn?'<span class="mbtn'+(r.btn.on?' on':'')+'" data-mb="0" role="button" aria-label="'+esc(r.btn.label||'')+'">'+(r.vol?cellIco(r.btn.icon):svg(ICONS[r.btn.icon]||ICONS.info))+'</span>':'')+
     (r.btns||[]).map((x,k)=>'<span class="mbtn'+(x.on?' on':'')+'" data-mb="'+(k+1)+'" role="button" aria-label="'+esc(x.label||'')+'">'+svg(ICONS[x.icon]||ICONS.info)+'</span>').join('')+
 
     (r.tog?mTog(r.tog.on):'')+
@@ -514,11 +523,12 @@ function mInner(b){
 function mInputOk(){ return isPhone() || Math.min(innerWidth, innerHeight) > 480; }
 // Lautstaerke je Zeile: kurz nach dem eigenen Tipp gilt der eigene Wert (wie avSoll beim Balken)
 function mVolHalt(box,b){ if(b.k!=='mlist'||!box._vl) return; const n=Date.now();
-  (b.rows||[]).forEach(r=>{ const h=r.vol&&box._vl[r.id]; if(h&&n<h.bis){ h.srv=r.vol.value; r.vol.value=h.v; } }); }
-function mVolTipp(box,it,row,k){ const vol=it.vol, v=Math.max(vol.min,Math.min(vol.max,Math.round(vol.value)+5*(+k.dataset.mv))); if(v===vol.value) return;
-  const n=row.querySelector('.mvn'), alt=n.textContent; vol.value=v; n.textContent=v; rollDigits(n,alt); box._h=null; const h={v,bis:Date.now()+1500,srv:null}; (box._vl=box._vl||{})[it.id]=h;
-  setTimeout(()=>{ if(box._vl[it.id]!==h) return; delete box._vl[it.id]; const r=(box._b.rows||[]).find(x=>x.id===it.id), n=box.querySelector('[data-r="'+(box._b.rows||[]).indexOf(r)+'"] .mvn'); if(r&&r.vol&&h.srv!=null){ r.vol.value=h.srv; if(n&&n.textContent!==String(Math.round(h.srv))){ n.textContent=Math.round(h.srv); } } },1500);
-  _pressEl=k; markSent(); sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{v}',v),view&&view.secured); }
+  (b.rows||[]).forEach(r=>{ const h=r.vol&&box._vl[r.id]; if(h&&n<h.bis&&!r.vol.lock){ h.echt=r.vol.value; r.vol.value=h.v; } }); }
+function mVolEnde(box){ const v=box._vl; if(!v) return; box._vl=null; (box._b.rows||[]).forEach(r=>{ if(r.vol&&v[r.id]) r.vol.value=v[r.id].echt; }); box._h=null; patchMBox(box,box._b); }
+function mVolTipp(box,it,row,k){ const vol=it.vol; if(vol.lock) return; const alt0=Math.round(vol.value), v=Math.max(vol.min,Math.min(vol.max,alt0+5*(+k.dataset.mv))); if(v===alt0) return;
+  const n=row.querySelector('.mvn'), alt=n.textContent, vor=(box._vl||{})[it.id]; vol.value=v; n.textContent=v; rollDigits(n,alt); box._h=null;
+  (box._vl=box._vl||{})[it.id]={v,bis:Date.now()+1500,echt:vor?vor.echt:alt0}; clearTimeout(box._vt); box._vt=setTimeout(()=>mVolEnde(box),1500);
+  _pressEl=k; markSent(); sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{d}',v-alt0),view&&view.secured); }
 function mCls(b){ return b.k==='minput'?'minputb':b.k==='mlist'?'mlist'+(b.fade?' fade':''):b.k==='msld'?'msldb':b.k==='mseg'?'mseg'+(b.tabs?' tabs':''):b.k==='mhero'?'mhero':'mline'; }
 function mHtml(b){ return '<div class="'+mCls(b)+'" data-mk="'+b.k+'">'+mInner(b)+'</div>'; }
 function mSend(c,n){ if(!c) return; _pressEl=n||null; sendCmd(c.uuid,c.cmd,view&&view.secured); }
@@ -575,10 +585,11 @@ function bindM(g,blocks){
 }
 function patchM(g,blocks){
   const els=[...g.querySelectorAll('[data-mk]')];
-  blocks.filter(b=>MK[b.k]).forEach((b,i)=>{ const box=els[i]; if(!box) return; mVolHalt(box,b); box._b=b; if(box._drag||(box._down&&Date.now()-box._down<1500)) return;
-    if(b.k==='minput'&&box.contains(document.activeElement)){ const c=box.querySelector('.minput-cur b'); if(c) c.textContent=b.cur||'–'; return; }   // Eingabe nicht unter dem Tippen ersetzen   // Tipp laeuft: nicht unter dem Finger austauschen
-    const h=mInner(b); if(h!==box._h){ const st=box.scrollTop; box.innerHTML=h; box._h=h; box.scrollTop=st; } });
+  blocks.filter(b=>MK[b.k]).forEach((b,i)=>{ if(els[i]) patchMBox(els[i],b); });
 }
+function patchMBox(box,b){ mVolHalt(box,b); box._b=b; if(box._drag||(box._down&&Date.now()-box._down<1500)) return;
+    if(b.k==='minput'&&box.contains(document.activeElement)){ const c=box.querySelector('.minput-cur b'); if(c) c.textContent=b.cur||'–'; return; }   // Eingabe nicht unter dem Tippen ersetzen   // Tipp laeuft: nicht unter dem Finger austauschen
+    const h=mInner(b); if(h!==box._h){ const st=box.scrollTop; box.innerHTML=h; box._h=h; box.scrollTop=st; } }
 // Struktur-Signatur der Bloecke: Art und Reihenfolge, dazu die Zaehlungen, die
 // die Anzeige formen. Weicht sie vom zuletzt Gerenderten ab, muss komplett neu
 // aufgebaut werden — in-place patchen wuerde neu dazugekommene Zeilen nie

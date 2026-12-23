@@ -82,7 +82,9 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - Zeilen, die einen Einzelbaustein öffnen, sind gefüllt mit Pfeil ›; reine Anzeigen nur Haarlinie – nie gemischt.
 - Abweichler stehen oben (offen/an vor zu/aus); Unterzeile nur der Raum.
 - Sammelaktionen (Alle aus, Alle auf …) als Pillen unten, nur Loxone-Standardbefehle.
-- **Zentral-Audio** ist aufgebaut wie die Musikseite: eine Pille L (61,8 %) zeigt je nach Zustand Play oder Pause (Loxone: Eingang `Tg`), rechts der senkrechte Lautstärkebalken für alle Zonen (V+/V−, Verhältnis bleibt). Jede Zeile trägt rechts −, Wert, + und Play/Pause als Kreise 44 px in `tile`, dahinter ›; die Unterzeile nennt Titel oder Zustand. Handy hoch: Bedienung in einer zweiten Zeile.
+- **Zentral-Audio** ist aufgebaut wie die Musikseite: eine Pille L (61,8 %) zeigt je nach Zustand Play oder Pause (Loxone: Eingang `Tg`), rechts der senkrechte Lautstärkebalken für alle spielenden Zonen (V+/V−, Verhältnis bleibt). Steht eine Zone, ist ihre Lautstärke gesperrt (40 %). Jede Zeile trägt rechts −, Wert, + und Play/Pause als Kreise 44 px in `tile`, dahinter ›; die Unterzeile nennt Titel oder Zustand. Handy hoch: Bedienung in einer zweiten Zeile.
+- **Lautstärkebalken:** Ziehen zählt ab dem aktuellen Wert, ein Tipp allein ändert nichts, eine abgebrochene Geste sendet nichts.
+- **Audio-Widget 1 × 1:** Cover 44 px (`r-s`), Titel in Sora 600 (18 px, im 3 × 3 15 px), Raum 12–13 px, Tasten als Kreise 44 px; keine Lautstärke. Tipp auf die Karte öffnet die Musikseite.
 
 ## Kacheltext und Seiten
 - **Gemeinsame Grundlinie:** Der Textblock der Kachel hat drei feste Plätze – Raumzeile, Name (Platz für zwei Zeilen, sonst „…“), Zustand unten. Kacheln einer Reihe stehen dadurch bündig, egal ob der Name ein- oder zweizeilig ist.

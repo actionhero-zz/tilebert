@@ -697,7 +697,7 @@ def sec_uuids(app) -> list[str]:
 
 def needs_pin(app, uuid: str, cmd: str) -> bool:
     """Befehl ohne PIN an einen gesicherten Baustein: nicht ausfuehren, PIN verlangen."""
-    if not uuid or (cmd.startswith(("__", "roomfav/get")) and not cmd.startswith(("__irrig/", "__ircov/"))):
+    if not uuid or (cmd.startswith(("__", "roomfav/get")) and not cmd.startswith(("__irrig/", "__ircov/", "__vol/"))):
         return False
     return uuid in sec_uuids(app)
 

@@ -206,17 +206,10 @@ def _audio_playing(app, c: dict) -> bool:
     return bool(sm and sm.get("playing"))
 
 
-def _audio_direkt(app, c: dict) -> bool:
-    """Nimmt der Audioserver dieser Zone Befehle direkt an (angemeldet oder Nachbau)?"""
-    cl, _ = _audio_client_for(app, c) if c.get("type") == "AudioZoneV2" else (None, None)
-    return bool(cl and cl.can_send())
-
-
 def _audio_vol(app, c: dict) -> int:
-    """Lautstaerke einer Zone in %. Steht eine Gen.-2-Zone, geht die Lautstaerke direkt an den
-    Audioserver (sonst startete der Miniserver die Musik); dann gilt dessen Wert."""
+    """Lautstaerke einer Zone in %."""
     vol = app._state(c, "volume")
-    if c.get("type") == "AudioZoneV2" and (not vol or not _audio_playing(app, c)):
+    if c.get("type") == "AudioZoneV2" and not vol:
         sm = (_sonn_for(app, c) or {}).get("volume")
         vol = vol if sm is None else sm
     try:
@@ -225,14 +218,25 @@ def _audio_vol(app, c: dict) -> int:
         return 0
 
 
-def _audio_vol_plus(app, uuid: str, c: dict, d: int) -> int:
-    """Neue Lautstaerke fuer "d lauter". Bei schnellen Tipps zaehlt das letzte Ziel weiter: die
-    Rueckmeldung ist dann noch unterwegs, sonst ginge ein Schritt verloren."""
-    v, bis = app._vol_ziel.get(uuid, (0, 0))
-    now = time.monotonic()
-    neu = max(0, min(100, (v if now < bis else _audio_vol(app, c)) + d))
-    app._vol_ziel[uuid] = (neu, now + 1.5)
-    return neu
+def _audio_vol_zu(app, c: dict) -> bool:
+    """Lautstaerke gerade nicht verstellbar? Eine stehende Zone am Audioserver startet bei JEDEM
+    Lautstaerkebefehl die Wiedergabe (Doku Audio Player, Eingang V; am Geraet geprueft, auch direkt
+    ueber 7091) und beginnt ohnehin mit ihrer Standardlautstaerke."""
+    return c.get("type") == "AudioZoneV2" and not _audio_playing(app, c)
+
+
+def _audio_vol_ist(app, c: dict) -> int:
+    """Ausgangswert fuer lauter/leiser: das zuletzt gesendete Ziel, solange dessen Rueckmeldung noch
+    unterwegs sein kann, sonst der gemeldete Wert."""
+    v, bis = app._vol_ziel.get(c.get("uuidAction"), (0, 0))
+    return v if time.monotonic() < bis else _audio_vol(app, c)
+
+
+def _audio_vol_regler(app, c: dict) -> dict:
+    """Regler einer Zone. Gesendet wird die Aenderung, der Server rechnet: so zaehlen Tipps an zwei
+    Panels zusammen, statt sich zu ueberschreiben."""
+    return {"value": _audio_vol(app, c), "min": 0, "max": 100, "cmd": {"uuid": c.get("uuidAction"), "tmpl": "__vol/{d}"},
+            **({"lock": True} if _audio_vol_zu(app, c) else {})}
 
 
 def _audio_an(app, c: dict) -> bool | None:

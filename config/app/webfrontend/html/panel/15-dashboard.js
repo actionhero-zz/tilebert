@@ -295,11 +295,31 @@ function svWidgetHTML(it, sd){
   }
   // Audio wie die Detailansicht des Audio-Bausteins: Cover blass im Hintergrund,
   // Kopf (Raum + Zone), Titel mittig, Lautstaerke-Balken rechts, Pillen unten.
-  if(it.type==='player') return svLive(it, sd) ? playerCardHtml()
+  if(it.type==='player') return svLive(it, sd) ? (it.w*it.h===1?playerMiniHtml():playerCardHtml())
     : '<div class="svw-empty">Audio lädt …</div>';
   return '';
 }
 // Geruest des Audio-Widgets (auch Split-Player): Bausteine der Audio-Detailansicht
+// Audio 1x1: Cover und Titel zuerst, die Zone klein. Im 3er-Raster nur Play/Pause, im 2er auch Zurueck/Weiter.
+// Lautstaerke und Quellen oeffnet ein Tipp auf die Karte (Musikseite).
+function playerMiniHtml(){
+  return '<div class="svw-card svw-player mini"><div class="dcover" aria-hidden="true"><img alt=""></div>'+
+      '<div class="pmc" aria-hidden="true">'+svg(ICONS.music)+'<img alt=""></div><span class="pmr"></span><b class="spt"></b>'+
+      '<div class="sptr">'+['prev','play','next'].map(k=>'<div class="btn" data-pm="'+k+'" role="button"></div>').join('')+'</div></div>';
+}
+function svPaintMini(cell, card, d, id){
+  const pick=k=>d.find(b=>b.k===k), hd=pick('dhead')||{}, title=pick('title')||{}, cells=(pick('row')||{}).cells||[];
+  const wort=title.state||'', laeuft=wort==='Spielt', da=laeuft||wort==='Pause', src=da&&(pick('cover')||{}).src;
+  if(!card._id){ card.addEventListener('click',ev=>{ ev.stopPropagation(); if(!ev.target.closest('[data-pm]')) qsGo(cell,card._id); });
+    card.querySelectorAll('[data-pm]').forEach(n=>tippen(n,()=>n._c&&n._c.cmd,c=>sendCmd(c.uuid,c.cmd))); }
+  card._id=id; card.classList.toggle('hascov',!!src);
+  card.querySelectorAll('img').forEach(img=>{ if(!src){ img.removeAttribute('src'); img.style.opacity='0'; if(img.closest('.dcover')) covTintOff(card); }
+    else if(img.getAttribute('src')!==src){ img.style.opacity='0'; img.onload=()=>{ img.style.opacity=''; if(img.closest('.dcover')) covTint(card,img); }; img.onerror=()=>img.style.opacity='0'; img.src=src; } });
+  const ort=hd.room||hd.name||'', t=title.text||wort; card.querySelector('.spt').textContent=t;
+  card.querySelector('.pmr').textContent=(wort==='Pause'&&t!=='Pause'?'Pause · ':'')+ort;
+  card.querySelectorAll('[data-pm]').forEach(n=>{ const k=n.dataset.pm, c=cells.find(c=>k==='play'?(c.icon==='play'||c.icon==='pause'):c.icon===k); n._c=c; n.hidden=!c; if(!c) return;
+    if(n._i!==c.icon){ n._i=c.icon; n.innerHTML=cellIco(c.icon); n.setAttribute('aria-label',dsT({prev:'Zurück',next:'Weiter',play:'Abspielen',pause:'Pause'}[c.icon])); } });
+}
 function playerCardHtml(){
   return '<div class="svw-card svw-player"><div class="dcover" aria-hidden="true"><img alt=""></div>'+
       '<div class="dhead"><div class="droom"></div><div class="dname"></div></div>'+
@@ -347,6 +367,7 @@ function svPaintPlayer(cell, d, id){
   const pick=k=>d.find(b=>b.k===k);
   const hd=pick('dhead'), cover=pick('cover'), title=pick('title'), row=pick('row'), sl=pick('slider');
   const card=cell.querySelector('.svw-player'); if(!card) return;
+  if(card.classList.contains('mini')){ svPaintMini(cell, card, d, id); return; }
   // Kopf/Titel antippen -> Detailansicht wie bei der Kachel (Lautstaerke/Pillen bedienen sich selbst)
   if(id&&card._id!==id){ if(!card._id) card.querySelectorAll('.dhead,.amt').forEach(n=>n.addEventListener('click',ev=>{ ev.stopPropagation(); qsGo(cell, card._id); })); card._id=id; }
   const img=card.querySelector('.dcover img'), src=cover&&cover.src;
@@ -365,7 +386,7 @@ function svPaintPlayer(cell, d, id){
   tr.querySelectorAll('[data-c]').forEach(n=>{ n._c=cells[+n.dataset.c]; });
   // Lautstaerke: derselbe Balken wie in der Detailansicht (einmal binden, dann nur Werte)
   const av=card.querySelector('.avol'); av.hidden=!(sl&&sl.cmd);
-  if(sl&&sl.cmd){ const vol={value:+sl.value||0, min:sl.min??0, max:sl.max??100, cmd:sl.cmd};
+  if(sl&&sl.cmd){ const vol={value:+sl.value||0, min:sl.min??0, max:sl.max??100, cmd:sl.cmd, lock:!!sl.lock};
     if(!card._am) bindAudio(card,{vol}); else avSoll(card,vol); }
 }
 // ---- Schnellstart (Widget "quick") ----
@@ -534,7 +555,7 @@ function renderSaverGrid(){
   if(!on){ g.querySelectorAll('.svw-cam img').forEach(camStop); g.innerHTML=''; el('svSt').innerHTML=''; return; }
   svStRender();
   const cols=saverCols(), gs=saverGrid(), ph=isPhone() && themeSplit;
-  g.classList.add('cells'); g.classList.toggle('g3', saverRows()===3);   // Kachelmasse wie im Tab
+  g.classList.add('cells'); g.classList.toggle('g3', gs===3);   // Kachelmasse wie im Tab
   g.style.setProperty('--svc', cols); g.style.setProperty('--svr', saverRows());
   const its = ph ? saverCfg.items.map(it=>(it.x<gs&&it.x+it.w>gs)?Object.assign({},it,{w:gs-it.x}):it)
                  : saverCfg.items.filter(it=>it.x+it.w<=cols);

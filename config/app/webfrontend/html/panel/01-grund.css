@@ -268,11 +268,11 @@
   .arow .arep{grid-row:2;grid-column:2/4;color:var(--muted);font-size:13px;text-align:left;}
   .arow.off{opacity:.5;}
   .arow.off .adot{background:var(--muted);}
-  .fav{flex:0 0 auto;width:88px;cursor:pointer;text-align:center;}
-  .favc{width:88px;height:88px;border-radius:var(--r-m);overflow:hidden;background:rgba(var(--wash,255,255,255),.06);display:grid;place-items:center;color:var(--muted);}
+  .fav{flex:0 0 auto;width:104px;cursor:pointer;text-align:center;}
+  .favc{width:104px;height:104px;border-radius:var(--r-m);overflow:hidden;background:rgba(var(--wash,255,255,255),.06);display:grid;place-items:center;color:var(--muted);}
   .favc img{width:100%;height:100%;object-fit:cover;}
   .favc svg{width:32px;height:32px;}
-  .favn{font-size:12px;margin-top:5px;line-height:1.15;max-height:2.4em;overflow:hidden;}
+  .favn{font-size:14px;margin-top:6px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;hyphens:auto;overflow-wrap:anywhere;}
   /* Maskiertes Kachel-Icon: Fuellfarbe DIREKT aus der Icon-/Theme-Variable statt
      ueber currentColor. Sonst bricht die eingeschraenkte Panel-WebView, sobald
      eine eigene Icon-Farbe (--ico inline) gesetzt ist -> Icon bleibt leer.
@@ -335,7 +335,7 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .tile .sub{font-size:var(--sub-size,15px);color:var(--muted);font-weight:400;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px;}
-  .tile.on .sub{color:var(--glow);}
+  .tile.on .sub{color:var(--glow);} .saver .tile.on .sub{color:var(--ink);}   /* dunkles Dashboard: Petrol nur 2,5:1 */
   /* Textblock der Kachel: feste Zeilenfaecher (Raum / Name / Status), damit in einer
      Kachelreihe jede Zeile auf gleicher Hoehe sitzt. Der Name reserviert --nm-n Zeilen
      (zweizeilig mit Ellipse, wo umgebrochen wird), die Statuszeile sitzt unten.
@@ -380,9 +380,9 @@
   .tctrls .tb svg{width:16px;height:16px;}
   /* Transport oben rechts wie die anderen Schnellbedienungen: unten waere er abgeschnitten.
      Nur die grosse 2x2-Kachel hat unten Platz; 1x1 im 3er-Raster nur fuer Play/Pause. */
-  .tile .tctrls{position:absolute;top:16px;right:14px;margin:0;}
+  .tile .tctrls{position:absolute;top:16px;right:14px;margin:0;gap:14px;} html.phone .tile .tctrls{gap:8px;} html.phone .tile .tctrls .tb::after{inset:-7px -4px;}
   .tile .tctrls .tb{width:30px;height:30px;position:relative;}
-  .tile .tctrls .tb::after{content:"";position:absolute;inset:-7px -4px;}
+  .tile .tctrls .tb::after{content:"";position:absolute;inset:-7px;}
   .cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls{top:10px;right:12px;}
   .cells.g3 .svw[data-sz="1x1"] .tile .tctrls .tb::after{inset:-7px;}
   .cells.g3 .svw[data-sz="1x1"] .tile .tctrls .tb:not([data-c="1"]){display:none;}

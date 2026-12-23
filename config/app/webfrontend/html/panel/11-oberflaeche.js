@@ -488,7 +488,7 @@ function sendCmdQ(uuid,cmd,secured){ if(secured||isSec(uuid)) doSecure(uuid,cmd,
 // rel: Loslassen einer Halten-Taste; geht nach dem Druck mit derselben PIN raus
 // (das Loslassen waehrend der Abfrage darf sie nicht ersetzen, Upstream #99).
 function doSecure(uuid,cmd,msg,rel){
-  askPin(pin=>{ if(pin==null){pendingSecure=null;return;} pendingSecure={uuid,cmd,rel}; send({t:'cmd',uuid,cmd,pin});
+  askPin(pin=>{ if(pin==null){pendingSecure=null;window.dispatchEvent(new Event('pinweg'));return;} pendingSecure={uuid,cmd,rel}; send({t:'cmd',uuid,cmd,pin});
     if(rel) send({t:'cmd',uuid:rel.uuid,cmd:rel.cmd,pin}); }, msg);
 }
 function sendCmd(uuid,cmd,secured){ markSent(); sendCmdQ(uuid,cmd,secured); }

@@ -57,21 +57,19 @@ def detail_audiozone(app, uuid, c, t, route, tab, reihe):
     playing = app._state(c, "playState") == 2
     title = dienste.audio._song(app, c) or "Radio"
     sub = app._text(c, "artist") or app._text(c, "album")
-    vol = int(app._state(c, "volume") or 0)
     cover = app._state(c, "cover")
     blocks = []
     if cover:
         blocks.append({"k": "cover", "src": "/cover?u=" + quote(str(cover), safe="")})
     blocks += [
-        {"k": "title", "text": title, "sub": sub},
+        {"k": "title", "text": title, "sub": sub, "state": dienste.audio._audio_wort(app, c)},
         {"k": "row", "cells": [
             {"icon": "prev", "cmd": {"uuid": ua, "cmd": "queueminus"}},
             {"icon": "pause" if playing else "play", "big": True,
              "cmd": {"uuid": ua, "cmd": "pause" if playing else "play"}},
             {"icon": "next", "cmd": {"uuid": ua, "cmd": "queueplus"}},
         ]},
-        {"k": "slider", "icon": "vol", "value": vol, "min": 0, "max": 100,
-         "cmd": {"uuid": ua, "tmpl": "volume/{v}"}},
+        {"k": "slider", "icon": "vol", **dienste.audio._audio_vol_regler(app, c)},
     ]
     # Quellen (Radio/Playlist/Spotify) immer auf Unterseite erreichbar
     # (Favoriten werden dort per prime_favs frisch angefordert).
@@ -89,7 +87,6 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     playing = app._state(c, "playState") == 2
     title = dienste.audio._song(app, c)
     sub = app._text(c, "artist") or app._text(c, "album")
-    vol = dienste.audio._audio_vol(app, c)
     cover = app._state(c, "cover")
     # Sonn/Audioserver4Home reicht Track-Metadaten NICHT ueber das
     # Loxone-Protokoll durch -> per Namensabgleich aus der Sonn-API
@@ -124,15 +121,14 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     else:
         blocks.append({"k": "hero", "icon": "music"})
     blocks += [
-        {"k": "title", "text": title, "sub": sub},
+        {"k": "title", "text": title, "sub": sub, "state": dienste.audio._audio_wort(app, c)},
         {"k": "row", "cells": [
             {"icon": "prev", "cmd": {"uuid": ua, "cmd": "prev"}},
             {"icon": "pause" if playing else "play", "big": True,
              "cmd": {"uuid": ua, "cmd": "pause" if playing else "play"}},
             {"icon": "next", "cmd": {"uuid": ua, "cmd": "next"}},
         ]},
-        {"k": "slider", "icon": "vol", "value": vol, "min": 0, "max": 100,
-         "cmd": {"uuid": ua, "tmpl": "volume/{v}"}},
+        {"k": "slider", "icon": "vol", **dienste.audio._audio_vol_regler(app, c)},
     ]
     # 3-Punkte -> Quellen/Favoriten (Sonn via API, sonst Loxone-roomfav)
     blocks.append({"k": "more", "route": {"view": "sources", "id": uuid}})
