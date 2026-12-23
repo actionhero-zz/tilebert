@@ -57,7 +57,7 @@ def _central_sum(t: str, n: int, total: int) -> str:
     if t == "CentralLightController":   # Wortlaut der App: "In 3 Räumen aktiv"
         return "Aus" if not n else ("In 1 Raum aktiv" if n == 1 else f"In {n} Räumen aktiv")
     if t == "CentralAudioZone":
-        return (f"{n} spielt" if n == 1 else f"{n} spielen") if n else "Alle aus"
+        return (f"{n} spielt" if n == 1 else f"{n} spielen") if n else "Nichts spielt"
     if t in ("CentralGate", "CentralWindow"):
         return f"{n} offen" if n else "Alle zu"
     if t == "CentralAlarm":
@@ -282,11 +282,10 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
         mc = app.controls.get(x["id"]) or {}
         row = {"id": x["id"], "icon": x["icon"], "label": x["label"], "nav": x["nav"]}
         if t == "CentralAudioZone":
-            ps = app._state(mc, "playState")
             sm = dienste.audio._sonn_for(app, mc) if mc.get("type") == "AudioZoneV2" else None
             play = dienste.audio._audio_playing(app, mc)
             row["sub"] = dienste.audio._song(app, mc) or ((sm or {}).get("title") or "")
-            row["val"] = "spielt" if play else ("Pause" if ps == 1 else "Aus")
+            row["val"] = "spielt" if play else dienste.audio._audio_wort(app, mc)
             row["vc"] = "b" if play else ""
             row["on"] = play
         elif t == "CentralAlarm":

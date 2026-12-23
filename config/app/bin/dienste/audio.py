@@ -206,6 +206,30 @@ def _audio_playing(app, c: dict) -> bool:
     return bool(sm and sm.get("playing"))
 
 
+def _audio_an(app, c: dict) -> bool | None:
+    """Ist die Zone eingeschaltet? Zuerst der Miniserver (weiss es auch direkt nach einem
+    Neustart), sonst die letzte Meldung des Audioservers. None = unbekannt."""
+    v = app._state(c, "power")
+    if v is None and c.get("type") == "AudioZoneV2":
+        v = (_sonn_for(app, c) or {}).get("power")
+    if v is None or v == "":
+        return None
+    return str(v).strip().lower() not in ("0", "0.0", "false", "off")
+
+
+def _audio_wort(app, c: dict) -> str:
+    """Zustand einer Zone, ueberall gleich. "Aus" nur, wenn sie wirklich aus (oder der Zustand
+    unbekannt) ist: angehalten und noch eingeschaltet heisst "Gestoppt"."""
+    if _audio_playing(app, c):
+        return "Spielt"
+    an = _audio_an(app, c)
+    if an is False:
+        return "Aus"
+    if app._state(c, "playState") == 1:
+        return "Pause"
+    return "Gestoppt" if an else "Aus"
+
+
 async def audio_events_task(app) -> None:
     """Verwaltet je Audioserver (aus /mediaServer der Struktur) einen
     Gen-2-Event-Client (WS 7091). Startet neue Server, stoppt verschwundene;

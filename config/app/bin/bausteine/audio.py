@@ -18,7 +18,7 @@ from . import detail, detail_wenn, kachel, kachel_wenn  # noqa: F401
 def kachel_audiozone(app, uuid, c, it, t):
     playing = app._state(c, "playState") == 2
     ua = c.get("uuidAction")
-    it.update(on=playing, sublabel=(dienste.audio._song(app, c) or ("Spielt" if playing else ("Pause" if app._state(c, "playState") == 1 else "Aus"))),
+    it.update(on=playing, sublabel=(dienste.audio._song(app, c) or dienste.audio._audio_wort(app, c)),
               icon="music", nav={"view": "control", "id": uuid},
               controls=[
                   {"icon": "prev", "cmd": {"uuid": ua, "cmd": "queueminus"}},
@@ -39,7 +39,7 @@ def kachel_audiozonev2(app, uuid, c, it, t):
         playing = playing or bool(sm.get("playing"))
         song = song or sm.get("title") or ""
     ua = c.get("uuidAction")
-    it.update(on=playing, sublabel=(song or ("Spielt" if playing else ("Pause" if app._state(c, "playState") == 1 else "Aus"))),
+    it.update(on=playing, sublabel=(song or dienste.audio._audio_wort(app, c)),
               icon="music", nav={"view": "control", "id": uuid},
               controls=[
                   {"icon": "prev", "cmd": {"uuid": ua, "cmd": "prev"}},
@@ -120,7 +120,7 @@ def detail_audiozonev2(app, uuid, c, t, route, tab, reihe):
     else:
         blocks_cover_dyn = None
     if not title:
-        title = "Spielt" if playing else ("Pause" if app._state(c, "playState") == 1 else "Aus")
+        title = dienste.audio._audio_wort(app, c)
     blocks = []
     if blocks_cover_dyn:
         blocks.append({"k": "cover", "src": blocks_cover_dyn})
@@ -219,9 +219,9 @@ def _audio_modes(app, c: dict) -> dict:
     if c.get("isSecured"):   # gesicherte Zone: der Audioserver-Kanal kennt keine PIN
         return {}
     cl, pid = dienste.audio._audio_client_for(app, c)
-    sm = cl.now.get(pid) if cl else None
-    if not sm or not cl.can_send():
+    if not cl or not cl.can_send():
         return {}
+    sm = cl.now.get(pid) or {}   # leer, bis der Audioserver zum ersten Mal etwas meldet
     out = {}
     if sm.get("shuffle") is not None:
         sh = bool(sm.get("shuffle"))
@@ -232,8 +232,8 @@ def _audio_modes(app, c: dict) -> dict:
         except (TypeError, ValueError):
             rp = 0
         out["repeat"] = {"on": rp != 0, "mode": rp, "cmd": {"uuid": ua, "cmd": f"repeat/{ {0: 1, 1: 3}.get(rp, 0) }"}}
-    if sm.get("power") is not None:
-        pw = sm.get("power") in (True, 1, "on", "1")
+    pw = dienste.audio._audio_an(app, c)
+    if pw is not None:
         out["power"] = {"on": pw, "cmd": {"uuid": ua, "cmd": "off" if pw else "on"}}
     return out
 

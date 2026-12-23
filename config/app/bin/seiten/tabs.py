@@ -349,7 +349,7 @@ def quick_row(app, uuid: str) -> dict | None:
             sm = dienste.audio._sonn_for(app, c)
             playing = playing or bool(sm and sm.get("playing"))
         row["on"] = playing
-        row["state"] = "Spielt" if playing else ("Pause" if ps == 1 else "Aus")
+        row["state"] = dienste.audio._audio_wort(app, c)
         row["b"] = [b("pause" if playing else "play", "pause" if playing else "play", playing)]
     return row
 
