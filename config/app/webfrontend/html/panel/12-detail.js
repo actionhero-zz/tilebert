@@ -56,14 +56,19 @@ function avPaint(g,vol,roll){ const bar=g.querySelector('.avbar'); if(!bar||!vol
   const p=vol.max>vol.min?(vol.value-vol.min)/(vol.max-vol.min)*100:0;
   bar.querySelector('i').style.height=Math.max(0,Math.min(100,p))+'%';
   const t=String(Math.round(vol.value)); const b=bar.querySelector('b'); if(b.textContent!==t){ const old=b.textContent; b.textContent=t; if(roll) rollDigits(b,old); } }
+// Lautstaerke vom Server zeigen. Kurz nach einem eigenen Tipp und waehrend des Ziehens gilt der eigene
+// Wert: die Bestaetigung des ersten Tipps setzte sonst den zweiten zurueck. Danach zaehlt die letzte Meldung.
+function avSoll(g,vol){ const a=g._am; if(Date.now()<(a.bis||0)){ a.srv=vol; return; } a.vol=vol; avPaint(g,vol); }
+function avEigen(g){ const a=g._am; a.srv=null; a.bis=Date.now()+1500; clearTimeout(a.t);
+  a.t=setTimeout(()=>{ a.bis=0; if(g._am===a&&a.srv) avSoll(g,a.srv); },1500); }
 function bindAudio(g,am){
   if(!am||!am.vol) return; g._am=am; avPaint(g,am.vol);
-  const setV=(v,roll)=>{ const vol=g._am.vol; v=Math.round(Math.max(vol.min,Math.min(vol.max,v))); vol.value=v; avPaint(g,vol,roll);
+  const setV=(v,roll)=>{ const vol=g._am.vol; v=Math.round(Math.max(vol.min,Math.min(vol.max,v))); vol.value=v; avPaint(g,vol,roll); avEigen(g);
     sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{v}',v)); };
   g.querySelectorAll('.avol [data-av]').forEach(b=>b.addEventListener('click',()=>{ _pressEl=b; markSent(); setV(g._am.vol.value+5*(+b.dataset.av),true); }));
   const bar=g.querySelector('.avbar'); let drag=false, v=0;
   const at=y=>{ const r=bar.getBoundingClientRect(), vol=g._am.vol; return vol.min+(1-(y-r.top)/r.height)*(vol.max-vol.min); };
-  bar.addEventListener('pointerdown',e=>{ e.preventDefault(); drag=true; bar.setPointerCapture(e.pointerId); v=at(e.clientY); g._am.vol.value=v; avPaint(g,g._am.vol); });
+  bar.addEventListener('pointerdown',e=>{ e.preventDefault(); drag=true; clearTimeout(g._am.t); g._am.bis=Infinity; bar.setPointerCapture(e.pointerId); v=at(e.clientY); g._am.vol.value=v; avPaint(g,g._am.vol); });
   bar.addEventListener('pointermove',e=>{ if(drag){ v=at(e.clientY); g._am.vol.value=v; avPaint(g,g._am.vol); } });
   const end=()=>{ if(!drag) return; drag=false; setV(v); };
   bar.addEventListener('pointerup',end); bar.addEventListener('pointercancel',end);
@@ -139,7 +144,7 @@ function patchLive(g,blocks){
   if(am){ const t=g.querySelector('.amt b'), u=g.querySelector('.amt span');
     if(t&&t.textContent!==am.title) t.textContent=am.title; if(u&&u.textContent!==am.sub) u.textContent=am.sub;
     const gi=g.querySelector('.amt .agrp i'); if(gi&&gi.textContent!==(am.grp||'')) gi.textContent=am.grp||'';
-    if(am.vol&&g._am){ g._am.vol=am.vol; avPaint(g,am.vol); } }
+    if(am.vol&&g._am) avSoll(g,am.vol); }
   const lg=blocks.find(b=>b.k==='log'), le=g.querySelector('.dlog');
   if(lg&&le){ const h=(lg.rows||[]).map(r=>'<div><b>'+esc(r.t||'')+'</b><span>'+esc(r.text||'')+'</span></div>').join(''); if(le.innerHTML!==h) le.innerHTML=h; }
   const kp=blocks.find(b=>b.k==='kpis'), ke=g.querySelector('.kpis');
@@ -923,8 +928,7 @@ function renderPanel(blocks){
   // Piktogramm-Groesse relativ zur Karte (kleinere Seite), bei Groessenaenderung nachziehen
   const fitDbg=()=>{ const d=g.querySelector('.dbg'); if(!d||!d.clientWidth) return;
     d.style.setProperty('--dbs', Math.round(Math.min(d.clientWidth,d.clientHeight)*.85)+'px'); };
-  const bgc=view&&view.bgCover;
-  const coverHtml = bgc ? '<div class="dcover" aria-hidden="true"><img alt="" src="'+esc(bgc)+'"></div>' : '';
+  const coverHtml = covHtml(view&&view.bgCover);
   if(anchorBot){
     let top='',bot='';
     for(const b of blocks){ if(b.k==='more')continue; if(TOPK[b.k]) top+=bh(b); else bot+=bh(b); }
@@ -1022,6 +1026,12 @@ function panelEinpassen(){
   g.classList.remove('eng');
   if(g.scrollHeight>g.clientHeight+1) g.classList.add('eng');
 }
+function covHtml(src){ return src?'<div class="dcover" aria-hidden="true"><img alt="" src="'+esc(src)+'"></div>':''; }
+// Cover hinter der Musikseite: folgt Titel und Sender, ohne die Seite neu aufzubauen
+function covPatch(g){ const src=(view&&view.bgCover)||'', d=g.querySelector(':scope>.dcover');
+  if(!src){ if(d) d.remove(); return; }
+  if(!d){ g.insertAdjacentHTML('afterbegin',covHtml(src)); return; }
+  const i=d.firstElementChild; if(i.getAttribute('src')!==src) i.src=src; }
 function updatePanel(blocks){
   const g=el('grid');
   // Struktur anders als zuletzt gerendert (Zeile/Status/Favorit dazu oder weg,
@@ -1045,6 +1055,7 @@ function updatePanel(blocks){
   nth('astat','.astat',(e,b)=>{ leadText(e, b.text||''); e.className='astat'+(b.tone==='crit'?' crit':''); const su=e.querySelector('.astatsub'); if(su)su.textContent=b.sub||''; });
   const cov=blocks.find(b=>b.k==='cover'); if(cov){const img=g.querySelector('#coverimg'); if(img&&img.getAttribute('src')!==cov.src){img.style.opacity='0'; img.onload=()=>img.style.opacity='1'; img.onerror=()=>img.style.opacity='0'; img.src=cov.src;}}
   const sb=blocks.find(b=>b.k==='slider'); if(sb){const sld=g.querySelector('.sld'); if(sld&&!sldDragging){ sld.value=sb.value; sldFill(sld); const sv=g.querySelector('.sval'); if(sv&&sv.textContent!==String(sb.value))sv.textContent=sb.value; }}
+  covPatch(g);
   patchLive(g,blocks);
   patchM(g,blocks);
   markWords(g);

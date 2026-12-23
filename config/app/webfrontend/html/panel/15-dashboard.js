@@ -366,7 +366,7 @@ function svPaintPlayer(cell, d, id){
   // Lautstaerke: derselbe Balken wie in der Detailansicht (einmal binden, dann nur Werte)
   const av=card.querySelector('.avol'); av.hidden=!(sl&&sl.cmd);
   if(sl&&sl.cmd){ const vol={value:+sl.value||0, min:sl.min??0, max:sl.max??100, cmd:sl.cmd};
-    if(!card._am) bindAudio(card,{vol}); else { card._am.vol=vol; avPaint(card,vol); } }
+    if(!card._am) bindAudio(card,{vol}); else avSoll(card,vol); }
 }
 // ---- Schnellstart (Widget "quick") ----
 // Zeilen kommen vom Server (wd.quick[uuid] = {name, room, kind, state, on, move, pct, hold, secured,
