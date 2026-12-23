@@ -200,6 +200,8 @@ const DEV_TABS=navBar('devices').map(x=>({k:navSub(x.at),label:x.label}));
 // setzen - wer ihn nebenbei auffrischt, ueberschreibt Aenderungen aus anderen Fenstern wieder still.
 let KONF_REV='';
 // Speichern von Panels/Design. Hat inzwischen ein anderes Fenster gespeichert (409): nachfragen.
+// Selbst abgebrochen (Rueckfrage bei veraltetem Stand) ist kein Fehler
+function speicherText(j){ return j&&j.konflikt?T('Nicht gespeichert.')+' '+j.error:fehlerText(T('Speichern fehlgeschlagen.'),j||{}); }
 async function konfPost(url,body){
   const post=async rev=>{ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rev?{...body,rev}:body)}); return r.json(); };
   let j=await post(KONF_REV);

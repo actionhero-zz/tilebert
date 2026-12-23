@@ -284,6 +284,7 @@
   .sbar.on{background:var(--ink);color:var(--tile);}
   .sbsp{flex:none;width:var(--pill-m,44px);height:var(--pill-m,44px);}   /* Platzhalter, wenn -/+ fehlen: Wert bleibt mittig */
   .sbar.pos{flex:0 1 auto;width:auto;height:auto;border-radius:0;background:none;cursor:default;min-width:0;}
+  .shade .sbar.pos .pbig{min-width:2.9em;}   /* Platz fuer "100 %": die Pfeile wandern nicht mit der Zahl */
   .sbar.pos i{display:none;}   /* Stellung steht als Zahl; keine Fuellflaeche mehr */
   .pantop>.shade + .status{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   /* Dimmen: Flaeche = Regler */

@@ -99,10 +99,10 @@ def detail_jalousie(app, uuid, c, t, route, tab, reihe):
         line = ("▲ öffnet" if up_move else "▼ schließt") + (f" auf {tgt} %" if tgt is not None and tgt != pct else "")
     else:
         line = _jal_reason(app, c)
-    # Wie Original-Visu: kein Stop-Button. Tipp auf die Richtung waehrend der
-    # Fahrt sendet Stop (haelt an); im Stand startet er die Fahrt.
-    auf = {"label": "Auf", "on": up_move, "cmd": {"uuid": ua, "cmd": "stop" if moving else "up"}}
-    ab = {"label": "Ab", "on": down_move, "cmd": {"uuid": ua, "cmd": "stop" if moving else "down"}}
+    # Im Stand startet die Richtung die Fahrt. Waehrend der Fahrt senden beide Tasten
+    # Stop und heissen deshalb auch so (wie "Stopp" beim Tor).
+    auf = {"label": "Stopp" if moving else "Auf", "on": up_move, "cmd": {"uuid": ua, "cmd": "stop" if moving else "up"}}
+    ab = {"label": "Stopp" if moving else "Ab", "on": down_move, "cmd": {"uuid": ua, "cmd": "stop" if moving else "down"}}
     # Detail-Schema: grosse Stellung (Auf/Ab als runde Knoepfe daneben),
     # Loxone-Text darunter, Aktionspillen unten.
     blocks = [{"k": "shade", "pct": pct, "lbl": True, "up": auf, "down": ab}]

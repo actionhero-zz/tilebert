@@ -534,6 +534,7 @@ function renderSaverGrid(){
   if(!on){ g.querySelectorAll('.svw-cam img').forEach(camStop); g.innerHTML=''; el('svSt').innerHTML=''; return; }
   svStRender();
   const cols=saverCols(), gs=saverGrid(), ph=isPhone() && themeSplit;
+  g.classList.add('cells'); g.classList.toggle('g3', saverRows()===3);   // Kachelmasse wie im Tab
   g.style.setProperty('--svc', cols); g.style.setProperty('--svr', saverRows());
   const its = ph ? saverCfg.items.map(it=>(it.x<gs&&it.x+it.w>gs)?Object.assign({},it,{w:gs-it.x}):it)
                  : saverCfg.items.filter(it=>it.x+it.w<=cols);

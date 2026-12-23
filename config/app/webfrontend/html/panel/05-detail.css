@@ -25,6 +25,8 @@
   .brow.wraprow{row-gap:10px;justify-content:center;}
   .brow.wraprow .btn{flex:0 1 calc((100% - 20px) / 3);}
   .brow.act.wraprow .btn{padding:0 8px;font-size:14px;line-height:1.15;text-align:center;}
+  @media (max-width:500px){.brow.act.wraprow .btn{padding:0 4px;font-size:13px;}}
+  @media (max-width:440px){.brow.wraprow .btn{flex-basis:calc((100% - 10px) / 2);}}
   .brow.act .btn.cht{order:99;flex:1 1 0;height:var(--pill-m);background:transparent;color:var(--muted);
     box-shadow:inset 0 0 0 1.5px rgba(var(--wash,255,255,255),.3);font-size:13px;font-weight:600;}
   .brow.act .btn.cht.on{background:transparent;color:var(--ink);}
@@ -266,9 +268,9 @@
 
   /* Kleine Kacheln im 3x3-Raster (z. B. Shelly X2i): Auf/Ab nebeneinander wie Zurueck/Vor,
      sonst wird der Kopf so hoch, dass die Zustandszeile ("52 % zu") abgeschnitten wird. */
-  .grid.cells.g3 .svw[data-sz="1x1"] .updown,.grid.cells.g3 .svw[data-sz="2x1"] .updown{flex-direction:row;gap:6px;}
-  .grid.cells.g3 .svw[data-sz="1x1"] .updown .ub:first-child::after,.grid.cells.g3 .svw[data-sz="2x1"] .updown .ub:first-child::after{inset:-7px -3px -7px -14px;}
-  .grid.cells.g3 .svw[data-sz="1x1"] .updown .ub:last-child::after,.grid.cells.g3 .svw[data-sz="2x1"] .updown .ub:last-child::after{inset:-7px -14px -7px -3px;}
+  .cells.g3 .svw[data-sz="1x1"] .updown,.cells.g3 .svw[data-sz="2x1"] .updown{flex-direction:row;gap:6px;}
+  .cells.g3 .svw[data-sz="1x1"] .updown .ub:first-child::after,.cells.g3 .svw[data-sz="2x1"] .updown .ub:first-child::after{inset:-7px -3px -7px -14px;}
+  .cells.g3 .svw[data-sz="1x1"] .updown .ub:last-child::after,.cells.g3 .svw[data-sz="2x1"] .updown .ub:last-child::after{inset:-7px -14px -7px -3px;}
 
   /* Schwache Panels (Shelly): keine Glas-Unschaerfe - backdrop-filter rechnet bei jeder
      Aenderung darunter neu; stattdessen etwas dichtere Flaeche. */
@@ -291,7 +293,7 @@
      Rueckweg auf die alte Groesse: --tile-ub:30px; --tile-ub-ico:16px; --tile-sw-w:38px; --tile-sw-h:22px
      (3x3-Raster behaelt die alten Masse, dort ist die Kachel zu klein) */
   :root{--tile-ub:30px;--tile-ub-ico:16px;--tile-sw-w:38px;--tile-sw-h:22px;}   /* Pfeile/Schalter wieder Ursprungsgroesse (0.19.98) */
-  .grid.cells.g3{--tile-ub:30px;--tile-ub-ico:16px;--tile-sw-w:38px;--tile-sw-h:22px;}
+  .cells.g3{--tile-ub:30px;--tile-ub-ico:16px;--tile-sw-w:38px;--tile-sw-h:22px;}
   /* Niedrige Fenster (Handy quer, kleines Browserfenster): Kacheln sind dort nur ~128 px hoch */
   @media (max-height:430px){ :root{--tile-ub:30px;--tile-ub-ico:16px;--tile-sw-w:38px;--tile-sw-h:22px;} }
   /* Handy hochkant: Auf/Ab nebeneinander, sonst passen zwei 44er-Knoepfe nicht in die Kachel */

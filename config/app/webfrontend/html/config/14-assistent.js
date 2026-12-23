@@ -241,7 +241,7 @@ async function pwCreate(){
   const id=pwCurId(), p=pwBuild(id);
   PW.busy=true; pwBtnState(); const se=$('#pwSaveErr'); se.hidden=true; se.textContent='';
   let j, fail='';
-  try{ j=await pwPost(id,p); if(!j||!j.ok) fail=fehlerText(T('Speichern fehlgeschlagen.'),j||{}); }
+  try{ j=await pwPost(id,p); if(!j||!j.ok) fail=speicherText(j); }
   catch(e){ fail=fehlerText(T('Speichern fehlgeschlagen.'),e); }
   PW.busy=false;
   if(fail){ se.textContent=fail; se.hidden=false; pwBtnState(); $('#pwNext').textContent=T('Panel anlegen und speichern'); $('#pwNext').focus(); return; }

@@ -45,7 +45,7 @@ Alle vier Punkte gab es schon vor 0.21.18. **Erledigt mit 0.21.19**, zusammen mi
 - Präsenzmelder: Kachel zeigt nur den Loxone-Text („Aus / Gesperrt“), die Detailseite „Präsenz aktiv“. Kachel: „Anwesend“/„Abwesend“ zuerst, Loxone-Text dahinter.
 - NFC Code Touch: Fünf Ausgänge in einer Reihe, lange Namen laufen aus der Taste (960 × 480 und Handy). Umbrechen auf zwei Reihen oder Schrift anpassen.
 
-- **Offen, in 0.21.22:** NFC-Tasten am Handy (411 px): „Postbotenfunktion“ läuft noch 7 px über den Rand. Bis 440 px Breite zwei statt drei Tasten je Reihe.
+- **Erledigt mit 0.21.22:** NFC-Tasten am Handy (411 px): „Postbotenfunktion“ läuft noch 7 px über den Rand. Bis 440 px Breite zwei statt drei Tasten je Reihe.
 
 ## Paket 1: Nichts schaltet aus Versehen
 - **Nutzen:** Wischen über eine Taste schaltet nichts. Ein Doppeltipp an der Alarmanlage kehrt den eigenen Befehl nicht um. Ein Tipp in dem Moment, in dem ein Alarm erscheint, trifft keine Alarmtaste.
@@ -140,6 +140,7 @@ Alle vier Punkte gab es schon vor 0.21.18. **Erledigt mit 0.21.19**, zusammen mi
 - **Abnahme** (`test_0225_schnitt.mjs`):
   - Rot: Unterkante Musiktasten ≤ Kachelrand bei 480, 960, 1024 × 748, Handy. Menü-Oberkante ≥ 8 px. Pfeile bei 0, 50, 100 % an derselben Stelle. Fahrt → „Stopp“, danach wieder „Auf“/„Ab“.
 - **Risiko:** Musiktasten sitzen woanders als gewohnt; Bild vorher/nachher zeigen.
+- **Stand (0.21.22):** umgesetzt, Test `qa/archiv/test_0222_schnitt.mjs`. M16 war nachstellbar und ist behoben: Das Dashboard nutzt bei 3 × 3 jetzt dieselben Kachelmaße wie die Tabs. Zusätzlich aus dem Livetest von 0.21.21: Text nach abgebrochener Rückfrage.
 - **Am Gerät (0.21.22):** Musik-Kachel und eine Jalousie ansehen.
 
 ## Versuch V: Lesbarkeit (kein Code)

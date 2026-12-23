@@ -378,13 +378,16 @@
     display:grid;place-items:center;color:var(--ink);flex:0 0 auto;}
   .tctrls .tb:active{transform:scale(.92);background:rgba(var(--wash,255,255,255),.18);}
   .tctrls .tb svg{width:16px;height:16px;}
-  /* Kleine Zellen im 3er-Raster (1 Reihe hoch): Transport wie die anderen Schnellbedienungen
-     oben rechts; 1x1 hat nur fuer Play/Pause Platz. Unten waere er abgeschnitten. */
-  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile:has(.tctrls){position:relative;}
-  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls{position:absolute;top:10px;right:12px;margin:0;}
-  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls .tb{width:30px;height:30px;position:relative;}
-  .grid.cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls .tb::after{content:"";position:absolute;inset:-7px;}
-  .grid.cells.g3 .svw[data-sz="1x1"] .tile .tctrls .tb:not([data-c="1"]){display:none;}
+  /* Transport oben rechts wie die anderen Schnellbedienungen: unten waere er abgeschnitten.
+     Nur die grosse 2x2-Kachel hat unten Platz; 1x1 im 3er-Raster nur fuer Play/Pause. */
+  .tile .tctrls{position:absolute;top:16px;right:14px;margin:0;}
+  .tile .tctrls .tb{width:30px;height:30px;position:relative;}
+  .tile .tctrls .tb::after{content:"";position:absolute;inset:-7px -4px;}
+  .cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .tctrls{top:10px;right:12px;}
+  .cells.g3 .svw[data-sz="1x1"] .tile .tctrls .tb::after{inset:-7px;}
+  .cells.g3 .svw[data-sz="1x1"] .tile .tctrls .tb:not([data-c="1"]){display:none;}
+  .svw[data-sz="2x2"] .tile .tctrls{position:static;margin-top:6px;}
+  .svw[data-sz="2x2"] .tile .tctrls .tb{width:44px;height:44px;}
   /* "nichts hier" im Kachelraster. Nur dort: ein globales .empty traf auch die
      Leerfelder vor dem 1. im Monatskalender (fp-mon-c empty), die dann eine ganze
      Zeile belegten - jeder Monat begann so am Montag. */
@@ -396,7 +399,7 @@
   .grid.list .tile{flex-direction:row;align-items:center;gap:14px;padding:0 18px;}
   .grid.list .tile .head{flex:0 0 auto;}
   .grid.list .tile .body{flex:1;min-width:0;}
-  .grid.list .tctrls{margin-top:0;}
+  .grid.list .tile .tctrls{position:static;}
   /* Detail-Panel (z.B. Jalousie) */
   .grid.panel{display:flex;flex-direction:column;gap:10px;align-items:stretch;grid-auto-rows:initial;}
   /* Anlagenschema (SystemScheme): Titel oben, darunter ein Zoom-/Pan-Viewport.
@@ -514,11 +517,11 @@
   /* Auswahl-Popup (Klima Modus/Fan) */
   .menuov{position:absolute;inset:0;z-index:var(--z-menu);}
   .menubox{position:absolute;background:var(--screen);border:1px solid var(--line);
-    border-radius:var(--r-m);padding:4px;min-width:160px;max-height:82%;overflow-y:auto;animation:lpfade .12s ease-out;
+    border-radius:var(--r-m);padding:4px;min-width:160px;max-height:calc(100% - 16px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;animation:lpfade .12s ease-out;
     box-shadow:0 14px 44px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:1px;}
   @keyframes lpfade{from{opacity:0}to{opacity:1}}
   html[data-motion="off"] .menubox,html[data-motion="off"] .lpnotify{animation:none;}
-  .menuitem{display:flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 16px;border-radius:var(--r-s);font-size:15px;line-height:1.15;white-space:nowrap;
+  .menuitem{flex:none;display:flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 16px;border-radius:var(--r-s);font-size:15px;line-height:1.15;white-space:nowrap;
     cursor:pointer;user-select:none;-webkit-user-select:none;color:var(--ink);}
   .menuitem:active{background:rgba(var(--wash,255,255,255),.13);}
   .menuitem.on{background:var(--ink);color:var(--screen);font-weight:600;}

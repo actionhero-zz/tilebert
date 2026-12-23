@@ -776,7 +776,7 @@ async function saveRun(){
       t.className='toast show'+(weg.length?' warn':'');
       t.textContent=T('Gespeichert')+(j.count?' ('+j.count+' '+T(j.count===1?'Panel':'Panels')+')':'')+'. '+T('Die Geräte laden das Panel automatisch neu.')+
         (weg.length? ' · '+T('Nicht gespeichert:')+' '+weg.join('; ') : ''); }
-    else { saveBtnFlash(false); t.className='toast show err'; t.textContent=fehlerText(T('Speichern fehlgeschlagen.'),{error:j.error||errT}); }
+    else { if(!j.konflikt) saveBtnFlash(false); t.className='toast show'+(j.konflikt?'':' err'); t.textContent=speicherText(j.ok?{error:errT}:j); }
   }catch(e){ saveBtnFlash(false); t.className='toast show err'; t.textContent=fehlerText(T('Speichern fehlgeschlagen.'),e); }
   // Eine Warnung ueber nicht Uebernommenes bleibt bis zur naechsten Aenderung stehen.
   setTimeout(()=>{ if(t && !t.classList.contains('warn')) t.classList.remove('show'); }, 4000);

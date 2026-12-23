@@ -55,6 +55,12 @@
   html.pls .grid:not(.panel) .tile .name{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
     font-size:min(var(--name-size,18px),16px);}
   html.pls .grid:not(.panel) .tile .sub{margin-top:2px;font-size:min(var(--sub-size,15px),14px);}
+  /* 3er-Raster am Handy quer: Reihe nur ~94 px hoch -> Name einzeilig, Musiktasten auch bei 2x2 oben */
+  html.pls .cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile{--nm-n:1;--ico-size:26px;padding-block:8px;}
+  html.pls .cells.g3 .svw:is([data-sz="1x1"],[data-sz="2x1"]) .tile .name{-webkit-line-clamp:1;}
+  html.pls .svw[data-sz="2x2"] .tile .tctrls{position:absolute;margin:0;}
+  html.pls .svw[data-sz="2x2"] .tile .tctrls .tb{width:34px;height:34px;}
+  html.pls .tile .tctrls{right:10px;gap:4px;} html.pls .tile .tctrls .tb::after{inset:-7px -2px;}
   html.pls .grid:not(.panel) .tile{--rm-mb:0px;--nm-n:2;--nm-s:min(var(--name-size,18px),16px);--sb-s:min(var(--sub-size,15px),14px);--sb-mt:2px;}
   @media (max-height:380px){
     html.pls .grid:not(.panel) .tile{padding:6px 11px;}

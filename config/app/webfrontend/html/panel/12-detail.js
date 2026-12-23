@@ -156,7 +156,8 @@ function patchLive(g,blocks){
   if(sh){ g._shade=sh; const f=g.querySelector('.sbar.pos i'); if(f) f.style.height=(sh.pct==null?0:sh.pct)+'%';
     const b=g.querySelector('.sbar.pos .pbig'); const h=fmtBig(shadeTxt(sh)); if(b&&b.innerHTML!==h) b.innerHTML=h;
     const u=g.querySelector('.sbar[data-dir="up"]'), d=g.querySelector('.sbar[data-dir="down"]');
-    if(u) u.classList.toggle('on',!!(sh.up&&sh.up.on)); if(d) d.classList.toggle('on',!!(sh.down&&sh.down.on)); }
+    [[u,sh.up],[d,sh.down]].forEach(([n,c])=>{ if(!n||!c) return; n.classList.toggle('on',!!c.on);
+      const lb=c.label||'', w=n.parentNode.querySelector('.shb>span'); if(lb&&n.getAttribute('aria-label')!==lb) n.setAttribute('aria-label',lb); if(w&&w.textContent!==lb) w.textContent=lb; }); }
   const ib=blocks.find(b=>b.k==='ist');
   if(ib){ g._ist=ib; const e=g.querySelector('.istrow .pbig'), h=fmtBig(ib.text);
     if(e){ if((e._h||e.innerHTML)!==h){ const old=e.textContent; e.innerHTML=h; e._h=h; if(g._istT&&Date.now()-g._istT<3000) rollDigits(e,old); }   // nur nach eigenem -/+, nicht bei Live-Werten
@@ -441,10 +442,14 @@ function openMenu(btn, items, below){
   let left=below?br.right-sr.left-box.offsetWidth:br.left-sr.left;
   left=Math.max(8, Math.min(left, sr.width-box.offsetWidth-8));
   box.style.left=left+'px';
-  if(below) box.style.top=(br.bottom-sr.top+6)+'px';
-  else box.style.bottom=(sr.height-(br.top-sr.top)+6)+'px';   // ueber dem Button
+  // ueber dem Knopf (below: darunter), aber immer ganz im Bild; reicht die Hoehe nicht, scrollt die Liste
+  const top=below?br.bottom-sr.top+6:br.top-sr.top-6-box.offsetHeight;
+  box.style.top=Math.max(8, Math.min(top, sr.height-box.offsetHeight-8))+'px';
+  box.addEventListener('pointerdown',ev=>ev.stopPropagation());
   box.querySelectorAll('.menuitem').forEach(n=>{
-    n.addEventListener('pointerdown',ev=>{ ev.preventDefault(); ev.stopPropagation();
+    // Beim Loslassen, damit ein Wisch die Liste scrollt; nur, wenn der Finger auch hier aufgesetzt hat
+    let hier=false; n.addEventListener('pointerdown',()=>{ hier=true; });
+    n.addEventListener('click',ev=>{ ev.stopPropagation(); if(!hier) return;
       const it=items[+n.dataset.m]; closeMenu();
       if(it&&it.nav){ _crumbNext={lvl:stack.length, html:svg(ICONS[it.icon]||ICONS.info)}; nav(it.nav); return; }
       if(it&&it.cmd) sendCmd(it.cmd.uuid,it.cmd.cmd,view&&view.secured); });
