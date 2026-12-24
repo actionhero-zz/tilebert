@@ -99,7 +99,7 @@ window.addEventListener('resize',()=>{
   } else if(view && view.layout!=='scheme' && (phoneChanged || el('grid').classList.contains('ipfit') ||
      (window.innerWidth > window.innerHeight) !== _lastWide)) render();
   if(phoneChanged) renderSaverGrid();
-  updateScrollInd();
+  updateScrollInd(); listenPflege();
   // Grosse Werte an die neue Breite anpassen (Kiosk meldet die echte Groesse oft spaet)
   if(el('grid').classList.contains('panel')) fitBig(el('grid'));
   panelEinpassen();
@@ -114,21 +114,24 @@ window.addEventListener('resize',()=>{
 // Grosser Zustand: Zahl/Wort gross; Auswahlbausteine (line) einzeilig "An · Szene"
 function bigCls(b){ return 'pbig'+bigTone(b.tone)+(b.small?' sm':'')+(b.line?' lst':''); }
 function bigInner(b){ return b.line ? '<b>'+esc(b.text||'')+'</b>'+(b.extra?'<span class="lx"> · '+esc(b.extra)+'</span>':'') : fmtBig(b.text); }
-// Auswahlliste: erste aktive Zeile in den sichtbaren Bereich holen (Reihenfolge bleibt wie in
-// Loxone); nicht, solange der Nutzer in den letzten 4 s selbst gescrollt hat.
+// Auswahlliste: die gewaehlte Zeile in den sichtbaren Bereich holen (Reihenfolge bleibt wie in Loxone), beim
+// Oeffnen und wenn die Wahl wechselt. Sonst bleibt die Liste, wo der Nutzer sie hingescrollt hat.
 function sceneAutoScroll(){
   el('grid').querySelectorAll('.scenes').forEach(sc=>{
-    if(!sc._asB){ sc._asB=true; sc.addEventListener('scroll',()=>{ if(!sc._asProg) sc._userTs=Date.now(); },{passive:true}); }
-    if(sc._userTs && Date.now()-sc._userTs<4000) return;
-    const on=sc.querySelector('.scene.on'); if(!on) return;
-    const t=on.offsetTop-sc.offsetTop, top=sc.scrollTop, h=sc.clientHeight;
-    if(t>=top && t+on.offsetHeight<=top+h) return;
-    sc._asProg=true; sc.scrollTop=Math.max(0,t-4); setTimeout(()=>{ sc._asProg=false; },120); });
+    const on=sc.querySelector('.z-wahl.on'); if(!on||sc._asId===on.dataset.s) return; sc._asId=on.dataset.s;
+    const t=on.offsetTop-sc.offsetTop, h=sc.clientHeight;
+    if(t<sc.scrollTop||t+on.offsetHeight>sc.scrollTop+h) sc.scrollTop=Math.max(0,t-(h-on.offsetHeight)/2); });
 }
-function sceneFades(){
-  el('grid').querySelectorAll('.scenes').forEach(sc=>{
-    const upd=()=>sc.classList.toggle('more', sc.scrollHeight-sc.clientHeight-sc.scrollTop>4);
-    upd(); if(!sc._fadeB){ sc._fadeB=true; sc.addEventListener('scroll',upd,{passive:true}); } });
+// Alle Listen: weiche Blende oben/unten nur, solange dort etwas folgt; gekuerzte Namen -> eine Spalte, wenn das ohne Scrollen passt
+function listenPflege(){
+  el('grid').querySelectorAll('.liste').forEach(l=>{ const h=l.clientHeight; l.style.setProperty('--bl', h<76?'0px':h<140?'12px':'32px');   // niedrige Liste: kleinere Blende, damit ganze Zeilen lesbar bleiben
+    if(!l.classList.contains('l-log')){ const n=[...l.querySelectorAll('.stx b,.mt b,.ssub,.mt>span')], k=l.clientWidth+'x'+l.clientHeight+n.map(b=>b.textContent).join('|');
+      if(l._ln!==k){ l._ln=k; l.classList.remove('l-lang'); if(n.some(b=>b.scrollWidth>b.clientWidth+1)){ l.classList.add('l-lang'); if(l.scrollHeight>l.clientHeight+1) l.classList.remove('l-lang'); } } }
+    const upd=()=>{ const mehr=l.scrollHeight-l.clientHeight-l.scrollTop>4, u=l.scrollTop+l.clientHeight+l.offsetTop;
+      l.classList.toggle('more', mehr); l.classList.toggle('oben', l.scrollTop>4);
+      // Endet die Liste genau zwischen zwei Zeilen, sieht sie vollstaendig aus -> Winkel unten
+      l.classList.toggle('knapp', mehr&&![...l.querySelectorAll('.lz')].some(z=>z.offsetTop<u-14&&z.offsetTop+z.offsetHeight>u+12)); };
+    upd(); if(!l._fadeB){ l._fadeB=true; l.addEventListener('scroll',upd,{passive:true}); } });
 }
 // Detailseite auf Panel/Tablet, die nur knapp nicht passt (Schrift-/Rundungsunterschiede am Geraet,
 // z. B. Raumregelung auf dem X2i): nicht scrollen, untere Abstaende etwas enger. Einmal je Seite
@@ -536,7 +539,7 @@ function connect(){
       view=msg; _scrollRestore=null;
       if(same && el('grid').classList.contains('panel')) updatePanel(msg.blocks);
       else renderPanel(msg.blocks);
-      requestAnimationFrame(()=>{ updateScrollInd(); sceneAutoScroll(); sceneFades(); });   // Detailansicht: Scroll-Anzeige der vorigen Seite nicht stehen lassen
+      requestAnimationFrame(()=>{ updateScrollInd(); listenPflege(); sceneAutoScroll(); });   // Detailansicht: Scroll-Anzeige der vorigen Seite nicht stehen lassen
     } else if(msg.layout==='cells'){
       view=msg; render();
       if(!same) g.scrollTop=takeScroll(msg.route);

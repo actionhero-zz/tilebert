@@ -23,9 +23,6 @@
   /* Detailseiten flacher: Wert, Pillen (M statt L) und Symbole niedriger, damit nichts abgeschnitten wird */
   html.pls .grid.panel .pbig,html.pls .grid.panel.wide .pbig.word,html.pls .grid.panel .dstate .pbig{font-size:clamp(30px,11vh,42px);}
   html.pls .grid.panel .status,html.pls .grid.panel .sltx{font-size:14px;}
-  /* Handy quer: Szenenliste in 3 Spalten (ab 5 Eintraegen), ab 7 niedrigere Zeilen -> alle Eintraege (auch der aktive) sichtbar ohne Scrollen */
-  html.pls .grid.panel .pantop>.scenes:has(>:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr)) !important;}
-  html.pls .grid.panel .pantop>.scenes:has(>:nth-child(7)){grid-auto-rows:38px !important;gap:5px !important;}
   /* Rollladen/Beschattung: Status-Zeile ausblenden, damit Auf/Ab-Balken mind. 44 px (Pille M) hoch sind */
   html.pls .grid.panel .pantop:has(>.shade)>.status{display:none;}
   html.pls .shade .sbar:not(.pos){min-height:var(--pill-m,44px);flex:0 0 auto;}
@@ -107,38 +104,12 @@
   .grid.list .tile.tbig .bigv{margin:0 0 0 auto;font-size:calc(var(--bigfs) * .6);flex:0 1 auto;}
   /* ===== Bedienelemente der Bausteine (Mockups 2026-10): Liste, Schalter, Regler, Segmentwahl,
      Statuszeile mit Schalter. Nur bestehende Tokens; Touch-Ziel >= 44 px. ===== */
-  .mlist{display:flex;flex-direction:column;gap:8px;align-self:stretch;min-height:0;flex:0 1 auto;overflow-y:auto;
-    overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;}
-  .mlist::-webkit-scrollbar{display:none;}
-  .grid.panel.anchorbot .pantop:has(>.mlist){flex:1 1 0;min-height:0;justify-content:flex-start;}
-  .grid.panel.anchorbot .pantop>.mlist{flex:1 1 0;}
-  /* Ausblendung 32 px hoch; gleich viel Innenabstand, damit die letzte Zeile am Listenende ganz sichtbar ist */
-  .mlist.fade{padding-bottom:32px;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 32px),transparent);}
-  .mrow{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;column-gap:12px;text-align:left;
-    min-height:52px;padding:4px 6px 4px 14px;border-radius:var(--r-m);background:rgba(var(--wash,255,255,255),.06);flex:none;color:var(--ink);}
-  .mrow.noic{grid-template-columns:minmax(0,1fr) auto;}
-  .mrow.nav{cursor:pointer;}
-  .mrow .mi{display:grid;place-items:center;color:var(--muted);}
-  .mrow .mi svg{width:22px;height:22px;}
-  .mrow.on .mi{color:var(--glow);}
-  .mrow .mt{display:flex;flex-direction:column;gap:2px;min-width:0;}
-  .mrow .mt b{font-family:var(--font-num,"Sora",sans-serif);font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .mrow .mt span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .mrow .mr{display:flex;align-items:center;gap:8px;min-width:0;}
-  .mrow .mv{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;}
-  .mrow .mv.b{color:var(--ink);font-weight:700;} .mrow .mv.glow{color:var(--glow);font-weight:700;}
-  .mrow .mv.good{color:var(--good-txt,var(--good));font-weight:700;} .mrow .mv.crit{color:var(--crit-txt,var(--crit));font-weight:700;}
-  .mrow .mvw{width:40px;text-align:right;}
-  /* Werteliste (Energiefluss-Gruppe): reine Anzeige nur Haarlinie, Zeile mit Unterseite gefuellt; Wert wie im Kreis vor dem Namen */
-  .mlist.zwei .mrow{min-height:46px;} .mrow.plain{background:none;border-radius:0;border-bottom:1px solid var(--line);} .mlist.zwei .mrow.nav{background:var(--tile);}
-  .mrow .mv.gr{font-family:var(--font-num,"Sora",sans-serif);font-size:18px;font-weight:600;color:var(--ink);} .mrow .mv.gr.z{color:var(--muted);}
   .mrow .msl{width:128px;}
   /* Zentral Audio: je Zone Play/Pause und -/+, rechts der gemeinsame Balken wie auf der Musikseite */
   .mvol{display:flex;align-items:center;gap:4px;} .mvn{width:32px;text-align:center;font-family:var(--font-num,"Sora",sans-serif);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
   .avol.lock,.mvol.lock{opacity:.4;} .avol.lock *,.mvol.lock *{cursor:default;}   /* Zone steht: Designsystem "gesperrt" = 40 % */
-  .mrow.hvol .mbtn{background:var(--tile);}   /* Designsystem: Tippbares hat die Flaeche tile */
-  @media (max-width:500px){ .mrow.hvol{grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;padding-left:10px;} .mrow.hvol .mi svg{width:16px;height:16px;} .mrow.hvol .mvol{gap:0;} .mrow.hvol .mt b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;hyphens:auto;overflow-wrap:anywhere;} }
-  @media (max-width:460px){ .mrow.hvol{grid-template-columns:22px minmax(0,1fr);row-gap:4px;padding:8px 8px 8px 14px;} .mrow.hvol .mi svg{width:22px;height:22px;} .mrow.hvol .mr{grid-column:1 / -1;margin-left:-6px;} .mrow.hvol .mvol{margin-right:auto;gap:4px;} }
+  @media (max-width:500px){ .mrow.hvol{padding-left:10px;gap:8px;} .mrow.hvol .mi svg{width:16px;height:16px;} .mrow.hvol .mvol{gap:0;} .mrow.hvol .mt b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;hyphens:auto;overflow-wrap:anywhere;} }
+  @media (max-width:460px){ .mrow.hvol{flex-wrap:wrap;padding:8px 8px 8px 14px;} .mrow.hvol .mi svg{width:24px;height:24px;} .mrow.hvol .mt{width:calc(100% - 34px);flex:none;} .mrow.hvol .mr{width:100%;margin-left:-6px;} .mrow.hvol .mvol{margin-right:auto;gap:4px;} }
   .pantop:has(>.avolc){display:grid !important;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto auto minmax(0,1fr);column-gap:12px;}
   .pantop:has(>.avolc)>*{grid-column:1;} .pantop>.avolc{grid-column:2 !important;grid-row:1 / -1;align-self:stretch;}
   .pantop:has(>.avolc)>.mlist{max-height:100%;margin-block:0;}   /* viele Zonen: die Liste scrollt, nicht die Seite */
@@ -191,17 +162,8 @@
   .mdot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none;}
   .mdot.good{background:var(--good-txt,var(--good));} .mdot.glow{background:var(--glow);} .mdot.crit{background:var(--crit-txt,var(--crit));}
   .grid.panel:has(.msldb) .pantop{gap:6px;}
-  .grid.panel.wide :is(.msldb,.mlist,.mseg,.mline,.minputb){width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
-  .grid.panel.wide .mlist.zwei{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-content:start;max-width:none;}
-  .grid.panel.wide .pantop:has(>.mlist:not(.zwei))>.kpis{width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
-  .mchev{width:36px;align-self:stretch;margin:-4px -6px -4px 0;}
-  .mrow .mbtn.nav{width:44px;height:44px;}
+  .grid.panel.wide :is(.msldb,.mseg,.mline,.minputb){width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
   @media (max-width:460px){ .mrow .msl{width:72px;} }
-  html.pls .mrow{min-height:46px;}
-  .mhead{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 4px;flex:none;}
-  .mthumb{width:64px;height:44px;border-radius:var(--r-s,8px);background:repeating-linear-gradient(135deg,rgba(var(--wash,255,255,255),.08) 0 6px,rgba(var(--wash,255,255,255),.04) 6px 12px);display:grid;place-items:center;color:var(--muted);flex:none;}
-  .mthumb svg{width:18px;height:18px;}
-  .mrow.thumb{grid-template-columns:64px minmax(0,1fr) auto;padding-left:6px;}
   .mrow .mbtn+.mbtn{margin-left:-2px;}
   /* Texteingabe */
   .minputb{display:flex;flex-direction:column;gap:14px;align-self:stretch;flex:none;}

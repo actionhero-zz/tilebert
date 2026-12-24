@@ -1,3 +1,13 @@
+// ---- Listenstandard (Designsystem "Listen"): eine Zeile fuer scenes, mlist und log ----
+// Art einer Zeile = was ein Tipp tut. z-wahl waehlt (Befehl), z-auf oeffnet eine Seite (Pfeil), z-tun hat eigene
+// Tasten/Regler, z-zeig zeigt nur an. "tun" zusaetzlich an z-auf, wenn die Zeile auch Tasten traegt.
+function zeilenArt(r){ const tun=r.sld||r.vol||r.pill||r.btn||(r.btns||[]).length||(r.tog&&r.tog.cmd);
+  return 'lz '+(r.nav?'z-auf'+(tun?' tun':''):tun?'z-tun tun':r.cmd?'z-wahl':'z-zeig')+(r.tone?' t-'+esc(r.tone):''); }
+// Klassen der Liste: Mindestbreite einer Spalte (l-name, l-wort, l-tun), Haarlinien-Liste, Anzahl
+function listenArt(rows){ const a=(rows||[]).map(zeilenArt), n=a.length, tun=a.some(x=>/ tun/.test(x)), wort=(rows||[]).some(r=>r.nav||(r.val!=null&&r.val!==''));
+  return ' liste '+(tun?'l-tun':wort||n<3?'l-wort':'l-name')+(a.some(x=>/z-(tun|zeig)/.test(x))?' l-linie':'')+(n>4?' l-viele':'')+(n===1?' l-eins':''); }
+function logHtml(b){ const w=Math.max(0,...(b.rows||[]).map(r=>(r.t||'').length)); return (b.rows||[]).map(r=>'<div class="lz z-zeig"><b style="--zw:'+w+'ch">'+esc(r.t||'')+'</b><span>'+esc(r.text||'')+'</span></div>').join(''); }
+function kpisHtml(b){ return (b.items||[]).map(k=>'<div><span>'+esc(k.l)+'</span><b>'+esc(k.v==null||k.v===''?'–':k.v)+'</b></div>').join(''); }
 // ---- Detailseiten im Mockup-Stil: Szenen, Beschattung, Dimmen ----
 function bindLive(g,blocks){
   const sc=blocks.find(b=>b.k==='scenes');
@@ -158,9 +168,9 @@ function patchLive(g,blocks){
     if(am.vol&&g._am) avSoll(g,am.vol); }
   const za=blocks.find(b=>b.k==='avol'); if(za&&g._am) avSoll(g,za.vol);
   const lg=blocks.find(b=>b.k==='log'), le=g.querySelector('.dlog');
-  if(lg&&le){ const h=(lg.rows||[]).map(r=>'<div><b>'+esc(r.t||'')+'</b><span>'+esc(r.text||'')+'</span></div>').join(''); if(le.innerHTML!==h) le.innerHTML=h; }
+  if(lg&&le){ const h=logHtml(lg); if(le.innerHTML!==h) le.innerHTML=h; }
   const kp=blocks.find(b=>b.k==='kpis'), ke=g.querySelector('.kpis');
-  if(kp&&ke){ const h=(kp.items||[]).map(k=>'<div><span>'+esc(k.l)+'</span><b>'+esc(k.v)+'</b></div>').join(''); if(ke.innerHTML!==h) ke.innerHTML=h; }
+  if(kp&&ke){ const h=kpisHtml(kp); if(ke.innerHTML!==h) ke.innerHTML=h; }
   const vd=blocks.find(b=>b.k==='video'), ve=g.querySelector('.video');
   if(vd&&ve){ let bl=ve.querySelector('.vbell'); if(vd.bell&&!bl){ bl=document.createElement('span'); bl.className='vbell'; bl.innerHTML=VBELL; ve.appendChild(bl); } else if(!vd.bell&&bl) bl.remove(); }
   const sc=blocks.find(b=>b.k==='scenes');
@@ -502,9 +512,9 @@ function mRowHtml(r,i){
     (r.btns||[]).map((x,k)=>'<span class="mbtn'+(x.on?' on':'')+'" data-mb="'+(k+1)+'" role="button" aria-label="'+esc(x.label||'')+'">'+svg(ICONS[x.icon]||ICONS.info)+'</span>').join('')+
 
     (r.tog?mTog(r.tog.on):'')+
-    (r.nav?(r.swatch!=null?'<span class="mbtn nav">'+svg(M_CHEV)+'</span>':'<span class="mchev">'+svg(M_CHEV)+'</span>'):'');
-  return '<div class="mrow'+(r.on?' on':'')+(r.icon||r.thumb?'':' noic')+(r.thumb?' thumb':'')+(r.nav?' nav':'')+(r.vol?' hvol':'')+(r.plain?' plain':'')+'" data-r="'+i+'">'+
-    (r.thumb?'<span class="mthumb">'+svg(ICONS[r.icon]||ICONS.person)+'</span>':(r.icon?'<span class="mi">'+svg(ICONS[r.icon]||ICONS.info)+'</span>':''))+
+    (r.nav?'<span class="mchev">'+svg(M_CHEV)+'</span>':'');
+  return '<div class="mrow '+zeilenArt(r)+(r.on?' on':'')+(r.icon?'':' noic')+(r.nav?' nav':'')+(r.vol?' hvol':'')+'" data-r="'+i+'">'+
+    (r.icon?'<span class="mi">'+svg(ICONS[r.icon]||ICONS.info)+'</span>':'')+
     '<span class="mt"><b>'+esc(r.label||'')+'</b>'+(r.sub?'<span>'+esc(r.sub)+'</span>':'')+'</span>'+
     '<span class="mr">'+right+'</span></div>'; }
 function mInner(b){
@@ -529,7 +539,7 @@ function mVolTipp(box,it,row,k){ const vol=it.vol; if(vol.lock) return; const al
   const n=row.querySelector('.mvn'), alt=n.textContent, vor=(box._vl||{})[it.id]; vol.value=v; n.textContent=v; rollDigits(n,alt); box._h=null;
   (box._vl=box._vl||{})[it.id]={v,bis:Date.now()+1500,echt:vor?vor.echt:alt0}; clearTimeout(box._vt); box._vt=setTimeout(()=>mVolEnde(box),1500);
   _pressEl=k; markSent(); sendCmdQ(vol.cmd.uuid,vol.cmd.tmpl.replace('{d}',v-alt0),view&&view.secured); }
-function mCls(b){ return b.k==='minput'?'minputb':b.k==='mlist'?'mlist'+(b.fade?' fade':'')+(b.zwei?' zwei':''):b.k==='msld'?'msldb':b.k==='mseg'?'mseg'+(b.tabs?' tabs':''):b.k==='mhero'?'mhero':'mline'; }
+function mCls(b){ return b.k==='minput'?'minputb':b.k==='mlist'?'mlist'+listenArt(b.rows):b.k==='msld'?'msldb':b.k==='mseg'?'mseg'+(b.tabs?' tabs':''):b.k==='mhero'?'mhero':'mline'; }
 function mHtml(b){ return '<div class="'+mCls(b)+'" data-mk="'+b.k+'">'+mInner(b)+'</div>'; }
 function mSend(c,n){ if(!c) return; _pressEl=n||null; sendCmd(c.uuid,c.cmd,view&&view.secured); }
 // Regler ziehen: waagerecht ab 8 px, Tipp springt; Senden beim Loslassen (tmpl mit {v})
@@ -576,7 +586,7 @@ function bindM(g,blocks){
         const vk=e.target.closest('[data-mv]'); if(vk&&it.vol){ mVolTipp(box,it,row,vk); return; } if(e.target.closest('.mvol')) return;
         // Schalter: auch knapp daneben (rechter Bereich ausser Pfeil) schaltet, oeffnet nie versehentlich
         const tgl=row.querySelector('.mtog');
-        const tz=e.target.closest('.mtog')||(it.tog&&tgl&&!e.target.closest('.mchev,.mbtn,.mpill,.mtrack')&&e.clientX>=tgl.getBoundingClientRect().left-16&&e.clientX<=tgl.getBoundingClientRect().right+4);
+        const tz=!(view&&view.gesperrt)&&(e.target.closest('.mtog')||(it.tog&&tgl&&!e.target.closest('.mchev,.mbtn,.mpill,.mtrack')&&e.clientX>=tgl.getBoundingClientRect().left-16&&e.clientX<=tgl.getBoundingClientRect().right+4));
         if(tz&&it.tog){ const tg=row.querySelector('.mtog'); if(it.tog.cmd){ if(tg) tg.classList.toggle('on'); box._h=null; mSend(it.tog.cmd,row); } return; }
         const mb=e.target.closest('[data-mb]'); if(mb){ const k=+mb.dataset.mb, x=k?(it.btns||[])[k-1]:it.btn; if(x&&x.cmd) mSend(x.cmd,mb); return; }
         const mp=e.target.closest('[data-mp]'); if(mp&&it.pill){ if(it.pill.menu){ openMenu(mp,it.pill.menu); return; } mSend(it.pill.cmd,mp); return; }
@@ -606,8 +616,8 @@ function blockSig(blocks){
     : b.k==='spotform' ? 'spot'+JSON.stringify([b.uuid,b.tmpl,b.cancel,b.fields.map(f=>[f.name,f.label,f.sub,f.min,f.step,f.name?null:f.value])])
     : b.k==='astat' ? 'astat'+(b.sub?1:0)
     : b.k==='audiomid' ? 'audiomid'+(b.grp?'g':'')
-    : b.k==='scenes' ? 'scenes'+(b.items?b.items.length:0)
-    : MK[b.k] ? b.k+((b.rows||b.items||[]).length)+(b.chip?'c':'')+(b.tabs?'t':'')
+    : b.k==='scenes' ? 'scenes'+listenArt(b.items)+(b.items||[]).map(zeilenArt).join()
+    : MK[b.k] ? b.k+(b.k==='mlist'?listenArt(b.rows):'')+((b.rows||b.items||[]).length)+(b.chip?'c':'')+(b.tabs?'t':'')
     : b.k).join('|');
 }
 // ---- Verlaufs-Diagramme (Block k:'chart'). Die Daten stammen aus den
@@ -900,8 +910,8 @@ function renderPanel(blocks){
     if(b.k==='video') return '<div class="video"><img alt="">'+(b.bell?'<span class="vbell">'+VBELL+'</span>':'')+'</div>';
     if(b.k==='state') return '<div class="dstate tone-'+esc(b.tone||'idle')+'"><span class="sico">'+svg(ICONS[b.icon]||ICONS.info)+'</span>'+
       '<b class="pbig">'+fmtBig(b.text)+'</b>'+(b.sub?'<span class="ssub">'+esc(b.sub)+'</span>':'')+'</div>';
-    if(b.k==='log') return '<div class="dlog">'+(b.rows||[]).map(r=>'<div><b>'+esc(r.t||'')+'</b><span>'+esc(r.text||'')+'</span></div>').join('')+'</div>';
-    if(b.k==='kpis') return '<div class="kpis">'+(b.items||[]).map(k=>'<div><span>'+esc(k.l)+'</span><b>'+esc(k.v)+'</b></div>').join('')+'</div>';
+    if(b.k==='log') return '<div class="dlog liste l-log l-linie">'+logHtml(b)+'</div>';
+    if(b.k==='kpis') return '<div class="kpis">'+kpisHtml(b)+'</div>';
     if(b.k==='audiomid') return '<div class="amid"><div class="amsp"></div><div class="amt"><b>'+esc(b.title||'')+'</b><span>'+esc(b.sub||'')+'</span>'+(b.grp!=null?'<span class="agrp">'+svg(ICONS.link)+'<i>'+esc(b.grp)+'</i></span>':'')+'</div>'+
       (b.vol?avolHtml():'<div class="amsp"></div>')+'</div>';
     if(b.k==='avol') return avolHtml(' avolc');
@@ -918,9 +928,9 @@ function renderPanel(blocks){
     if(b.k==='big') return '<div class="'+bigCls(b)+'">'+bigInner(b)+'</div>';
     if(b.k==='astat') return '<div class="astat'+(b.tone==='crit'?' crit':'')+'">'+esc(b.text||'')+(b.sub?'<div class="astatsub">'+esc(b.sub)+'</div>':'')+'</div>';
     if(b.k==='slider') return '<div class="srow"><span class="sico">'+svg(ICONS[b.icon]||ICONS.vol)+'</span><button type="button" class="sbtn" data-sd="dn">−</button><input type="range" class="sld" min="'+b.min+'" max="'+b.max+'"'+(b.step?' step="'+b.step+'"':'')+' value="'+b.value+'"><button type="button" class="sbtn" data-sd="up">+</button><span class="sval">'+b.value+'</span></div>';
-    if(b.k==='scenes') return '<div class="scenes">'+(b.items||[]).map((it,i)=>'<div class="scene'+(it.on?' on':'')+((it.cmd||it.nav)?'':' ro')+(it.nav&&!it.cmd?' nav':'')+(it.val?' wv':'')+'" data-s="'+i+'">'+
+    if(b.k==='scenes') return '<div class="scenes'+listenArt(b.items)+'">'+(b.items||[]).map((it,i)=>'<div class="scene '+zeilenArt(it)+(it.on?' on':'')+((it.cmd||it.nav)?'':' ro')+(it.nav&&!it.cmd?' nav':'')+(it.val?' wv':'')+'" data-s="'+i+'">'+
       '<span class="sico">'+sceneIco(it)+'</span><span class="stx"><b>'+esc(it.label)+'</b>'+(sceneSub(it)?'<span class="ssub">'+esc(sceneSub(it))+'</span>':'<span class="ssub"></span>')+'</span>'+
-      (it.val?'<span class="sv'+(it.vb?' b':'')+'">'+esc(it.val)+'</span>':'')+'</div>').join('')+'</div>';
+      (it.val?'<span class="sv'+(it.vb?' b':'')+'">'+esc(it.val)+'</span>':'')+(it.nav?'<span class="mchev">'+svg(M_CHEV)+'</span>':'')+'</div>').join('')+'</div>';
     if(b.k==='shade') return '<div class="shade'+(b.dir==='open'?' open':'')+(b.lbl?' lbl':'')+'">'+shArrow(b,'up')+
       '<div class="sbar pos"><i style="height:'+(b.pct==null?0:b.pct)+'%"></i><b class="pbig">'+fmtBig(shadeTxt(b))+'</b></div>'+
       shArrow(b,'down')+'</div>';
@@ -1034,20 +1044,9 @@ function renderPanel(blocks){
 // lang: Satz statt Wert (Textbaustein) -> kleiner und mit Umbruch statt abgeschnitten
 function markWords(g){ g.querySelectorAll('.pbig').forEach(e=>{ e.classList.toggle('word', !/\d/.test(e.textContent));
   e.classList.toggle('lang', !e.classList.contains('lst') && e.textContent.length>18); }); }
-// Szenen/Radiotasten: so viele Reihen, dass alle Tasten ohne Scrollen passen -
-// solange eine Taste dabei mindestens 64 px hoch bleibt (sonst wird geblaettert)
-function fitScenes(g){ g.querySelectorAll('.scenes').forEach(sc=>{
-  const n=sc.children.length; if(!n) return;
-  // Eintraege einer Detailansicht folgen dem Listen-Schema (CSS), nicht dem Einpassen
-  if(sc.closest('.pantop')){ sc.style.gridAutoRows=''; sc.classList.remove('dense'); return; }
-  const cols=getComputedStyle(sc).gridTemplateColumns.split(' ').filter(Boolean).length||2;
-  const need=Math.ceil(n/cols), H=sc.clientHeight, maxR=Math.max(2, Math.floor((H+10)/(64+10)));
-  const rows=Math.max(1, Math.min(need, maxR));
-  sc.style.gridAutoRows=rows>2||need<2?'calc((100% - '+(rows-1)*10+'px) / '+rows+')':'';
-  sc.classList.toggle('dense', rows>2); }); }
 function panelEinpassen(){
   const g=el('grid'); if(!g.classList.contains('panel')) return;
-  markWords(g); fitScenes(g);
+  markWords(g);
   g.classList.remove('eng');
   if(g.scrollHeight>g.clientHeight+1) g.classList.add('eng');
 }

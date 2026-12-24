@@ -243,7 +243,7 @@ LoxBerry-Auto-Update liest `release.cfg` (GitHub `main`); bei neuerer VERSION l�
 ## 3. Panel `panel.html` (6 031 Z., eine Datei, kein Build)
 
 **Stand Umbau 2.2:** `panel.html` ist nur noch Kopf und Markup (78 Zeilen). CSS in `panel/01-grund.css` …
-`06-bedienelemente.css` (Reihenfolge = Kaskade), JavaScript in `panel/10-kern.js` (Symbole, Töne,
+`06-bedienelemente.css`, `07-listen.css` (Reihenfolge = Kaskade), JavaScript in `panel/10-kern.js` (Symbole, Töne,
 Befehlsmonitor), `11-oberflaeche.js` (Popups, Zoom, Pfad, Alarm, Einstellungen am Gerät), `12-detail.js`
 (Detailseiten, Raumregler, Bedienelemente, Diagramme), `13-kacheln.js` (Rendern, Kacheln, Raster,
 Anlagenschema), `14-verbindung.js` (Skalierung, Geräte-ID, Serverzeit, WebSocket), `15-dashboard.js`

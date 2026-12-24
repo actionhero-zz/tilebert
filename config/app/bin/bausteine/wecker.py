@@ -56,7 +56,8 @@ def detail_alarmclock(app, uuid, c, t, route, tab, reihe):
               "nav": {"view": "control", "id": uuid, "entry": e["id"]}} for e in entries]
     for it in items:   # Name nicht uebertragbar: nur Anzeige (statt still abgelehnter Befehle)
         if it["tog"]["cmd"]["cmd"] is None:
-            it["tog"] = {"on": it["on"]}
+            it.pop("tog")
+            it.update(val="Ein" if it["on"] else "Aus", vc="b" if it["on"] else "")
             it.pop("nav")
     # Ueberschrift passend zum Loxone-Zustand: ohne naechste Weckzeit "Wecker"
     blocks = [{"k": "big", "text": nxt or "Kein Wecker aktiv"},

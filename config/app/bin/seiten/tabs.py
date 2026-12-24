@@ -678,7 +678,7 @@ def _efm_art(nt, v):
     rein/rot, Einspeisung (v<0) raus/gruen. Speicher wie das Netz aus
     Sicht des Hauses: entladen (v>0) rein/gruen, laden (v<0) raus/orange."""
     ntl = (nt or "").lower()
-    if not v:
+    if not v or abs(v) < 0.5:   # steht als "0 W" da, also auch kein Fluss
         return (None, "idle")
     if ntl == "production":
         return ("in", "prod")

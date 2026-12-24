@@ -53,8 +53,8 @@
   .stsbox .sthd{font-size:20px;}
   .stsx{position:relative;margin-left:auto;border:0;background:rgba(var(--wash,255,255,255),.10);color:inherit;width:36px;height:36px;border-radius:50%;font-size:16px;cursor:pointer;display:grid;place-items:center;padding:0;}
   .stsx::after{content:"";position:absolute;inset:-4px;}
-  .strow{display:flex;align-items:center;gap:10px;border:0;border-radius:var(--r-m);padding:12px 14px;font:inherit;font-size:15px;background:rgba(var(--wash,255,255,255),.08);color:var(--ink,#1f2440);cursor:pointer;text-align:left;}
-  .strow .stci{width:20px;height:20px;} .strow .stn{display:flex;flex-direction:column;min-width:0;font-weight:600;}
+  .strow{display:flex;align-items:center;gap:10px;border:0;border-radius:var(--r-m);flex:none;min-height:46px;padding:6px 14px;font:inherit;font-size:15px;background:rgba(var(--wash,255,255,255),.08);color:var(--ink,#1f2440);cursor:pointer;text-align:left;}
+  .strow .stci{width:24px;height:24px;} .strow .stn{display:flex;flex-direction:column;min-width:0;font-weight:600;}
   .stroom{font-weight:700;}
   /* Wetter-Tagesdetails (Popup im Stil des Status-Fensters, Pastell-Blau) */
   .wxtap{cursor:pointer;border-radius:var(--r-m);transition:background var(--anim-fast,.15s) ease;}
@@ -87,7 +87,7 @@
   .wxc{background:transparent;border:1px solid var(--line);border-radius:var(--r-m);padding:9px 12px;display:flex;flex-direction:column;gap:2px;opacity:0;animation:wxin .35s var(--ease,ease) forwards;}
   .wxc span{font-size:11px;color:var(--muted);} .wxc b{font-size:15px;font-variant-numeric:tabular-nums;}
   html[data-motion="off"] .wxsbox,html[data-motion="off"] .wxsbox *{animation:none!important;opacity:1;transform:none;stroke-dashoffset:0;}
-  .strow .stn small{font-weight:400;font-size:12px;opacity:.75;line-height:1.35;} .strow .stn small:first-of-type{margin-top:2px;} .strow .stt{margin-left:auto;font-size:13px;opacity:.85;white-space:nowrap;} .strow .stgo{opacity:.5;font-size:18px;}
+  .strow .stn small{font-weight:400;font-size:13px;opacity:.75;line-height:1.35;} .strow .stn small:first-of-type{margin-top:2px;} .strow .stt{margin-left:auto;font-size:15px;opacity:.85;white-space:nowrap;} .strow .stgo{opacity:.5;font-size:18px;}
   .strow.lv-hint{background:rgba(224,162,77,.26);background:color-mix(in srgb,var(--st-hint,#e0a24d) 26%,transparent);}
   .strow.lv-alarm{background:rgba(226,92,90,.34);background:color-mix(in srgb,var(--st-alarm,#e25c5a) 34%,transparent);}
   .strow.lv-info{background:rgba(91,155,213,.24);background:color-mix(in srgb,var(--st-info,#5b9bd5) 24%,transparent);}
@@ -318,13 +318,4 @@
   .vbell{display:inline-flex;align-items:center;gap:6px;}
   .vbico{width:16px;height:16px;display:grid;} .vbico svg{width:100%;height:100%;stroke:currentColor;fill:none;stroke-width:2;}
 
-  /* Scroll-Listen in Detailansichten: Reihen rasten ein, unten weiche Blende solange mehr folgt */
-  .grid.panel .scenes{scroll-snap-type:y proximity;}
-  /* Breite Detailseite (2 Flaechen, Tablet/X2): Szenen im 4er-Raster wie die
-     Kacheln - je Szene eine Rasterzelle statt halber Seitenbreite */
-  .grid.panel.wide .scenes{grid-template-columns:repeat(4,minmax(0,1fr));}
-  .grid.panel.wide .scene b{font-size:18px;}
-  .scenes.dense .scene{padding:10px 14px;} .scenes.dense .scene b{font-size:15px;} .scenes.dense .sico svg{width:24px;height:24px;}
-  .grid.panel .scenes>.scene{scroll-snap-align:start;}
-  .grid.panel .scenes.more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 44px),transparent);}
 

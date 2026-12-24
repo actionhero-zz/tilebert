@@ -58,15 +58,50 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 ## Detailansicht-Schema
 - Reihenfolge immer, einspaltig untereinander (auch auf 960 × 480): **Kopf** (Raum in Versalien klein, darunter der Bausteinname) → **großer Zustand** (eine kurze Zeile darunter) → **Einträge** → **Aktionen**.
 - Der große Wert ist der **Ist-Zustand**: Licht „An/Aus“ (siehe Auswahlbausteine), Heizung die Ist-Temperatur (Sollwerte darunter, Verstellen mit −/+), Sensor die Zahl mit Einheit (Loxone-Text wie „sehr gute Luftqualität“ als Zeile darunter), Alarm „Scharf/Unscharf/Alarm“.
-- **Seiten mit Eintragsliste** (Licht-Stimmungen, Radio, Fenster/Türen, Bewässerungszonen, Zentral-Mitglieder): Zustand als EINE Zeile direkt unter dem Kopf (die bisherige Unterzeile wird zum Zusatz) – Zustandswort in Sora 22–30 px `ink`, dahinter „· aktive Auswahl“ in 60 % Größe `ink-2`, einzeilig mit „…“. Mix: „An · A, B“. Keine aktive Stimmung bekannt: nur „An“ bzw. „Aus“. Die große Hero-Stufe bleibt Zahlen ohne Liste (Sensor, Heizung) und Alarm. Die Aus-Stimmung steht nur als Aus-Knopf in der Aktionsreihe, nie zusätzlich in der Liste; bei Licht aus nennt die Zeile ihren Namen („Aus · Bereich verlassen“), sofern er nicht „Aus“ lautet. Die Liste scrollt beim Öffnen/Wechsel zur ersten aktiven Zeile (Reihenfolge wie in Loxone; nicht, solange der Nutzer gerade selbst gescrollt hat). Einen „An“-Knopf gibt es nicht – Loxone hat dafür keinen Standardbefehl, eingeschaltet wird über eine Szene.
+- **Seiten mit Eintragsliste** (Licht-Stimmungen, Radio, Fenster/Türen, Bewässerungszonen, Zentral-Mitglieder): Zustand als EINE Zeile direkt unter dem Kopf (die bisherige Unterzeile wird zum Zusatz) – Zustandswort in Sora 22–30 px `ink`, dahinter „· aktive Auswahl“ in 60 % Größe `ink-2`, einzeilig mit „…“. Mix: „An · A, B“. Keine aktive Stimmung bekannt: nur „An“ bzw. „Aus“. Die große Hero-Stufe bleibt Zahlen ohne Liste (Sensor, Heizung) und Alarm. Die Aus-Stimmung steht nur als Aus-Knopf in der Aktionsreihe, nie zusätzlich in der Liste; bei Licht aus nennt die Zeile ihren Namen („Aus · Bereich verlassen“), sofern er nicht „Aus“ lautet. Die Liste scrollt beim Öffnen und beim Wechsel der Wahl zur gewählten Zeile (siehe „Listen“). Einen „An“-Knopf gibt es nicht – Loxone hat dafür keinen Standardbefehl, eingeschaltet wird über eine Szene.
 - Ist der Zustand ein Text statt einer Zahl (Taster „Zuletzt ausgelöst“), steht er kleiner (`value-hero` · Stufe 22–30 px), die Zeit darunter.
 - Zustandsfarbe des großen Werts nur aus dem Theme: heizt = Wärme-Token (`dot-3`), kühlt = kühler Token, ruht = `ink`.
 - Zusatzangaben (Betriebsart, Zeitplan, „Fenster offen“) als Chips unter dem Wert: Anzeige = transparent mit Haarlinie, tippbar = gefüllt mit Pfeil ˅/›.
 - Heizung wie der Rollladen aufgebaut: −/+ als runde Bedienelemente direkt links/rechts neben der Ist-Temperatur (wie ˄/˅ bei der Jalousie), darunter EINE ruhige Textzeile in `ink-2` („Soll 24,0° Komfort · Ruht · Ziel 22,0°“) plus nur die tippbaren Menü-Chips (z. B. „Automatik nur Heizen ˅“); optional die Zeitleiste 0–24 Uhr mit Komfortzeiten aus dem Loxone-Zeitplan; Betriebsarten als Pillen unten. Keine eigene Sollwert-Fläche.
 - Alles passt auf ein Panel (960 × 480, 480 × 480) ohne Scrollen; Verläufe füllen den freien Platz, bei zu wenigen Messwerten steht „Noch zu wenig Messwerte“.
-- Einträge (Lichtszenen, Zonen, Wecker, Ausgänge, Stimmungen) sind Listenzeilen: 46 px hoch (Tablet 52 px), `r-m`, Symbol links, Titel und Unterzeile, aktiv gefüllt in `ink`.
-- **Standard zwei Spalten:** Auf Panels und Tablets stehen Einträge in zwei gleich breiten Spalten über die ganze Breite (480 × 480 ab 3 Einträgen, breit immer) – Lichtszenen genauso wie Bewässerungszonen. Nie drei Spalten (einzige Ausnahme: Handy quer, zu wenig Höhe); Handy hoch eine Spalte. Zeilen mit Zustandswort rechts (Fenster) auf 480 × 480 einspaltig, damit die Namen lesbar bleiben. Passen nicht alle Einträge, scrollt die Liste senkrecht – der Rest der Ansicht bleibt unverändert. Nie seitwärts scrollen.
+- Einträge (Lichtszenen, Zonen, Wecker, Ausgänge, Stimmungen) sind Listenzeilen, siehe „Listen“.
 - Kamera „ganzes Bild“: freie Ränder in Kartenfarbe oder als verwischtes Bild – nie weiße Streifen.
+
+## Listen
+Ein Standard für alle Listen im Panel (Szenen, Zentral-Mitglieder, Fenster, Wecker, Bewässerung, Lasten, Verläufe …), auf allen Geräten. Vorschau: Komponente **List**. Code: `panel/07-listen.css`, `zeilenArt()`/`listenArt()` in `12-detail.js`, `listenPflege()` in `14-verbindung.js`.
+
+**Die Zeilenart folgt daraus, was ein Tipp tut:**
+
+| Art | Tipp | Aussehen | Beispiele |
+|---|---|---|---|
+| **Wählen** | sendet einen Befehl | Fläche `tile`, gewählt `ink` | Szenen, Betriebsart, Lademodus |
+| **Öffnen** | öffnet eine Seite | Fläche `tile`, rechts Pfeil › | Zentral-Listen, Wecker, Energie-Gruppen |
+| **Bedienen** | nur die Tasten darin wirken | Haarlinie, Tasten als Fläche `tile` | Lichtkreise, Bewässerung, Lasten |
+| **Anzeigen** | nichts | Haarlinie | Fenster, Verlauf, Verbraucher, Klingelhistorie |
+
+- Die Fläche `ink` heißt nur „gewählt“. „An“, „offen“, „läuft“ zeigen das Symbol in `on` und das Zustandswort in `ink` fett; Ruhe ist `ink-2`. Hervorgehoben wird, was die Zustandszeile zählt („2 offen“ → die offenen).
+- Trägt eine Zeile zum Öffnen auch Tasten (Zentral-Audio, Klima), sind deren Kreise auf der weißen Fläche leicht getönt (`ink` 8–10 %).
+- Der Pfeil steht genau dann da, wenn eine Seite aufgeht. Arten mischen sich nur, wo Loxone es vorgibt (Untergruppe zwischen Verbrauchern).
+
+**Maße:** Zeile 46 px, mit Tasten 52 px, Tablet mit vergrößerter Darstellung (`sqbig`) 52 px. Abstand 8 px, Innenabstand 14 px, Radius `r-m`, Symbol 24 px, Lücke 10 px. Name Sora 600 15 px, Unterzeile 13 px `ink-2`, beide einzeilig mit „…“. Rechts: Zustandswort 15 px, Messwert Sora 600 18 px, Kreise 44 px. „0 W“ und „–“ in `ink-2`.
+
+**Spalten nach Platz, nicht nach Gerät:** volle Kartenbreite, höchstens zwei. Zwei Spalten, wenn jede mindestens so breit bleibt: nur Name 200 px, mit Wort, Wert oder Pfeil 340 px, mit Tasten oder Regler 400 px. Unter 3 Einträgen gilt mindestens 340 px.
+
+| | nur Name | Wort, Wert, › | Tasten, Regler |
+|---|---|---|---|
+| Handy hoch | 1 | 1 | 1 |
+| 480 × 480 | 2 | 1 | 1 |
+| Handy quer | 2, ab 5 Einträgen 3 | 2 | 1 |
+| 960 × 480, Tablet | 2 | 2 | 2 |
+
+- Werden Texte gekürzt und passt die Liste einspaltig ohne Scrollen, bleibt sie einspaltig. Ein einzelner Eintrag und Verläufe nehmen die volle Breite.
+- Haarlinien-Listen haben 24 px Spaltenabstand, sonst 8 px.
+
+**Scrollen:** Nur die Liste scrollt, nie seitwärts. Weiche Blende 32 px (niedrige Liste 12 px oder keine) oben und unten, jeweils nur, wenn dort etwas folgt. Endet die Liste genau zwischen zwei Zeilen, zeigt unten ein Winkel ˅, dass es weitergeht. Wählen-Listen holen die gewählte Zeile beim Öffnen und beim Wechsel der Wahl ins Bild, andere Listen bleiben, wo sie sind.
+
+**Reihenfolge:** wie in der Loxone Config. Zentral-Listen und Fenster: Abweichler zuerst, festgelegt beim Öffnen. Lasten nach Priorität, Verläufe neueste zuerst. Solange die Seite offen ist, tauscht keine Zeile den Platz.
+
+**Sonderfälle:** leer = ein Satz in `ink-2`; Wert fehlt = „–“ bzw. „ohne Meldung“; gesperrt = nur Bedienelemente 40 % und wirkungslos, Namen bleiben voll lesbar; fehlgeschlagen = Symbol und Unterzeile in `crit`.
 
 ## Nebenaktionen
 - Knöpfe, die eine Unterseite öffnen (Verlauf, Verknüpft, Quellen), stehen **rechts oben im Kartenkopf** der Detailansicht und ihrer Unterseiten, auf Höhe von Raum + Name – auf allen Geräten gleich. Raum + Name bleiben mittig.
@@ -78,11 +113,9 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 ## Sammelbausteine (Zentral-Licht, -Rollladen, -Alarm, -Audio, Fenster/Türen)
 - **Unbekannt ist nicht in Ordnung:** Fehlt ein Wert, steht „ohne Meldung“ da, neutral (`ink-2`, Stufe `info`), nie „geschlossen“ oder grün. „Alle …“ nur, wenn es für alle bekannt ist und stimmt.
 - Kachel und Detail nennen denselben Zustand mit denselben Worten („2 offen · 1 gekippt“, „3 Räume an“, „0 von 2 scharf“) – keine Festtexte wie „Beschattung“.
-- Steht der Zustand als Wort in der Zeile (rechts, „offen“/„gekippt“ in `ink` fett, Ruhezustand in `ink-2`), gibt es keinen Indikator-Punkt. Der Punkt bleibt Zeilen ohne Zustandstext vorbehalten.
-- Zeilen, die einen Einzelbaustein öffnen, sind gefüllt mit Pfeil ›; reine Anzeigen nur Haarlinie – nie gemischt.
-- Abweichler stehen oben (offen/an vor zu/aus); Unterzeile nur der Raum.
+- Zeilen, Hervorhebung und Reihenfolge: siehe „Listen“. Unterzeile nur der Raum bzw. der Zustand.
 - Sammelaktionen (Alle aus, Alle auf …) als Pillen unten, nur Loxone-Standardbefehle.
-- **Zentral-Audio** ist aufgebaut wie die Musikseite: eine Pille L (61,8 %) zeigt je nach Zustand Play oder Pause (Loxone: Eingang `Tg`), rechts der senkrechte Lautstärkebalken für alle spielenden Zonen (V+/V−, Verhältnis bleibt). Steht eine Zone, ist ihre Lautstärke gesperrt (40 %). Jede Zeile trägt rechts −, Wert, + und Play/Pause als Kreise 44 px in `tile`, dahinter ›; die Unterzeile nennt Titel oder Zustand. Handy hoch: Bedienung in einer zweiten Zeile.
+- **Zentral-Audio** ist aufgebaut wie die Musikseite: eine Pille L (61,8 %) zeigt je nach Zustand Play oder Pause (Loxone: Eingang `Tg`), rechts der senkrechte Lautstärkebalken für alle spielenden Zonen (V+/V−, Verhältnis bleibt). Steht eine Zone, ist ihre Lautstärke gesperrt (40 %). Jede Zeile trägt rechts −, Wert, + und Play/Pause als Kreise 44 px (leicht getönt), dahinter ›; die Unterzeile nennt Titel oder Zustand. Handy hoch: Bedienung in einer zweiten Zeile.
 - **Lautstärkebalken:** Ziehen zählt ab dem aktuellen Wert, ein Tipp allein ändert nichts, eine abgebrochene Geste sendet nichts.
 - **Audio-Widget 1 × 1:** Cover 44 px (`r-s`), Titel in Sora 600 (18 px, im 3 × 3 15 px), Raum 12–13 px, Tasten als Kreise 44 px; keine Lautstärke. Tipp auf die Karte öffnet die Musikseite.
 
@@ -102,14 +135,14 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 
 ## Fläche heißt tippbar
 - Alles Tippbare hat eine Fläche; der Rang zeigt sich an Größe und Deckkraft: Hauptaktion `tile` deckend (aktiv `ink`), Nebenaktion (Kreis 44 px, rechts oben im Kartenkopf) und Chips `tile` 55 %, ohne Umriss.
-- Reine Anzeigen (z. B. Bewässerungszonen) haben keine Fläche, nur eine Haarlinie. „Läuft/aktiv“ zeigt eine leichte Tönung plus Indikator-Quadrat in `dot-*` – nie die dunkle `ink`-Füllung, die ist Bedienelementen vorbehalten.
+- Reine Anzeigen haben keine Fläche, nur eine Haarlinie. „Läuft/aktiv“ zeigt das Symbol in `on` und das Wort in `ink` fett – nie die dunkle `ink`-Füllung, die heißt „gewählt“.
 - Einträge, die eine Ansicht öffnen, sind Bedienelemente und tragen rechts einen Pfeil ›.
 - Keine eigene Logik: Was ein Eintrag kann, bestimmt allein der Loxone-Baustein (Standardbefehle).
 
 ## Bewegung
 
 - Dezent und abschaltbar: alle Dauern sind `anim-*` × `--anim-scale`; „Animationen aus“ in der Config bzw. `prefers-reduced-motion` setzt 0. Neue Animationen hängen an `html.ianim`.
-- **Energiefluss, Aufbau:** Kreis mit 2 bis 6 Knoten (Netz oben), Name 13 px in `ink-2`, Wert 20 px in `ink`; Ringe in `good-txt`/`on`/`crit-txt`, Linien `ink-2` 70 %. Ladestand steht hinter dem Namen des Speichers und wird nie gekürzt. Gruppen tragen am Ring einen Kreis 22 px in `ink` mit Winkel › und öffnen eine eigene Seite (Kopf: Pfad und Gruppenname, Zurück je Ebene). Dort steht statt der Hauswerte die Summe der Gruppe („… gesamt“ bzw. „… liefert“). Bei einem oder mehr als 6 Einträgen Liste: Werte 18 px, reine Anzeigen nur Haarlinie, Gruppen `tile` mit ›, im Querformat zwei Spalten. Fehlt ein Wert, steht „–“, auch in der Summe.
+- **Energiefluss, Aufbau:** Kreis mit 2 bis 6 Knoten (Netz oben), Name 13 px in `ink-2`, Wert 20 px in `ink`; Ringe in `good-txt`/`on`/`crit-txt`, Linien `ink-2` 70 %. Ladestand steht hinter dem Namen des Speichers und wird nie gekürzt. Gruppen tragen am Ring einen Kreis 22 px in `ink` mit Winkel › und öffnen eine eigene Seite (Kopf: Pfad und Gruppenname, Zurück je Ebene). Dort steht statt der Hauswerte die Summe der Gruppe („… gesamt“ bzw. „… liefert“). Bei einem oder mehr als 6 Einträgen Liste (siehe „Listen“). Fehlt ein Wert, steht „–“, auch in der Summe.
 - Energiefluss je Animationsstufe: „Viel“ und „Mittel“ zeigen laufende Punkte (Bewegung = Flussrichtung, also Information), als HTML-Overlay mit `transform`/`opacity`, damit sie auf dem Compositor laufen. „Keine“ zeigt stehende Chevrons in Flussrichtung und Rollenfarbe (2/3/4 Stück bei < 1 / < 2,5 / ≥ 2,5 kW) plus eine einmalige kurze Helligkeitswelle nur bei Richtungs- oder deutlicher Wertänderung. Linien ohne Fluss zeigen nichts.
 - Kachel-Einblendung nur über `opacity` (schwache Panel-Hardware wie Shelly). Tippen: `scale(.97)`. Zoom Kachel → Detail `anim-zoom`.
 

@@ -237,10 +237,10 @@ def gruppe_efm(app, uuid, pfad):
             if n["flow"] == "in":
                 sub.append("liefert")
             rows.append({"id": f"n{i}", "label": n["name"], "sub": " · ".join(sub), "val": watt(n["w"]), "vc": "gr" if n["flow"] else "gr z",
-                         **({"nav": n["nav"]} if n.get("nav") else {"plain": True})})
+                         **({"nav": n["nav"]} if n.get("nav") else {})})
         if len(rows) > 3:   # nicht alle Zeilen sichtbar: Anzahl nennen
             summe["items"][0]["l"] += f" · {len(rows)} Einträge"
-        blocks = [summe, {"k": "mlist", "rows": rows, "fade": len(rows) > 3, "zwei": True}]
+        blocks = [summe, {"k": "mlist", "rows": rows}]
     kopf = {"k": "dhead", "room": " · ".join([_clean(c.get("name")) or "Energiefluss", *e["namen"][:-1]]), "name": name}
     return {"t": "view", "title": name, "route": {"view": "control", "id": uuid, "gruppe": pfad}, "anchor": "bottom",
             "blocks": [kopf, *blocks]}
@@ -425,7 +425,7 @@ def _em2_view(app, uuid: str, c: dict, route: dict) -> dict | None:
     blocks = []
     if kp:
         blocks.append({"k": "kpis", "items": kp[:3]})
-    blocks.append({"k": "mlist", "rows": rows, "head": ["Lasten", f"{n_on} von {len(rows)} frei"], "fade": len(rows) > 3})
+    blocks.append({"k": "mlist", "rows": rows, "head": ["Lasten", f"{n_on} von {len(rows)} frei"]})
     return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}
 
 

@@ -441,7 +441,7 @@
      ohne Wirkung. Was nur weiterfuehrt (nav-Zellen/-Szenen), bleibt bedienbar;
      der Server lehnt Befehle an gesperrte Bausteine ohnehin ab. */
   .panel.gesperrt .srow,.panel.gesperrt .istrow,.panel.gesperrt .psrow,.panel.gesperrt .pchips,
-  .panel.gesperrt .sline,.panel.gesperrt .favs,.panel.gesperrt .scenes .scene:not(.nav),
+  .panel.gesperrt .sline,.panel.gesperrt .favs,.panel.gesperrt .scenes .z-wahl,.panel.gesperrt .lz :is(.mbtn,.mpill,.mtog,.msl),
   .panel.gesperrt .shade,.panel.gesperrt .dimcard:not(.ro),.panel.gesperrt .aedit,
   .panel.gesperrt .alist,.panel.gesperrt .avol,.panel.gesperrt .minput,
   .panel.gesperrt .brow .btn:not(.nav){opacity:.4;pointer-events:none;}

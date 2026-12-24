@@ -127,7 +127,7 @@ def detail_lightcontrollerv2(app, uuid, c, t, route, tab, reihe):
             {"label": "Lichtkreise", "on": tab == "circ", "route": {"view": "control", "id": uuid, "tab": "circ"}}]}
     if circ and tab == "circ":
         route = {"view": "control", "id": uuid, "tab": "circ"}
-        blocks = [tabs, {"k": "mlist", "rows": circ, "fade": len(circ) > 3}]
+        blocks = [tabs, {"k": "mlist", "rows": circ}]
     else:
         if circ:
             n_on = sum(1 for x in circ if x.get("on"))

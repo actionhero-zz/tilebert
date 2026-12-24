@@ -145,7 +145,7 @@ def _steak_view(app, c: dict, route: dict) -> dict:
         tg = app._num(si.get("target"))
         if tg is None:
             tg = app._num(app._state(c, "targetYellow" if i == 0 else "targetGreen"))
-        row = {"id": f"s{i}", "icon": "flame", "label": nm, "on": tv is not None,
+        row = {"id": f"s{i}", "icon": "flame", "label": nm,
                "sub": f"Ziel {app._fmt_num(tg, '%.0f')} °C" if tg is not None else "",
                "val": f"{app._fmt_num(tv, '%.0f')} °C" if tv is not None else "–", "vc": "b"}
         if tg is not None and not re.search(r"[/?#\\]|\.\.", str(si.get("name") or nm)):   # Name muss mit; nicht uebertragbar -> nur Anzeige

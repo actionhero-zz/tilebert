@@ -150,7 +150,7 @@ def detail_radio(app, uuid, c, t, route, tab, reihe):
     # Wie die Lichtszenen: grosse Auswahl-Kacheln 2x2, aktive dunkel.
     cur = next((i["label"] for i in items if i["on"]), "")
     return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",
-            "blocks": ([{"k": "status", "text": cur}] if cur else []) + [{"k": "scenes", "items": items}]}
+            "blocks": ([{"k": "big", "text": cur}] if cur else []) + [{"k": "scenes", "items": items}]}
 
 
 @detail("Pushbutton", rang=8)
@@ -170,7 +170,7 @@ def detail_pushbutton(app, uuid, c, t, route, tab, reihe):
             "id": f"{uuid}:h{i}", "icon": "check" if h.get("ok", True) else "fail",
             "label": _push_day(h["ts"]) + " " + _push_time(h["ts"]),
             "sub": ("erfolgreich" if h.get("ok", True) else "nicht erfolgreich") + " · " + (h.get("src") or "Loxone"),
-            "on": not h.get("ok", True)} for i, h in enumerate(hist)]})
+            "tone": "" if h.get("ok", True) else "crit"} for i, h in enumerate(hist)]})
     else:
         blocks += [{"k": "state", "icon": "switch", "tone": "idle", "text": "Bereit",
                     "sub": "Noch keine Auslösung erfasst"}]

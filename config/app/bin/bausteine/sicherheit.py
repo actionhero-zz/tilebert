@@ -116,6 +116,8 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
         # Nur der Raum (Loxone: window.room = Raum-UUID), sonst der Einbauort
         ent["room"] = (_clean((app.rooms.get(w.get("room")) or {}).get("name")) if w.get("room") else "") \
             or _clean(w.get("installPlace"))
+        if w.get("uuid") in app.controls and w.get("uuid") != uuid:   # Loxone: dorthin springen
+            ent["nav"] = {"view": "control", "id": w["uuid"]}
         items.append(ent)
     # Offene zuerst, dann gekippte, dann der Rest (sonst Loxone-Reihenfolge),
     # in der beim Aufruf gemerkten Reihenfolge (route reihe, aufruf_route):
@@ -129,7 +131,7 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
     # Fenster mit der Etage dahinter - und nur, was offen oder gekippt ist
     sammel = seiten.zentral._fenster_sammel(app, uuid, items)
     if sammel is not None:
-        items = sammel
+        items = [{k: v for k, v in x.items() if k != "nav"} for x in sammel]   # Zeilen kommen und gehen: nur Anzeige
     # Detail-Schema: grosser Wert, Zeile darunter, Fenster als reine Anzeige-Zeilen
     n_open, n_tilt, n_ohne = seiten.zentral._win_counts(app, c, uuid)
     teile = [f"{n} {wort}" for n, wort in ((n_open, "offen"), (n_tilt, "gekippt"), (n_ohne, seiten.zentral.OHNE_MELDUNG)) if n]
@@ -137,7 +139,7 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
     sub = " · ".join(teile[1:] + ([f"{len(items)} Fenster"] if sammel is None else []))
     # val = Zustandswort rechts in der Zeile, vb = hervorgehoben (offen/gekippt)
     rows = [{"id": x["id"], "label": x["label"], "icon": "window", "on": x["on"],
-             "sub": x.get("room", ""), "val": x["val"], "vb": x["on"]} for x in items]
+             "sub": x.get("room", ""), "val": x["val"], "vb": x["on"], **({"nav": x["nav"]} if x.get("nav") else {})} for x in items]
     blocks = [{"k": "big", "text": big}, {"k": "status", "text": sub}]
     if rows:
         blocks.append({"k": "scenes", "items": rows})

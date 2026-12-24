@@ -178,20 +178,9 @@
   .shade.lbl .shb>span{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;}
   .scene.ro{cursor:default;}
   .scene .stx{display:flex;flex-direction:column;gap:2px;min-width:0;}
-  /* Kacheln unter einem grossen Wert (Wecker, Bewaesserung, Zentral): flach, Symbol links */
-  .pantop>.pbig ~ .scenes{grid-auto-rows:minmax(72px,calc((100% - 10px) / 2));}
-  .pantop>.pbig:has(~ .scenes){font-size:clamp(48px,15vw,84px);}
-  .pantop>.pbig ~ .scenes .scene{flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:10px 16px;border-radius:var(--r-l);}
-  .pantop>.pbig ~ .scenes .sico svg{width:24px;height:24px;}
-  .scene .ssub{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .scene .ssub:empty{display:none;}
   .scene .sico svg.sli{margin:0;}
-  .scene.on .ssub{color:inherit;opacity:.75;}
   /* Protokoll: Zeilen mit Zeit links, neueste oben */
-  .dlog{flex:1 1 0;min-height:0;align-self:stretch;overflow-y:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;}
-  .dlog>div{flex:none;}
-  .dlog>div{background:var(--tile);border-radius:var(--r-m);padding:10px 14px;display:flex;gap:14px;font-size:15px;align-items:baseline;}
-  .dlog b{font-family:var(--font-num,"Sora",sans-serif);font-weight:600;font-size:15px;min-width:52px;white-space:nowrap;color:var(--muted);}
   /* Energie: Radial gross, Kennzahlen darunter */
   .grid.panel .pantop>.epane-detail{flex:1 1 auto;min-height:0;width:100%;margin:0;}
   .grid.panel .pantop>.epane-detail .epane{height:100%;}
@@ -243,9 +232,9 @@
   .aedays .btn.on{background:var(--ink);color:var(--tile);} .aedays .btn.ro{opacity:.4;}
   /* Mehr Kontrast (Config): Kacheln und Knoepfe heben sich mit weichem Schatten
      von der Karte ab. Aus = flach (spart Rechenleistung auf schwachen Panels). */
-  html[data-contrast="1"] .tile,html[data-contrast="1"] .scene:not(.on),html[data-contrast="1"] .brow .btn:not(.on),
+  html[data-contrast="1"] .tile,html[data-contrast="1"] .lz:is(.z-wahl,.z-auf):not(.z-wahl.on),html[data-contrast="1"] .brow .btn:not(.on),
   html[data-contrast="1"] .sbar:not(.on):not(.pos),html[data-contrast="1"] .aedays .btn:not(.on),html[data-contrast="1"] .aecol .btn,
-  html[data-contrast="1"] .avol .btn,html[data-contrast="1"] .kpis>div,html[data-contrast="1"] .dlog>div,
+  html[data-contrast="1"] .avol .btn,html[data-contrast="1"] .kpis>div,
   html[data-contrast="1"] .pinkey:not(.ok),html[data-contrast="1"] .pinx{
     box-shadow:0 1px 2px rgba(0,0,0,.10),0 4px 12px rgba(0,0,0,.10);}
   /* Kleines Piktogramm ueber dem grossen Wert (der Wert ist die Hauptsache) */
@@ -255,29 +244,19 @@
   .grid.panel .status,.grid.panel .sltx{font-size:18px;}
   .grid.panel .ptitle{font-family:var(--font-num,"Sora",var(--font,"Manrope",sans-serif));font-size:22px;font-weight:600;}
   .grid.panel .ptitle .psub{font-family:var(--font,"Manrope",sans-serif);font-size:18px;font-weight:400;}
-  .grid.panel.anchorbot .pantop>.scenes,.grid.panel.anchorbot .pantop>.dimcard{flex:1 1 auto;min-height:0;align-self:stretch;}
-  .grid.panel.anchorbot .pantop:has(.scenes),.grid.panel.anchorbot .pantop:has(.shade),.grid.panel.anchorbot .pantop:has(.dimcard){justify-content:flex-start;}
+  .grid.panel.anchorbot .pantop>.dimcard{flex:1 1 auto;min-height:0;align-self:stretch;}
+  .grid.panel.anchorbot .pantop:has(.shade),.grid.panel.anchorbot .pantop:has(.dimcard){justify-content:flex-start;}
   /* Szenen/Beschattung/Dimmer scrollen bzw. passen sich INNEN an -> hier darf
      .pantop schrumpfen (sonst wuchs das 2x2-Szenenraster seit #81 ueber den Schirm). */
-  .grid.panel.anchorbot .pantop:has(>.scenes),.grid.panel.anchorbot .pantop:has(>.shade),.grid.panel.anchorbot .pantop:has(>.dimcard),
+  .grid.panel.anchorbot .pantop:has(>.shade),.grid.panel.anchorbot .pantop:has(>.dimcard),
   .grid.panel.anchorbot .pantop:has(>.epane-detail),.grid.panel .pantop:has(>.epane-detail),
-  .grid.panel .pantop:has(>.video),
-  .grid.panel .pantop:has(>.dlog){flex:1 1 0;min-height:0;}   /* Kamerabild passt in die Seite (kein Scrollen) */
+  .grid.panel .pantop:has(>.video){flex:1 1 0;min-height:0;}   /* Kamerabild passt in die Seite (kein Scrollen) */
   .grid.panel .pantop>.epane-detail{overflow:hidden;}
   /* Breite Detailseite: Worte (Status wie "Kein Alarm") kleiner als Zahlen -
      ueber die volle Breite wirken sie sonst wie Plakatschrift */
   .grid.panel.wide .pbig.word,.grid.panel.wide .dstate .pbig.word{font-size:clamp(44px,6.5vw,76px);}
   /* Listen (offene Fenster, Meldungen) auf breiter Seite zweispaltig */
   .grid.panel.wide .alist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:none;align-content:start;}
-  /* Lichtszenen 2x2 (weitere Seiten per Wischen) */
-  .scenes{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:calc((100% - 10px) / 2);gap:10px;
-    overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;will-change:scroll-position;
-    overflow-y:auto;scroll-snap-type:y mandatory;}
-  .scene{background:var(--tile);border-radius:var(--r-l);padding:16px;display:flex;flex-direction:column;justify-content:space-between;
-    color:var(--ink);cursor:pointer;scroll-snap-align:start;min-height:0;touch-action:pan-y;}
-  .scene .sico svg{width:32px;height:32px;}
-  .scene b{font-family:var(--font-num,"Sora",var(--font,"Manrope",sans-serif));font-weight:600;font-size:20px;line-height:1.15;}
-  .scene.on{background:var(--ink);color:var(--tile);}
   /* Beschattung: hoch / Stellung / runter */
   .shade,.istrow{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:14px;flex-shrink:0;min-width:0;}
   .sbar{flex:none;width:var(--pill-m,44px);height:var(--pill-m,44px);min-height:0;background:var(--tile);border-radius:var(--radius-control,50%);display:grid;place-items:center;color:var(--ink);cursor:pointer;}
@@ -312,8 +291,6 @@
   .brow.act .btn.on{background:var(--ink);color:var(--tile);}   /* aktueller Zustand (Ein/Aus, Modus) */
   /* Rueckmeldung: sofort gedrueckt, "gesendet" pulsiert bis zur Bestaetigung */
   .btn:active,.sbar:active,.tile:active,.ub:active,.tapbtn:active{transform:scale(.96);opacity:.85;transition:none;}
-  /* Szenen: beim Scrollen liegt der Finger auf einer Szene -> kein Skalieren (sonst ruckelt das Scrollen), nur leicht abdunkeln */
-  .scene:active{opacity:.85;}
   .sent{animation:sentPulse .9s ease-in-out infinite !important;}
   @keyframes sentPulse{0%,100%{opacity:1;}50%{opacity:.55;}}
   .tile .name,.pbig,.saver .sv-time,.svw-clock .t,.sv-wx .now .t,.cpval,.fp-now .t{

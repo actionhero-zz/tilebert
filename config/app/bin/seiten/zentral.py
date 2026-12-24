@@ -103,7 +103,7 @@ def _zentral_stand_da(app, c: dict) -> bool:
     kommen in mehreren Tabellen, ein Mitglied ohne Wert stuende sonst fest
     hinter einem, das schon einen hat. Mitglieder ohne den State melden nie
     einen Wert und zaehlen nicht."""
-    name = app._ZENTRAL_STATE.get(c.get("type"))
+    name = "position" if c.get("type") == "CentralJalousie" else app._ZENTRAL_STATE.get(c.get("type"))
     mit = [app.controls[mu] for mu in _zentral_mitglieder(app, c)
            if (app.controls[mu].get("states") or {}).get(name)]
     return bool(name) and bool(mit) and all(app._state(m, name) is not None for m in mit)
@@ -120,8 +120,14 @@ def alarm_wird_scharf(app, c: dict) -> bool:
 def _zentral_reihe(app, c: dict) -> list[str] | None:
     """Reihenfolge der Seite eines Zentral-Bausteins: die Mitglieder, die
     an sind, zuerst (wie bisher beim Live-Sort), sonst und untereinander
-    wie in der Struktur. None fuer Zentralen ohne "an" (Strukturfolge)."""
+    wie in der Struktur. Jalousien: die kleinere Gruppe (offen oder nicht)
+    zuerst. None fuer Zentralen ohne "an" (Strukturfolge)."""
     t = c.get("type")
+    if t == "CentralJalousie":
+        mit = _zentral_mitglieder(app, c)
+        offen = [mu for mu in mit if _jal_offen(app, mu)]
+        erst = len(offen) * 2 <= len(mit)
+        return sorted(mit, key=lambda mu: (mu in offen) != erst)
     if t not in app._ZENTRAL_STATE:
         return None
     return sorted(_zentral_mitglieder(app, c), key=lambda mu: not _zentral_mitglied_an(app, t, mu))
@@ -244,13 +250,9 @@ def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dic
         cells = [{"label": "Alle an", "cmd": {"uuid": c.get("uuidAction") or gid, "cmd": "on"}},
                  {"label": "Alle aus", "cmd": {"uuid": gid, "cmd": "__central/lightoff"}}]
     elif t == "CentralJalousie":
-        opn = sum(1 for u in uuids if _jal_offen(app, u))
         summary = _jal_summe(app, uuids) or "–"
-        # Abweichler (die kleinere Gruppe) zuerst, nur Reihenfolge der Anzeige
-        closed = len(uuids) - opn
-        first_open = opn <= closed
-        for x in items:
-            x["_o"] = _jal_offen(app, x["id"])
+        for x in items:   # hervorgehoben wird, was die Zustandszeile zaehlt: offen
+            x["on"] = _jal_offen(app, x["id"])
         cells = [{"label": "Alle auf", "cmd": {"uuid": gid, "cmd": "__central/up"}},
                  {"label": "Beschatten", "cmd": {"uuid": gid, "cmd": "__central/shade"}},
                  {"label": "Automatik", "cmd": {"uuid": gid, "cmd": "__central/auto"}},
@@ -259,14 +261,10 @@ def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dic
         return _central_list(app, gid, c, uuids, items, its, route)
     else:
         return None
-    if t == "CentralJalousie":
-        items.sort(key=lambda x: x.get("_o") != first_open)
-        for x in items:
-            x.pop("_o", None)
-    # Licht/Audio/Tor/Fenster/Alarm: die Folge ist oben schon "aktive
+    # Licht/Jalousie/Audio/Tor/Fenster/Alarm: die Folge ist oben schon "aktive
     # zuerst" (gemerkt beim Aufruf), hier nicht mehr live sortieren.
     blocks = [{"k": "dhead", "room": "Zentral", "name": _clean(c.get("name"))},
-              {"k": "big", "text": summary},
+              {"k": "big", "text": summary, "line": True, "extra": f"{len(items)} Lichter" if t == "CentralLightController" and len(items) > 1 else ""},
               {"k": "scenes", "items": items},
               {"k": "row", "act": True, "cells": cells}]
     return {"t": "view", "title": _clean(c.get("name")), "tab": "zentral", "route": route,
@@ -349,7 +347,7 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
         blocks.append({"k": "avol", "vol": {"value": round(sum(laut) / len(laut)), "min": 0, "max": 100,
                                              "cmd": {"uuid": gid, "tmpl": "__central/vol/{d}"}, **({} if n else {"lock": True})}})
     if rows:   # ohne Mitglieder keine Liste und keine Sammeltasten
-        blocks += [{"k": "mlist", "rows": rows, "fade": len(rows) > 3}, {"k": "row", "act": True, "cells": cells}]
+        blocks += [{"k": "mlist", "rows": rows}, {"k": "row", "act": True, "cells": cells}]
     v = {"t": "view", "title": _clean(c.get("name")), "tab": "zentral", "route": route,
          "anchor": "bottom", "blocks": blocks}
     if gid in miniserver.sec_uuids(app):

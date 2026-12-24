@@ -739,7 +739,6 @@ def _ccus_view(app, c: dict, route: dict) -> dict:
     mode = int(app._num(app._state(c, "mode"), -1))
     dh, dc = app._num(app._state(c, "demandHeat"), 0), app._num(app._state(c, "demandCool"), 0)
     rooms = _klima_einheiten(app, c)
-    rooms.sort(key=lambda e: not e["demand"])
     rows, temps = [], []
     for r in rooms:
         ru = r.get("uuid") if isinstance(r, dict) else None
@@ -756,12 +755,12 @@ def _ccus_view(app, c: dict, route: dict) -> dict:
                "sub": (f"Ist {app._fmt_num(ta, '%.1f')} °C" if ta is not None else ""), "nav": {"view": "control", "id": ru}}
         if sv is not None:
             cmd = "setComfortTemperatureCool" if key == "comfortTemperatureCool" else "setComfortTemperature"
-            row["val"] = f"Soll {app._fmt_num(sv, '%.1f')}°"
+            row["val"] = f"{app._fmt_num(sv, '%.1f')}°"   # Sollwert: −/+ stehen direkt daneben
             row["vc"] = "b"
             row["btns"] = [{"icon": "minus", "label": "Soll −0,5", "cmd": {"uuid": rc.get("uuidAction") or ru, "cmd": f"{cmd}/{sv - 0.5:.1f}"}},
                            {"icon": "plus", "label": "Soll +0,5", "cmd": {"uuid": rc.get("uuidAction") or ru, "cmd": f"{cmd}/{sv + 0.5:.1f}"}}]
             row.pop("nav")
-        row["sub"] = " · ".join(x for x in ("Mit Anforderung" if r["demand"] else "Ohne Anforderung", row["sub"]) if x)
+        row["sub"] = " · ".join(x for x in (row["sub"], "Mit Anforderung" if r["demand"] else "Ohne Anforderung") if x)
         # Navigation bleibt neben den Sollwert-Tasten erreichbar.
         row["nav"] = {"view": "control", "id": ru}
         rows.append(row)
@@ -780,7 +779,7 @@ def _ccus_view(app, c: dict, route: dict) -> dict:
     blocks = [{"k": "ist", "text": f"{app._fmt_num(ist, '%.1f')} °C" if ist is not None else state, **({"tone": tone} if tone else {})},
               {"k": "mline", "text": " · ".join(bits)}]
     if rows:
-        blocks.append({"k": "mlist", "rows": rows, "fade": len(rows) > 2})
+        blocks.append({"k": "mlist", "rows": rows})
     ci = int(app._num((c.get("details") or {}).get("connectedInputs"), 0) or 0)
     if not (ci & 1):   # Doku: details.connectedInputs Bit 0 = Modus per Logik -> dann nicht stellbar
         blocks.append({"k": "mseg", "items": [{"label": nm, "on": mode == m, "cmd": {"uuid": ua, "cmd": f"setMode/{m}"}}

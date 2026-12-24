@@ -88,7 +88,7 @@ def _irr_view(app, uuid: str, c: dict, route: dict) -> dict:
         extra = f"{app._fmt_num(ep, '%.1f mm')} Regen erwartet"
     blocks = [{"k": "big", "text": big, "line": True, "extra": extra}]
     if rows:
-        blocks.append({"k": "mlist", "rows": rows, "fade": len(rows) > 3})
+        blocks.append({"k": "mlist", "rows": rows})
     blocks.append({"k": "row", "act": True, "cells": [
         {"label": "Trotz Regen starten" if rain else "Alle starten", "cmd": {"uuid": ua, "cmd": "startForce" if rain else "start"}},
         {"label": "Alle stoppen", "on": cz != -1, "cmd": {"uuid": ua, "cmd": "stop"}}]})
