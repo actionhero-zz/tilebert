@@ -47,7 +47,9 @@ def detail_alarmclock(app, uuid, c, t, route, tab, reihe):
                 {"label": "Aus", "cmd": {"uuid": ua, "cmd": "dismiss"}}]}]}
 
     def _sub(e):
-        return " · ".join(x for x in (e["name"], e["repeat"]) if x)   # Ein/Aus zeigt der Schalter
+        # Tage zuerst, der Name nur, wenn er mehr sagt als "Wecker"; Ein/Aus zeigt der Schalter
+        name = "" if e["name"].lower() in ("wecker", "weckzeit", "täglicher alarm") and e["repeat"] else e["name"]
+        return " · ".join(x for x in (e["repeat"], name) if x)
     # Je Wecker eine Zeile: Schalter = ein/aus (entryList/put mit isActive),
     # Antippen der Zeile oeffnet "Weckzeit stellen". Anlegen/Loeschen gibt es nicht.
     items = [{"id": f"{uuid}:{e['id']}", "label": e["hm"], "sub": _sub(e),

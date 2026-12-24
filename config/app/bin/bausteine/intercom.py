@@ -73,14 +73,13 @@ def _bell_events(app, c: dict) -> list:
 def _intercom_hist(app, uuid: str, c: dict) -> dict:
     """Klingelhistorie: Loxone fuehrt in lastBellEvents die unbeantworteten Klingeln."""
     ev = _bell_events(app, c)[:20]
-    rows = [{"id": f"b{i}", "icon": "person", "label": app._when(d),
-             "val": "verpasst", "vc": "b"} for i, d in enumerate(ev)]   # Loxone liefert nur unbeantwortete
+    rows = [{"t": app._when(d), "text": "Verpasst"} for d in ev]   # Loxone liefert nur unbeantwortete
     subs = c.get("subControls") or {}
     cells = [{"label": "Live-Bild", "nav": {"view": "control", "id": uuid}}]
     cells += [{"label": _clean(sc.get("name")), "cmd": {"uuid": sc.get("uuidAction"), "cmd": "pulse"}}
               for sc in list(subs.values())[:2]]
-    blocks = [{"k": "mlist", "rows": rows, "head": ["Klingelhistorie", f"{len(ev)} Einträge"]}
-              if rows else {"k": "status", "text": "Keine verpassten Klingeln"},
+    blocks = [*([{"k": "big", "text": f"{len(ev)} verpasst", "line": True, "extra": "Klingelhistorie"}, {"k": "log", "rows": rows}]
+                if rows else [{"k": "status", "text": "Keine verpassten Klingeln"}]),
               {"k": "row", "act": True, "cells": cells}]
     return {"t": "view", "title": _clean(c.get("name")), "anchor": "bottom",
             "route": {"view": "control", "id": uuid, "tab": "hist"}, "blocks": blocks}

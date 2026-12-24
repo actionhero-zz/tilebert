@@ -52,7 +52,7 @@ log = logging.getLogger("loxpanel.webvisu")
 # kennt sie nicht). Bei jedem Release-Bump hier mitziehen - einziger
 # zuverlaessiger Weg zu pruefen, ob ein Update den Container tatsaechlich neu
 # gebaut hat (z.B. bei einem haengenden Docker-Build-Cache).
-APP_VERSION = "0.21.30"
+APP_VERSION = "0.21.31"
 _BG_MAX_BYTES = 12 * 1024 * 1024
 _BG_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
@@ -146,21 +146,21 @@ DEVICE_MODELS = {
                       "LAN/PoE: feste IP-Adresse im Router vergeben (für ADB)."]},
     "tablet": {"label": "Android-Tablet (7–10″)", "os": "android", "defaults": _D_WALL, "defaults_sensor": {"nightDim": 70, "prox": True, "autoBright": True, "brightMin": 20, "brightMax": 100}, "defaults_browser": {"nightDim": 60, "sound": {**_SND_WALL, "notify": False}}, "scale": "auto", "wake": True, "panes": 2,
                "tips": ["Querformat, Panel-Format „Zwei Hälften“; Zoom „Automatisch“ füllt den Schirm.",
-                        "Mit TbViewer lassen sich Display und Helligkeit steuern; die App startet nach einem Neustart nicht von selbst. Ohne sie hält die Seite den Schirm wach, bis die Leerlaufzeit abläuft.",
-                        "Hochkant zeigt das Tablet nur eine Hälfte; unter 600 px Breite greift der Handy-Modus."]},
+                        "TbViewer steuert Display und Helligkeit. Nach einem Neustart des Tablets musst du die App selbst öffnen.",
+                        "Hochkant zeigt das Tablet nur eine Hälfte."]},
     "ipad": {"label": "iPad / iPad mini", "os": "browser", "defaults": {"nightDim": 60, "sound": {**_SND_WALL, "notify": False}}, "scale": "auto", "wake": True, "panes": 2,
-             "tips": ["Safari: Teilen → „Zum Home-Bildschirm“. Startet ohne Adressleiste als Vollbild-App (Start-Adresse mit ?device=…).",
-                      "Querformat, Panel-Format „Zwei Hälften“; Zoom „Automatisch“ füllt den Schirm (iPad mini ≈ 118 %).",
-                      "Die Seite hält den Schirm wach bis zur Leerlaufzeit (Panel → Aussehen); danach greift die iOS-Sperre.",
-                      "Für Wandbetrieb: Einstellungen → Bedienungshilfen → Geführter Zugriff (App fixieren), Automatische Sperre nach Wunsch.",
-                      "Ton (Klingel) erst nach einmaligem Antippen: iOS gibt Audio nur nach Berührung frei."]},
+             "tips": ["Safari: Teilen → „Zum Home-Bildschirm“, dann startet tilebert als Vollbild-App.",
+                      "Querformat, Panel-Format „Zwei Hälften“.",
+                      "Der Schirm bleibt bis zur Leerlaufzeit wach (Panel → Aussehen), danach sperrt iOS.",
+                      "An der Wand: Einstellungen → Bedienungshilfen → Geführter Zugriff hält die App fest.",
+                      "Tippe nach jedem Laden einmal aufs Display, sonst bleibt die Klingel stumm."]},
     "phone": {"label": "Smartphone", "os": "browser", "scale": "off", "panes": 1,
               "defaults": {"nightDim": 0, "sound": _SND_PERSONAL},
               "tips": ["Als App installieren: iPhone Safari → Teilen → „Zum Home-Bildschirm“, Android Chrome → Menü → „App installieren“.",
-                       "Panel-Format „Hochkant“ (Tabs unten, volle Höhe); hochkant greift der Handy-Modus auch automatisch."]},
+                       "Panel-Format „Hochkant“."]},
     "other": {"label": "Anderes Gerät / PC-Browser", "os": "browser", "scale": "off",
               "defaults": {"nightDim": 0, "sound": _SND_PERSONAL},
-              "tips": ["Die Fenstergröße bestimmt das Format; Zoom bei Bedarf manuell setzen."]},
+              "tips": ["Die Fenstergröße bestimmt das Format."]},
 }
 # Skalierung je Geraet: "off" | "auto" | Faktor. Die Panel-Seite rechnet mit festen
 # 240er Kacheln (2 Panels = 960x480); auf groesseren Schirmen (7"-Tablet,

@@ -135,4 +135,4 @@ class JalousieAdapter(ControlAdapter):
         if p is None:
             return {"on": False, "label": "–", "pct": None}
         pct = round(p * 100)
-        return {"on": p > 0.02, "label": ("Offen" if pct <= 0 else f"{pct}% zu"), "pct": pct}
+        return {"on": p > 0.02, "label": ("Offen" if pct <= 0 else "Geschlossen" if pct >= 100 else f"{pct} % zu"), "pct": pct}

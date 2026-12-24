@@ -473,8 +473,12 @@ def _view_control(app, uuid: str, rng: str | None = None, chart: bool = False,
         v["gesperrt"] = sperre
         bl = v.get("blocks")
         if isinstance(bl, list):
-            i = next((n for n, b in enumerate(bl) if b.get("k") not in ("hero", "cover", "video")), len(bl))
-            bl.insert(i, {"k": "status", "text": sperre})
+            bereit = next((b for b in bl if b.get("k") == "big" and b.get("line") and b.get("text") == "Bereit"), None)
+            if bereit and sperre.startswith("Gesperrt "):   # "Bereit" waere falsch: die Sperre ist der Zustand
+                bereit.update(text="Gesperrt", extra=sperre[9:])
+            else:
+                i = next((n for n, b in enumerate(bl) if b.get("k") not in ("hero", "cover", "video")), len(bl))
+                bl.insert(i, {"k": "status", "text": sperre})
     # Verlaufs-Diagramme unter die Detailseite haengen, wenn der Baustein eine
     # Aufzeichnung hat. Nur bei Block-Seiten; die Route traegt dann den Zeitraum.
     if (c.get("statistic") or c.get("statisticV2")) and isinstance(v.get("blocks"), list):

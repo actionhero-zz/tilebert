@@ -232,6 +232,26 @@ function back(){
   showSaver(); renderTabs();
 }
 
+// Zurueck-Pfeil: ein Tipp geht sofort eine Ebene zurueck, ein zweiter innerhalb von 400 ms direkt zum Dashboard.
+// Danach nimmt das Dashboard kurz keinen Tipp an, sonst traefe der letzte Tipp eine Kachel, die gerade erst erschienen ist.
+const ZUR_MS=400, DASH_RUHE=500;
+let _zurT=0, _zurAuf=false, _dashRuhe=0;
+function zurueckTipp(ev){
+  if(document.querySelector('.spotask[open]')){ _zurT=0; back(); return; }
+  const t=ev.timeStamp||performance.now(), zwei=_zurT&&t-_zurT<ZUR_MS; _zurT=t;
+  if(zwei&&stack.length>1&&!_weckt.size) zumDashboard(); else back();   // laeuft ein Wecker, bleiben Schlummern und Aus sichtbar
+  if(saverOn()){ _zurT=0; _dashRuhe=performance.now()+DASH_RUHE; } }
+function zumDashboard(){
+  closeSheets();
+  stack=stack[0].view==='saver' ? ((_saverPrevStack&&_saverPrevStack.length)?_saverPrevStack:[{view:'tab',tab:tabsCfg[0]||'favoriten'}]) : [stack[0]];
+  _saverPrevStack=null; _crumbs.length=stack.length; _zoomRects.length=0; _scrollRestore=null;
+  send({t:'nav',route:stack[stack.length-1]}); showSaver(); renderTabs(); }
+let _dashAuf=false;   // Aufsetzen geschluckt: der zugehoerige Klick auch, selbst wenn die Ruhe inzwischen um ist
+['pointerdown','click'].forEach(n=>document.addEventListener(n,ev=>{ const auf=n==='pointerdown', zu=performance.now()<_dashRuhe||(!auf&&_dashAuf); _dashAuf=auf&&zu; if(zu&&ev.target.closest&&ev.target.closest('#saver')){ ev.stopImmediatePropagation(); ev.preventDefault(); } },true));
+// An der Leiste gebunden: der erste Tipp zeichnet sie neu, ein Klick auf den ersetzten Pfeil ginge sonst verloren
+el('tabs').addEventListener('pointerdown',ev=>{ _zurAuf=!!ev.target.closest('#tabback'); });
+el('tabs').addEventListener('click',ev=>{ if((ev.target.closest('#tabback')||(_zurAuf&&ev.target===el('tabs')))&&!justLeftSaver()) zurueckTipp(ev); _zurAuf=false; });
+
 let pendingSecure=null;
 function askPin(cb,msg){
   const s=document.querySelector('.screen'); let ov=s.querySelector('.pinov'); if(ov)ov.remove();

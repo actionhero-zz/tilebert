@@ -168,7 +168,7 @@ async function tbLoad(p,k){
     // vorbefuellter Tab ohne eigene Belegung: nicht leer bearbeiten lassen (wuerde die Vorbefuellung ersetzen)
     if(!own&&(tbType(k)!=='free'||k==='favoriten')) tbLoadErr[k]=true;
     else { tbEff[k]=(own||[]).map(it=>Object.assign({},it));
-      snack(T('Die Belegung aus Loxone konnte nicht geladen werden. Angezeigt wird der gespeicherte Stand.'),null,5000); } }
+      snack(T('Die Belegung aus Loxone ließ sich nicht laden. Du siehst den gespeicherten Stand.'),null,5000); } }
   if(PANELS[cur]===p && tbTab===k) renderTabEditor();
 }
 function tbCommit(p,merge){ const k=tbTab, now=JSON.stringify(tbEff[k]||[]), t=Date.now();
@@ -260,7 +260,7 @@ function sbListHTML(ids, o){
       (!n&&nc?leerHtml(T('Noch keine Bausteine.'),'',false,'sbempty'):'')+chips+
       '<button type="button" class="tbchip add sbadd"'+(full||!nc?' disabled':'')+(full?' title="'+esc(why)+'"':'')+'><span class="tbtx"><b>+ '+T('Baustein hinzufügen')+'</b><small class="sbcnt">'+n+'/'+max+'</small></span></button>'+
     '</div>'+
-    (!nc?'<div class="hintp">'+T('Keine passenden Bausteine in der Anlage. Nötig sind z. B. Fensterüberwachung, Alarmanlage, Rauchmelder, Briefkasten oder Statusbaustein.')+'</div>'
+    (!nc?'<div class="hintp">'+T('Keine passenden Bausteine gefunden. Möglich sind z. B. Fensterüberwachung, Alarmanlage oder Rauchmelder.')+'</div>'
       :full?'<div class="hintp">'+why+'</div>':'')+
     (o.icons&&si>=0?sbDetHTML(ids, si, o):'')+
     '</div>';
@@ -269,7 +269,7 @@ function sbListHTML(ids, o){
 function sbDetHTML(ids, si, o){
   const u=ids[si], c=sbCtl(u), n=ids.length, pid=o.id+'DetN';
   if(!c) return '<div class="sbdet gone" role="group" aria-labelledby="'+pid+'"><div class="sbdhd"><span class="sbdico" aria-hidden="true"><span class="sbq">?</span></span>'+
-    '<div class="sbdtx"><b id="'+pid+'">'+T('Baustein nicht mehr vorhanden')+'</b><small>'+T('In Loxone gelöscht. Die Leiste überspringt ihn. Mit ✕ entfernen.')+'</small></div></div></div>';
+    '<div class="sbdtx"><b id="'+pid+'">'+T('Baustein nicht mehr vorhanden')+'</b><small>'+T('In Loxone gelöscht. Mit ✕ entfernen.')+'</small></div></div></div>';
   const ic=(o.ics||{})[u], md=((o.show||{})[u]||{}).mode||'icon', open=o.icoFor===u;
   return '<div class="sbdet" role="group" aria-labelledby="'+pid+'">'+
     '<div class="sbdhd"><span class="sbdico" aria-hidden="true"><span class="tbico">'+barIcoHtml(c,ic)+'</span></span>'+
@@ -303,8 +303,8 @@ function sbListBind(box, o){
     sbSel[bid]=l0[i]; if(o.onSel) o.onSel(l0[i]); o.redraw({focus:'.sbchip.on'}); });
   const add=box.querySelector('.sbadd'); if(add) add.onclick=()=>{ const cur0=o.get();
     ctlPick({title:T('Baustein hinzufügen'), ctx:o.ctx, list:stCands(), chip:c=>ST_CHIP[c.type], chipOrder:ST_CHIPS, tlabel:c=>(ST_CHIP[c.type]||[])[1],
-      hint:T('Zeigt Fenster, Alarm, Rauch/Wasser, Briefkasten, Status, Präsenz, Notruf und Türklingel.'),
-      empty:T('Keine passenden Bausteine in der Anlage. Nötig sind z. B. Fensterüberwachung, Alarmanlage, Rauchmelder, Briefkasten oder Statusbaustein.'),
+      hint:'',
+      empty:T('Keine passenden Bausteine gefunden. Möglich sind z. B. Fensterüberwachung, Alarmanlage oder Rauchmelder.'),
       max:o.max, sel:cur0, onOk:ids=>{ if(!ids.length) return; sbSel[bid]=ids[0]; if(o.onSel) o.onSel(ids[0]); o.set(cur0.concat(ids), {focus:'.sbadd'});
         const ch=document.querySelector('#'+bid+' .sbchip.on'); if(ch){ ch.classList.add('sortfl'); setTimeout(()=>ch.classList.remove('sortfl'),800); } } }); };
 }
@@ -679,7 +679,7 @@ function renderDashProps(p){
       '<div class="hint">'+(two?T('Zwei Hälften'):T('Eine Hälfte'))+'</div>'+
       // Zugehoeriger Schalter: steht unter dem Bedienelement, ohne eigene Ueberschrift
       '<label class="chk mt12"><input type="checkbox" id="dStd" aria-describedby="dStdHint"'+(sv.std?' checked':'')+((sv.items||[]).length?'':' disabled')+'> <span>'+T('Als Standard für neue Panels verwenden')+'</span></label>'+
-      '<div class="hint" id="dStdHint">'+((sv.items||[]).length?T('Neue Panels starten mit diesem Dashboard. Nur ein Dashboard kann Standard sein.'):T('Ziehe zuerst Widgets ins Dashboard.'))+
+      '<div class="hint" id="dStdHint">'+((sv.items||[]).length?T('Es kann nur ein Standard-Dashboard geben.'):T('Ziehe zuerst Widgets ins Dashboard.'))+
         (()=>{ const o=dashStdId(); return (o&&o!==cur)?' '+T('Derzeit Standard:')+' „'+esc((PANELS[o]||{}).title||o)+'“.':''; })()+'</div></div>'+
     // Dashboard schliessen: ✕-Knopf als eigene Haekchenzeile, darunter "Wischen" als 2×2-Richtungswahl (Datenformat exit unveraendert)
     (()=>{ const it=([k,l,ar])=>'<label class="apit"><input type="checkbox" data-exit="'+k+'"'+(k==='x'?' aria-label="'+esc(T('Schließen-Knopf oben rechts'))+'"':'')+(ex.indexOf(k)>=0?' checked':'')+'><span class="apdir">'+(ar?'<i aria-hidden="true">'+ar+'</i>':'')+esc(T(l))+'</span></label>';
@@ -688,7 +688,7 @@ function renderDashProps(p){
         '<div class="apgrid" role="group" aria-labelledby="dSwLbl">'+SV_EXITS.slice(1).map(it).join('')+'</div>'+
         '<div class="hint">'+T('Ohne Haken schließt nur ein Tipp auf eine freie Stelle.')+'</div></div>'; })()+
     '<div class="field damb" role="group" aria-labelledby="dAmbLbl"><span class="lbl" id="dAmbLbl">'+T('Farbstimmung')+'</span>'+
-      '<p class="fhelp">'+T('„Nach Tageslicht“: morgens leicht hell, mittags hell, abends dunkler, nachts dunkel (Sonnenzeiten vom Miniserver). „Nach Außentemperatur“: kalt blau, mild grün, warm gelb, heiß orange bis rot; ohne Wetterdaten bleiben die Design-Farben. „Eigenes Bild“ zeigt ein hochgeladenes Foto als Hintergrund.')+'</p>'+
+      '<p class="fhelp">'+T('„Nach Außentemperatur“: kalt blau, mild grün, warm gelb, heiß rot. Ohne Wetterdaten gelten die Design-Farben.')+'</p>'+
       [['ambBg',T('Hintergrund')],['ambClock',T('Uhrzeit')]].map(([k,l])=>
         '<div class="dambrow"><label for="dAmb_'+k+'">'+l+'</label><select id="dAmb_'+k+'" data-amb="'+k+'">'+
         [['',T('Design-Farben')],['light',T('Nach Tageslicht')],['temp',T('Nach Außentemperatur')]].concat(k==='ambBg'?[['image',T('Eigenes Bild')]]:[]).map(([v,t])=>
@@ -696,7 +696,7 @@ function renderDashProps(p){
       ((p.ui||{}).ambBg==='image'?'<div class="dbgimg" id="dBgImg"><span class="dbgthumb" id="dBgThumb" aria-hidden="true"></span>'+
         '<button type="button" class="minibtn" id="dBgPick" data-live="1">'+T('Bild wählen …')+'</button><input type="file" id="dBgFile" accept="image/jpeg,image/png,image/webp" hidden data-live="1" tabindex="-1">'+
         rmBtn('id="dBgDel" data-live="1" hidden','',false,T('Hintergrundbild entfernen'))+'</div>'+
-        '<div class="hint">'+T('JPG, PNG oder WebP, höchstens 12 MB. Wird sofort hochgeladen. Querformat passt am besten.')+'</div>':'')+'</div>'+
+        '<div class="hint">'+T('JPG, PNG oder WebP, höchstens 12 MB, am besten quer. Wird sofort hochgeladen.')+'</div>':'')+'</div>'+
     // Statusleiste: Unterabschnitt im Faltblock, volle Breite, standardmaessig zu; Schalter als erste Zeile im Inhalt
     '<div class="field dbar dbarbox'+(dBarBox?' open':'')+'"><button type="button" class="dbarhd" id="dBarHd" aria-expanded="'+(dBarBox?'true':'false')+'" aria-controls="dBarBody">'+
       '<span>'+T('Statusleiste')+'<small>'+(barOn?(sv.bar||[]).length+'/6':T('aus'))+'</small></span>'+
@@ -707,10 +707,10 @@ function renderDashProps(p){
         const u=dBarIcoFor, c=u&&(sv.bar||[]).indexOf(u)>=0&&sbCtl(u); if(!c) return '';
         const tb=(k,l)=>'<span class="itab'+(dBarIcoTab===k?' on':'')+'" data-bsrc="'+k+'">'+l+'</span>';
         return '<div id="dBarIcoPick" class="tbicopick sbpick">'+
-          (stIsText(c)?'<label class="chk" title="'+esc(T('Loxone-Statussymbol statt festem Symbol'))+'"><input type="checkbox" data-bsl'+((((sv.barShow||{})[u])||{}).lox?' checked':'')+'> <span>'+T('Loxone-Statussymbol verwenden')+'</span></label>':'')+
+          (stIsText(c)?'<label class="chk"><input type="checkbox" data-bsl'+((((sv.barShow||{})[u])||{}).lox?' checked':'')+'> <span>'+T('Loxone-Statussymbol verwenden')+'</span></label>':'')+
           '<div class="itabs">'+tb('builtin',T('Mitgeliefert'))+tb('loxone','Loxone')+(((META.icons||{}).loxlib)?tb('loxlib',T('Bibliothek')):'')+
           '</div><div class="ipick" id="dBarIpick"></div></div>'; })()}):'')+
-      '<div class="hint">'+T('Die Symbole stehen oben und bleiben neutral, bis etwas passiert.')+'</div></div></div></div>'+
+      '</div></div></div>'+
     '</div></div></div></div>';
   { const hd=box.querySelector('.dphd'); hd.onclick=()=>{ const w=hd.parentNode; dPropsOpen=!w.classList.contains('open');
       w.classList.toggle('open',dPropsOpen); hd.setAttribute('aria-expanded',dPropsOpen?'true':'false'); w.querySelector('.dpbody>div').inert=!dPropsOpen; }; }

@@ -42,7 +42,7 @@ function pwAddrHtml(){
   // Ohne Namen noch keine fertige Adresse: Ende gedaempft als „…“
   const code=named?'<code>'+esc(u)+'</code>':'<code class="dim">'+esc(u.replace(/\?panel=.*$/,'?panel='))+'…</code>';
   // Ueber localhost/127.0.0.1 erreichen Geraete diese Adresse nicht (wie npLan())
-  const lan=npLocalHost(location.host)&&!npServerAddr()?'<span class="pwlan">'+T('Du hast tilebert über localhost geöffnet. Am Gerät trägst du die Adresse des Servers im Heimnetz ein.')+'</span>':'';
+  const lan=npLocalHost(location.host)&&!npServerAddr()?'<span class="pwlan">'+T('Am Gerät brauchst du statt localhost die Adresse des Servers im Heimnetz, z. B. 192.168.1.10:8099.')+'</span>':'';
   return '<span class="pwurll">'+T('Start-Adresse')+'</span>'+code+lan; }
 function pwHasInput(){ return PW.touched||!!PW.title.trim()||PW.step>1; }
 function pwFocusables(){ const bx=$('#pwOv .wzbox'); return bx?Array.from(bx.querySelectorAll(PW_FOCUSABLE)).filter(e=>e.getClientRects().length&&!e.closest('[hidden]')):[]; }
@@ -114,14 +114,13 @@ function pwRender(focusFirst){
     h+='<div class="pwopts pwgrp"><div role="radiogroup" aria-label="'+T('Was soll das Panel zeigen?')+'">'+
       pwOpt(PW.content==='rec','data-pwcontent="rec" style="order:1"',T('Empfohlen'),recTxt,false,pcIcon('rec'))+
       (panels.length?pwOpt(PW.content==='panel','data-pwcontent="panel" style="order:2"',T('Wie ein vorhandenes Panel'),T('Kopiert Tabs, Dashboard und Design.'),false,pcIcon('panel')):'')+
-      pwOpt(PW.content==='room','data-pwcontent="room" style="order:4"',T('Ein Raum'),noRooms?T('Erst den Miniserver verbinden, dann stehen Räume zur Wahl.'):T('Dashboard und ein Tab mit den Kacheln eines Raums.'),noRooms,pcIcon('room'))+
-      pwOpt(PW.content==='empty','data-pwcontent="empty" style="order:6"',T('Leer'),T('Nichts vorbelegt. Du baust alles selbst.'),false,pcIcon('empty'))+'</div>'+(PW.content==='panel'&&panels.length?pwSrcField(3):'')+(PW.content==='room'&&!noRooms?pwRoomField('pwRoomA',5):'')+'</div>';
+      pwOpt(PW.content==='room','data-pwcontent="room" style="order:4"',T('Ein Raum'),noRooms?T('Verbinde zuerst den Miniserver unter System → Loxone.'):T('Dashboard und ein Tab mit den Kacheln eines Raums.'),noRooms,pcIcon('room'))+
+      pwOpt(PW.content==='empty','data-pwcontent="empty" style="order:6"',T('Leer'),T('Du baust alles selbst.'),false,pcIcon('empty'))+'</div>'+(PW.content==='panel'&&panels.length?pwSrcField(3):'')+(PW.content==='room'&&!noRooms?pwRoomField('pwRoomA',5):'')+'</div>';
     if(PW.content!=='panel') h+='<details class="pwadv" id="pwAdvMore"'+(PW.advMore?' open':'')+'><summary>'+T('Weitere Optionen')+'</summary><div class="pwmore">'+
       '<p class="wzq" id="pwGridQ">'+T('Raster')+'</p><div class="pwopts pwopts2" role="radiogroup" aria-labelledby="pwGridQ">'+
       pwMini(PW.grid===2,'data-pwgrid="2"','2 × 2',T('4 große Kacheln, leicht zu treffen'),pgIcon(2))+pwMini(PW.grid===3,'data-pwgrid="3"','3 × 3',T('mehr Kacheln auf einen Blick'),pgIcon(3))+'</div>'+
       '<p class="wzq" id="pwDesQ">'+T('Design')+'</p><div class="pwchips" role="radiogroup" aria-labelledby="pwDesQ">'+
       PW_DESIGN.map(([k,l])=>'<button type="button" role="radio" aria-checked="'+(PW.design===k)+'" tabindex="'+(PW.design===k?0:-1)+'" class="mzchip'+(PW.design===k?' on':'')+'" data-pwdesign="'+k+'">'+T(l)+'</button>').join('')+'</div>'+
-      '<p class="pwhint">'+T('Das Design der anderen Panels änderst du unter System → Alle Panels.')+'</p>'+
       '<p class="wzq" id="pwTabQ">'+T('Tabs')+' <span class="pwcnt">'+PW.tabs.length+' '+T('von 4')+'</span></p><div class="pwchips" role="group" aria-labelledby="pwTabQ">'+
       PW_TABS.map(([k])=>{ const on=PW.tabs.indexOf(k)>=0, full=!on&&PW.tabs.length>=4;
         return '<button type="button" aria-pressed="'+on+'" class="mzchip'+(on?' on':'')+'" data-pwtab="'+k+'"'+(full||(k==='room'&&!pwRooms().length)?' disabled':'')+'>'+esc(on?pwTabLabel(k):T((PW_TABS.find(x=>x[0]===k))[1]))+'</button>'; }).join('')+'</div>'+
@@ -144,7 +143,7 @@ function pwRender(focusFirst){
       (PW.after==='assign'&&!none?'<div class="field pwf pwsub"><label class="lbl" for="pwAssign">'+T('Gerät')+'</label><select id="pwAssign" aria-describedby="pwAssignErr"><option value="">'+T('Gerät wählen …')+'</option>'+
         names.map(n=>'<option value="'+esc(n)+'"'+(PW.assignDev===n?' selected':'')+'>'+esc(n)+(gdPanelTitle((gdLive(n).profile)||(((DEV[n]||{}).prefs||{}).panel)||'')?' · '+esc(gdPanelTitle((gdLive(n).profile)||(((DEV[n]||{}).prefs||{}).panel)||'')):'')+'</option>').join('')+'</select>'+pwErrHtml('pwAssignErr',PW.err.assign)+'</div>':'')+
       pwOpt(PW.after==='later','data-pwafter="later"',T('Später'),T('Das Panel öffnet sich zum Bearbeiten.'))+'</div>'+
-      '<p class="pwhint">'+T('Gespeichert wird nur dieses Panel.')+((dirty||SECT_DIRTY.size)?' '+T('Weitere ungespeicherte Änderungen bleiben offen und lassen sich danach wie gewohnt speichern.'):'')+'</p>';
+      '<p class="pwhint">'+T('Gespeichert wird nur dieses Panel.')+((dirty||SECT_DIRTY.size)?' '+T('Andere Änderungen bleiben ungespeichert.'):'')+'</p>';
   }
   b.innerHTML=h;
   [['#pwTitle','name'],['#pwSrc','src'],['.pwroom','room'],['#pwAssign','assign']].forEach(([q,k])=>{ const e=b.querySelector(q); if(e&&PW.err[k]) e.setAttribute('aria-invalid','true'); });
@@ -350,7 +349,7 @@ checkUpdate();
         '<div class="icsnd">'+
           '<div class="lbl">'+T('Klingelton')+'</div>'+
           '<label class="chk"><input type="checkbox" class="ic_sound"'+(ic.sound?' checked':'')+'>'+
-            '<span>'+T('Ton beim Klingeln (das Panel piept, solange es klingelt)')+'</span></label>'+
+            '<span>'+T('Ton beim Klingeln')+'</span></label>'+
           '<div class="icsndrow">'+
             '<span class="icsndst'+(ic.hasCustomSound?' own':'')+'"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'+
               '<span class="ic_soundstatus">'+(ic.hasCustomSound?T('Eigene Datei'):T('Standardton (Wecker-Piep)'))+'</span>'+(ic.hasCustomSound?rmBtn('','',false,T('Eigenen Klingelton entfernen'),'ic_soundrm'):'')+'</span>'+
@@ -360,7 +359,7 @@ checkUpdate();
               '<button type="button" class="minibtn ic_soundtest">'+T('Klingeln testen')+'</button>'+
             '</span></div>'+
           '<span class="toast ic_soundtoast"></span>'+
-          '<p class="hint">'+T('MP3, OGG, WAV, M4A oder AAC, höchstens 5 MB. Wird sofort hochgeladen. „Klingeln testen“ klingelt auf allen Geräten, die das unter System → Diagnose → Test-Ton gewählte Panel zeigen.')+'</p>'+
+          '<p class="hint">'+T('MP3, OGG, WAV, M4A oder AAC, höchstens 5 MB, wird sofort hochgeladen. Der Test läutet auf allen Geräten aus „Klingelt an“; auf ein Panel beschränken: System → Diagnose → Test-Ton.')+'</p>'+
         '</div>'+
         (ic.url?crpHTML(ic):'')+
         '<div class="camfoot"><span class="hint">'+T('Aus Loxone, nicht löschbar')+'</span></div></div></div></div></div>'; }
@@ -404,8 +403,8 @@ checkUpdate();
               body:JSON.stringify({id:uuid, panel})});
             const j=await r.json();
             if(j.ok){
-              if(!j.sent) flash(tt, T('Kein Gerät verbunden. Das Panel muss am Gerät geöffnet sein.'), false);
-              else if(!j.sound) flash(tt, T('Gesendet, aber ohne Ton: „Ton beim Klingeln“ ist nicht gespeichert. Haken setzen und speichern.'), false);
+              if(!j.sent) flash(tt, T('Kein Gerät verbunden. Öffne das Panel zuerst am Gerät.'), false);
+              else if(!j.sound) flash(tt, T('Gesendet, aber ohne Ton. Schalte „Ton beim Klingeln“ ein und speichere.'), false);
               else flash(tt, sentText(j.sent)+' ('+T(j.hasCustomSound?'eigene Datei':'Standardton')+', 4 s)', true);
             } else flashErr(tt,T('Klingeln fehlgeschlagen.'),j);
           }catch(e){ flashErr(tt,T('Klingeln fehlgeschlagen.'),e); }
@@ -426,7 +425,7 @@ checkUpdate();
         (st&&st!=='aus'?' · <i style="font-style:normal;color:var('+(st==='verbunden'?'--good':st==='startet'?'--muted':'--crit')+')">'+esc(T(st))+'</i>':'')+'</small></span></label>'+
         (s.uuid?'<div class="field"><label class="lbl">'+T('Adresse')+'</label><input type="text" class="am_addr" data-uuid="'+esc(s.uuid)+'" maxlength="120" spellcheck="false" autocomplete="off" value="'+esc(s.custom||'')+'" placeholder="'+esc(s.loxAddr||'')+'">'+
           '<div class="hint">'+T('leer = von Loxone')+'</div>'+
-          (s.resolvable===false&&!s.custom?'<div class="hint amwarn">'+T('Name nicht auflösbar – IP eintragen')+'</div>':'')+'</div>':'')+'</div>'; }).join('');
+          (s.resolvable===false&&!s.custom?'<div class="hint amwarn">'+T('Name nicht gefunden. Trage die IP-Adresse ein.')+'</div>':'')+'</div>':'')+'</div>'; }).join('');
     srv.querySelectorAll('.am_srv').forEach(c=>c.onchange=()=>{ c.closest('.apit').classList.toggle('off',!c.checked); });
   }
   // Nachtquelle: Loxone-Betriebsmodus/Baustein | Sonne | feste Uhrzeit
@@ -515,7 +514,7 @@ function wxRender(cal, st, autoGeo){
     else if(!autoGeo&&!(cal.lat!=null&&cal.lat!=='')) h+=mut(T('Kein Standort eingetragen.'));
     else h+=mut(T('wartet auf Daten'));
   } else {
-    h='<span class="wxname">'+T('Kein Loxone-Wetterdienst')+'</span> '+mut(T('Ohne Wetterdienst gibt es kein Wetter. Du kannst Open-Meteo einschalten.'));
+    h='<span class="wxname">'+T('Kein Loxone-Wetterdienst')+'</span> '+mut(T('Schalte Open-Meteo ein, um Wetter zu sehen.'));
   }
   ws.innerHTML=h;
   // Gelieferte Werte der aktiven Quelle
@@ -576,7 +575,7 @@ function crpHTML(ic){
   const c=ic.crop, sum=!c?T('Standard (Mitte)'):(c.fit==='contain'?T('ganzes Bild'):T('Fokus')+' '+Math.round(c.x)+' / '+Math.round(c.y)+' %'+(c.z>1?' · '+T('Zoom')+' '+(+c.z).toFixed(1).replace(/\.0$/,'')+'×':''));
   return '<div class="crp"><div class="crphead"><label class="lbl m0">'+T('Bildausschnitt')+'</label><span class="crpsum">'+esc(sum)+'</span>'+
     '<button type="button" class="minibtn crptog">'+T('Bildausschnitt einstellen')+'</button></div><div class="crpbody" hidden>'+
-    '<p class="hint" style="margin:0 0 6px">'+T('Tippe oder ziehe ins Bild, um den wichtigen Bereich zu wählen. Die Rahmen zeigen, was Popup und Widget davon anzeigen. Ohne Zoom lässt sich nur der Teil verschieben, den das breitere Format sonst abschneidet.')+'</p>'+
+    '<p class="hint" style="margin:0 0 6px">'+T('Tippe oder ziehe ins Bild, um den wichtigen Bereich zu wählen. Die Rahmen zeigen, was davon zu sehen ist.')+'</p>'+
     '<div class="crpbox"><img alt="" class="crpimg">'+CRP_FRAMES.map(f=>'<div class="crpfr f'+f.k+'"><span>'+T(f.l)+'</span></div>').join('')+'<i class="crpdot"></i></div>'+
     '<div class="crpctl"><label class="lbl m0">'+T('Zoom')+'</label><input type="range" class="crpz" min="1" max="3" step="0.05">'+
     '<span class="crpzv"></span>'+
@@ -584,11 +583,11 @@ function crpHTML(ic){
     '<button type="button" class="minibtn crprst">'+T('Zurücksetzen')+'</button></div>'+
     '<div class="crpbgw"><div class="lbl" style="margin:8px 0 6px">'+T('Freie Ränder füllen')+'</div><div class="crpbg">'+
       '<label class="crpopt"><input type="radio" name="crpbg_'+(ic.uuid||'x')+'" value="card"><span class="crpmini mcard"><i></i></span>'+
-        '<b>'+T('Kartenfarbe')+'</b><small>'+T('Einfarbig, passend zum Tab. Belastet das Gerät nicht.')+'</small></label>'+
+        '<b>'+T('Kartenfarbe')+'</b><small>'+T('Einfarbig, passend zum Tab.')+'</small></label>'+
       '<label class="crpopt"><input type="radio" name="crpbg_'+(ic.uuid||'x')+'" value="blur"><span class="crpmini mblur"><em></em><i></i></span>'+
-        '<b>'+T('Bild verwischt')+'</b><small>'+T('Das Bild läuft unscharf in die Ränder aus und passt immer zum Motiv.')+'</small></label>'+
-    '</div><p class="hint" style="margin-top:6px">'+T('„Bild verwischt“ braucht kaum Rechenleistung und keine zweite Kameraverbindung. Auf sehr schwachen Geräten (z. B. Shelly) besser „Kartenfarbe“ wählen.')+'</p></div>'+
-    '<p class="hint mt4">'+T('Gilt nach dem Speichern für Popup, Dashboard-Widget und Kameraansicht.')+'</p></div></div>';
+        '<b>'+T('Bild verwischt')+'</b><small>'+T('Das Bild läuft unscharf in die Ränder aus.')+'</small></label>'+
+    '</div><p class="hint" style="margin-top:6px">'+T('Auf schwachen Geräten (z. B. Shelly) besser „Kartenfarbe“ wählen.')+'</p></div>'+
+    '<p class="hint mt4">'+T('Gilt für Popup, Widget und Kameraansicht.')+'</p></div></div>';
 }
 function crpBind(row, ic){
   const box=row.querySelector('.crpbox'); if(!box||!ic) return;
@@ -687,7 +686,7 @@ function icRingHTML(ic){ const walls=icWalls(ic), sel=walls?[]:ic.ringTargets, n
     '<label class="chk"><input type="radio" class="ic_rmode" name="'+nm+'" value="pick"'+(walls?'':' checked')+'><span>'+T('Auswahl')+'</span></label>'+
     '<div class="icrdevs"'+(walls?' hidden':'')+'>'+icRingDevsHTML(sel)+'</div>'+
     '<p class="icrwarn" role="status" hidden>'+T('Klingelt nirgends')+'</p>'+
-    '<p class="hint">'+T('Wandgeräte sind alle Geräte außer Handy und PC-Browser. Den Ton schaltest du je Gerät ein oder aus.')+'</p></div>'; }
+    '<p class="hint">'+T('Wandgeräte sind alle außer Handy und PC-Browser, auch iPads. Den Ton schaltest du je Gerät ein.')+'</p></div>'; }
 function icRingRead(n){ const m=n.querySelector('.ic_rmode:checked');
   return (m&&m.value==='pick')?[...n.querySelectorAll('.ic_rdev:checked')].map(x=>x.value):'walls'; }
 function icRingBind(row){

@@ -71,11 +71,11 @@ def _irr_view(app, uuid: str, c: dict, route: dict) -> dict:
         left = (app._irr_due.get(f"{ua}|{zid}") or {}).get("end")
         if running:
             run_name = run_name or label
-            row["sub"] = "läuft" + (f" · noch {app._dur(left - time.time())}" if left and left > time.time() else "")
+            row["val"] = f"Noch {app._dur(left - time.time())}" if left and left > time.time() else "Läuft"
+            row["vc"] = "b"
             row["btn"] = {"icon": "stop", "label": "Stopp", "on": True, "cmd": {"uuid": ua, "cmd": "stop"}}
         else:
-            row["sub"] = f"Standard {dmin} min" if dur else ""
-            row["pill"] = {"label": f"{dmin} min ▾", "menu": [{"label": f"{m} min", "cmd": {"uuid": ua, "cmd": f"__irrig/{zid}/{m * 60}"}}
+            row["pill"] = {"label": f"{dmin} min", "menu": [{"label": f"{m} min", "cmd": {"uuid": ua, "cmd": f"__irrig/{zid}/{m * 60}"}}
                                                              for m in sorted(set(app.IRR_DURS) | {dmin})]}
             row["btn"] = {"icon": "play", "label": "Starten", "cmd": {"uuid": ua, "cmd": f"__irrig/{zid}/{dmin * 60}"}}
         rows.append(row)

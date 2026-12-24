@@ -789,7 +789,7 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
         EnergyManager2 und als Rueckfall, wenn ein EFM keine eigenen Knoten hat."""
         def mk(name, icon, val, nt, extra=None):
             fl, kd = classify(nt, val)
-            n = {"name": name, "icon": icon, "w": (abs(val) if val else 0.0) if val is not None else None,
+            n = {"name": name, "icon": icon, "role": nt, "w": (abs(val) if val else 0.0) if val is not None else None,
                  "flow": fl, "kind": kd}
             if extra:
                 n.update(extra)
@@ -838,6 +838,7 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
             flow, kind = classify(nt, v)
             ntl = (nt or "").lower()
             cons.append({"name": label or f"Knoten {i + 1}", "icon": "load",
+                         "role": _efm_typ(nd) if ntl in ("grid", "storage", "battery", "production") else "load",
                          "iconUrl": app._node_icon_url(nd),
                          "w": abs(v) if v is not None else None, "flow": flow, "kind": kind})
             if isinstance(nd, dict):

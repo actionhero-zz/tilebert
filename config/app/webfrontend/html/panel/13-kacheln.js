@@ -27,7 +27,7 @@ function renderTabs(){
   // Oberste Ebene: Dashboard-Symbol (fuehrt zum Screensaver = Dashboard);
   // darunter ein Pfeil, der eine Ebene zurueck geht.
   const backHtml = stack.length>1
-    ? '<div class="tabback on" id="tabback" title="Zurück">'+svg('<path d="m15 6-6 6 6 6"/>')+'</div>'
+    ? '<div class="tabback on" id="tabback" role="button" title="'+(stack.length>2?'Zurück, zweimal tippen: Dashboard':'Zurück')+'">'+svg('<path d="m15 6-6 6 6 6"/>')+'</div>'
     : '<div class="tabback dash" id="tabback" title="Dashboard">'+svg(dashIconInner())+'</div>';
   const gear = (DEV_BTN && !phoneDev()) ? ['<div class="tab dsgear" id="dsgear" title="'+esc(dsT('Einstellungen'))+'">'+svg('<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>')+'</div>'] : [];
   const bar = t => [backHtml,'<div class="tabspacer crumbs">'+crumbsHtml(Math.min(4,t.length))+'</div>'].concat(gear, t.slice(0,4).reverse());
@@ -79,7 +79,6 @@ function renderTabs(){
     tabsEl.querySelectorAll('.tab[title]').forEach(t=>{ const l=t.getAttribute('title'); if(l) t.insertAdjacentHTML('beforeend','<span class="tlbl">'+esc(l)+'</span>'); });
     if(ct) tabsEl.querySelectorAll('.tab[data-cat]').forEach(n => n.onclick=()=>{ if(!justLeftSaver()) scrollToCat(n.dataset.cat); });
     else   tabsEl.querySelectorAll('.tab').forEach(n => n.onclick=()=>{ if(!justLeftSaver()) goTab(n.dataset.tab); });
-    const tb = tabsEl.querySelector('#tabback'); if(tb) tb.onclick = ()=>{ if(!justLeftSaver()) back(); };
     const dg = tabsEl.querySelector('#dsgear'); if(dg) dg.onclick = ()=>{ if(!justLeftSaver()) dsOpen(); };
     tabsEl.querySelectorAll('.crumb[data-lvl]').forEach(n=>n.onclick=()=>{ if(!justLeftSaver()) crumbJump(+n.dataset.lvl); });
   }

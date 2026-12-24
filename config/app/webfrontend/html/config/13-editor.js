@@ -42,8 +42,8 @@ function renderTabEditor(){
     $('#tbRetry').onclick=()=>{ delete tbLoadErr[k]; renderTabEditor(); }; return; }
   if(!tbEff[k]){ host.innerHTML='<div class="hintp">'+T('Lade Kacheln …')+'</div>'; tbLoad(p,k); return; }
   { const n=$('#tbEdNote'); if(n) n.textContent = k===DK
-      ? T('So sieht das Dashboard am Panel aus. Ohne Belegung zeigt es das klassische Dashboard (Uhr, Wetter, Termine).')
-      : T('So sieht der Tab am Panel aus. Weitere Seiten folgen darunter. Unten liegt immer eine leere Seite zum Ablegen.'); }
+      ? T('Ohne Kacheln zeigt das Panel das klassische Dashboard (Uhr, Wetter, Termine).')
+      : T('Unten liegt immer eine leere Seite für neue Kacheln.'); }
   const g=tbGrid(p,k), items=tbEff[k], rows=tbRows(items,g), pages=k===DK?tbDashPages(p):rows/g, two=!((p.ui||{}).split===false);
   const cell=two?Math.round(gridCell(g)*0.9):Math.round(gridCell(g)*1.15);
   const bands=two?Math.ceil(pages/2):pages, fc=tbFace(p,k);
@@ -258,11 +258,11 @@ function tbUndo(p,k=tbTab){ const h=tbHist[k]||[]; if(!h.length) return;
 function tbSideHTML(p){
   const it=(tbEff[tbTab]||[])[tbSel];
   if(!it) return tbSec('tips',T('So geht’s'),'<div class="tips"><ol>'+
-    '<li>'+T('Baustein oder Widget in der Liste suchen und <b>ins Raster ziehen</b> oder <b>antippen</b> (legt es auf den ersten freien Platz).')+'</li>'+
-    '<li>'+T('Kachel <b>antippen</b>, um Größe, Inhalt und Aussehen einzustellen.')+'</li>'+
-    '<li>'+T('An der <b>Ecke</b> ziehen ändert die Größe. Auf eine andere Kachel ziehen <b>tauscht</b> beide.')+'</li>'+
+    '<li>'+T('Baustein oder Widget <b>ins Raster ziehen</b> oder <b>antippen</b>.')+'</li>'+
+    '<li>'+T('Kachel <b>antippen</b>, um sie einzustellen.')+'</li>'+
+    '<li>'+T('An der <b>Ecke</b> ziehen ändert die Größe, auf eine andere Kachel ziehen <b>tauscht</b>.')+'</li>'+
     '<li>'+T('<b>✕</b> oder <b>Entf</b> entfernt, <b>Strg+Z</b> macht rückgängig.')+'</li>'+
-    '<li>'+T('Am Touchscreen Baustein oder Kachel <b>kurz halten</b>, dann ziehen. Wischen scrollt.')+'</li></ol></div>');
+    '<li>'+T('Am Touchscreen <b>kurz halten</b>, dann ziehen.')+'</li></ol></div>');
   const g=tbGrid(p,tbTab), items=tbEff[tbTab], rows=tbRows(items,g), d=SV_W[it.type]||{};
   const bc=it.type==='tile'&&(META.controls||[]).find(c=>c.uuid===it.uuid), bn=bc?bc.name+(bc.roomName?' · '+bc.roomName:''):'';
   const head='<div class="box tbhead"'+(bn?' title="'+esc(bn)+'"':'')+'><b>'+esc(it.type==='tile'?(bn||T('Baustein-Kachel')):(d.label?T(d.label):T({room:'Raum-Kachel',cat:'Kategorie-Kachel'}[it.type]||'')))+'</b></div>';
@@ -280,7 +280,7 @@ function tbSideHTML(p){
   if(it.type==='room'||it.type==='cat') h+='<div class="lbl2">'+T(it.type==='room'?'Raum':'Kategorie')+'</div><select id="tbFold"><option value="">– '+T('wählen')+' –</option>'+
     tbFolderList(it.type).map(o=>'<option value="'+esc(o.uuid)+'"'+(o.uuid===it.uuid?' selected':'')+'>'+esc(o.name)+'</option>').join('')+'</select>';
   if(it.type==='tile') h+='<div class="lbl2" id="tbCtlL">'+T('Baustein')+'</div>'+pickFld('tbCtl',tbCtl(it.uuid),'tbCtlL')+
-    (it.uuid?'':'<div class="hintp" style="color:var(--accent)">'+T('Kein Baustein gewählt. Ohne Baustein wird die Kachel nicht gespeichert.')+'</div>');
+    (it.uuid?'':'<div class="hintp" style="color:var(--accent)">'+T('Wähle einen Baustein, sonst wird die Kachel nicht gespeichert.')+'</div>');
   if(it.type==='intercom'){ const ics=(META.controls||[]).filter(c=>c.type==='Intercom');
     if(!it.uuid && ics.length===1){ it.uuid=ics[0].uuid; tbCommit(p); }
     h+='<div class="lbl2">'+T('Türstation')+'</div><select id="tbUu"><option value="">– '+T('wählen')+' –</option>'+
@@ -297,15 +297,14 @@ function tbSideHTML(p){
   if(it.type==='calendar') h+='<div class="hintp">'+T('Quelle: System → Kalender.')+'</div>';
   if(it.type==='weather') h+='<div class="lbl2">'+T('Vorschau (Tage)')+'</div><div class="seg">'+
     [1,2,3].map(n=>'<button data-wxd="'+n+'"'+(Math.min(it.days||3,3)===n?' class="on"':'')+'>'+n+'</button>').join('')+'</div>';
-  if(it.type==='weather') h+='<label class="chk mt8"><input type="checkbox" id="tbWxDet"'+(it.detail?' checked':'')+'> <span>'+T('Detailansicht beim Antippen eines Tages')+'</span></label>'+
-    '<div class="hintp">'+T('Öffnet ein Fenster mit Temperaturverlauf, Regen je Stunde, Wind, UV und Sonnenzeiten des Tages.')+'</div>';
+  if(it.type==='weather') h+='<label class="chk mt8"><input type="checkbox" id="tbWxDet"'+(it.detail?' checked':'')+'> <span>'+T('Detailansicht beim Antippen eines Tages')+'</span></label>';
   if(it.type==='status'){   // Status-Ampel: bis zu 4 Bausteine (Liste + Auswahldialog), optional Verlauf
     h+='<div class="lbl2">'+T('Status (max. 4)')+'</div>'+sbListHTML(it.ctls,{id:'tbStCh',max:4,lbl:T('Status-Ampel')})+
-      '<div class="hintp">'+T('Farben vom Miniserver: Fenster offen gelb, Alarm oder Rauch rot, Alarm scharf blau. Statusbausteine nutzen ihre Farbe aus Loxone Config.')+'</div>';
+      '<div class="hintp">'+T('Fenster offen gelb, Alarm oder Rauch rot, Alarm scharf blau. Statusbausteine nutzen ihre Farbe aus Loxone Config.')+'</div>';
     h+='<div class="lbl2">'+T('Standard-Aussehen')+'</div><div class="seg">'+
       '<button data-stlook="auto"'+(it.look!=='color'?' class="on"':'')+'>'+T('Passend zum Design')+'</button>'+
       '<button data-stlook="color"'+(it.look==='color'?' class="on"':'')+'>'+T('Farbig (Ampel)')+'</button></div>'+
-      '<div class="hintp">'+T('„Passend zum Design“ übernimmt die Farben des Tabs oder Dashboards, die Ampel dient als Akzent. „Farbig“ färbt die ganze Kachel.')+'</div>';
+      '<div class="hintp">'+T('„Farbig“ färbt die ganze Kachel.')+'</div>';
     const trks=(META.controls||[]).filter(c=>c.type==='Tracker');
     if(trks.length) h+='<div class="lbl2">'+T('Verlauf (ab 2 × 2)')+'</div><select id="tbStTrk"><option value="">'+T('kein Verlauf')+'</option>'+
       trks.map(c=>'<option value="'+esc(c.uuid)+'"'+(c.uuid===it.trk?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select>';
@@ -320,10 +319,10 @@ function tbSideHTML(p){
         '<label><input type="checkbox"'+(sel.indexOf(c.id)>=0?' checked':'')+'> <span>'+hyHtml(c.name)+'</span></label>'+
         '<span class="cnum">'+(sel.indexOf(c.id)>=0?sel.indexOf(c.id)+1:'')+'</span>'+
         (sel.indexOf(c.id)>=0?sortBtns(sel.indexOf(c.id),sel.length,c.name,'data-cmv'):'<span class="sortph" aria-hidden="true"></span>')+'</div>').join('')+'</div>'+
-      '<div class="hintp">'+T('Haken blendet eine Kamera ein. Reihenfolge mit ↑ ↓ oder durch Ziehen an den Pfeilen. Die erste startet zuerst, am Panel wechselst du per Zahlenknopf.')+'</div>'+
+      '<div class="hintp">'+T('Die oberste Kamera startet zuerst.')+'</div>'+
       (sel.length>1?'<div class="lbl2">'+T('Zurück zur ersten Kamera nach')+'</div>'+
         '<label class="row" style="gap:8px;align-items:center"><input type="number" id="tbCamBack" min="0" max="240" step="1" inputmode="numeric" style="width:80px" value="'+(it.back==null?3:it.back)+'"> '+T('Minuten')+'</label>'+
-        '<div class="hintp">'+T('Ohne Bedienung springt das Widget zurück zu Kamera 1. 0 = aus.')+'</div>':'')
+        '<div class="hintp">'+T('0 = aus.')+'</div>':'')
       :leerHtml(T('Noch keine Kamera mit Video-Adresse. Trage sie unter System → Kameras ein.')));
   }
   const blk=tbBlocks(it), look=(it.type==='tile'||it.type==='room'||it.type==='cat')&&it.uuid;
@@ -334,11 +333,11 @@ function tbSideHTML(p){
       blk.length?selAllHtml('tbBlk',blk.filter(c=>!hidden.has(c.uuid)).length,blk.length,'data-blkall')+
         '<div class="tbblk" id="tbBlk">'+blk.map(c=>'<label class="apit"><input type="checkbox" data-blk="'+esc(c.uuid)+'"'+(hidden.has(c.uuid)?'':' checked')+'><span>'+esc(c.name)+
         (it.type!=='room'&&c.roomName?'<small>'+esc(c.roomName)+'</small>':'')+'</span></label>').join('')+'</div>'+
-        '<div class="hintp">'+T('Abgewählte Bausteine zeigt dieses Panel nirgends an, auch nicht in anderen Räumen oder Kategorien.')+'</div>'
+        '<div class="hintp">'+T('Abgewählte Bausteine zeigt dieses Panel nirgends mehr an.')+'</div>'
       :leerHtml(T('Keine Bausteine vorhanden.'))):'')+
     (look?tbSec('look',T('Aussehen'),'<div id="tbTileEd" class="tileedhost"></div>'+
       (tbTab===DK||it.type!=='tile'?'':'<label class="chk mt10"><input type="checkbox" id="tbHide"> <span>'+T('Auf diesem Panel überall ausblenden')+'</span></label>')):'')+
-    '<div class="box delrow"><p class="hint">'+T('Wirkt beim Speichern. Bis dahin per „Rückgängig“ zurückholbar.')+'</p><button type="button" class="btn del" id="tbDel">'+T('Kachel entfernen')+'</button></div>';
+    '<div class="box delrow"><p class="hint">'+T('Wirkt erst beim Speichern.')+'</p><button type="button" class="btn del" id="tbDel">'+T('Kachel entfernen')+'</button></div>';
 }
 // ---- Schnellstart (Widget "quick") ----
 // Liste von Bausteinen mit Schnellfunktion. Anzahl fest je Groesse (Spiegel von qsCount im Panel);
@@ -357,7 +356,7 @@ function qsSideHTML(it,g){
   const n=qsCountCfg(g,it.w,it.h), list=it.ctls||[], names=it.names||{};
   let rows='';
   list.forEach((u,i)=>{ const c=qsCtl(u), ty=c&&QS_TYPES[c.type];
-    if(i===n) rows+='<div class="qsover">'+T('Bei {s} endet die Kachel hier. Die folgenden bleiben gespeichert und erscheinen beim Vergrößern wieder.').replace('{s}',it.w+'×'+it.h)+'</div>';
+    if(i===n) rows+='<div class="qsover">'+T('Bei {s} ist die Kachel hier voll. Der Rest bleibt gespeichert und erscheint, wenn du sie vergrößerst.').replace('{s}',it.w+'×'+it.h)+'</div>';
     rows+='<div class="qsrow'+(i>=n?' over':'')+'" data-qi="'+i+'">'+tbIcoHtml(c&&c.iconUrl,LIB_NOICON)+
       '<div class="qsrt"><input type="text" class="qsname" data-qn="'+i+'" maxlength="40" value="'+esc(names[u]||'')+'" placeholder="'+esc(c?c.name:T('Baustein fehlt'))+'" aria-label="'+esc(T('Anzeigename'))+'">'+
       '<small>'+esc([c&&c.roomName, ty&&T(ty[1]), ty&&T(ty[2])].filter(Boolean).join(' · ')||T('nicht mehr vorhanden'))+'</small></div>'+
@@ -367,8 +366,7 @@ function qsSideHTML(it,g){
     (list.length?'<div class="qslist">'+rows+'</div>':leerHtml(T('Noch keine Bausteine.')))+
     '<button type="button" class="minibtn qsadd" id="qsAdd"'+(list.length>=n?' disabled':'')+'>+ '+T('Baustein hinzufügen')+' <span class="sbcnt qscnt">'+list.length+'/'+n+'</span></button>'+
     '<div class="hintp">'+(list.length>=n?T('Die Kachel ist voll. Größer ziehen oder einen Baustein entfernen.')+' ':'')+
-      T('Anzeigename: leer lassen für den Loxone-Namen. Gilt nur für diese Kachel.')+'</div>'+
-    '<div class="hintp">'+T('Größen: 2 × 2-Raster 1×1 (4) und 1×2 (8). 3 × 3-Raster 1×1 (2), 1×2 (4), 1×3 (6), 2×1 (2), 2×2 (5), 2×3 (8).')+'</div>';
+      T('Eigene Namen gelten nur für diese Kachel.')+'</div>';
 }
 function qsBindSide(p,it,redo){
   const host=$('#tbEd'); if(!host) return;
@@ -386,7 +384,7 @@ function qsPick(p,it,redo){
   const g=tbGrid(p,tbTab), n=qsCountCfg(g,it.w,it.h), cur0=(it.ctls||[]).slice();
   ctlPick({title:T('Baustein hinzufügen'), ctx:T('Schnellstart · Kachel {s}').replace('{s}',it.w+'\u202f×\u202f'+it.h), list:(META.controls||[]).filter(c=>QS_TYPES[c.type]),
     chip:c=>{ const k=QS_TYPES[c.type][0]; return [k,(QS_CHIPS.find(x=>x[0]===k)||['',''])[1]]; }, chipOrder:QS_CHIPS.map(x=>x[0]).filter(Boolean),
-    tlabel:c=>QS_TYPES[c.type][1], hint:T('Zeigt nur Bausteine mit Schnellfunktion: Rollladen, Fenster, Licht, Radio, Schalter, Taster, Audio und Tor.'),
+    tlabel:c=>QS_TYPES[c.type][1], hint:T('Zeigt nur Bausteine, die du direkt in der Kachel bedienen kannst.'),
     empty:T('Keine Bausteine mit Schnellfunktion in der Anlage.'), max:n, sel:cur0,
     onOk:ids=>{ if(!ids.length) return; it.ctls=cur0.concat(ids).slice(0,QS_MAX); redo(); } });
 }
@@ -836,11 +834,11 @@ function warnRows(ov){
   return '<div class="frow"><label class="lbl">'+T('Kurzname')+'</label><input type="text" id="tName" maxlength="24" value="'+esc(ov.name||'')+'" placeholder="'+esc(T('Name aus Loxone'))+'" style="flex:1"></div>'+
     '<div class="frow"><label class="lbl">'+T('Warnen')+'</label><div class="seg">'+
     [['','nie'],['on','wenn an'],['off','wenn aus']].map(([k,l])=>'<button type="button" data-warn="'+k+'"'+(w===k?' class="on"':'')+'>'+T(l)+'</button>').join('')+
-    '</div><span class="hint">'+T('Kachel rot mit Zeichen, z. B. Fenster offen')+'</span></div>'+
+    '</div><span class="hint">'+T('Färbt die Kachel rot, z. B. bei offenem Fenster.')+'</span></div>'+
     '<div class="frow"><label class="lbl">'+T('Grenzwerte')+'</label>'+
     '<input type="text" inputmode="decimal" id="tLimLo" value="'+esc(num(lim.lo))+'" placeholder="'+esc(T('unter'))+'" style="width:84px">'+
     '<input type="text" inputmode="decimal" id="tLimHi" value="'+esc(num(lim.hi))+'" placeholder="'+esc(T('über'))+'" style="width:84px">'+
-    '<span class="hint">'+T('Kachel gelb mit Zeichen, wenn die angezeigte Zahl darunter oder darüber liegt')+'</span></div>';
+    '<span class="hint">'+T('Färbt die Kachel gelb, wenn der Wert darunter oder darüber liegt.')+'</span></div>';
 }
 function bindWarnRows(host){
   const nm=$('#tName'); if(!nm) return;

@@ -227,9 +227,10 @@ def gruppe_efm(app, uuid, pfad):
 
     def watt(w):
         return "–" if w is None else (app._fmt_num(w / 1000, "%.1f kW") if w >= 1000 else f"{w:.0f} W")
-    summe = {"k": "kpis", "items": [{"l": f"{name} {'liefert' if e['flow'] == 'in' else 'gesamt'}", "v": watt(e["w"])}]}
+    summe = {"k": "big", "text": watt(e["w"]), "line": True, "extra": "liefert" if e["flow"] == "in" else "gesamt"}
     if 2 <= len(e["nodes"]) <= 6:
-        blocks = [{"k": "eflow", "e": {"control": uuid, "name": name, "nodes": e["nodes"], "totals": {}}}, summe]
+        blocks = [{"k": "eflow", "e": {"control": uuid, "name": name, "nodes": e["nodes"], "totals": {}}}]
+        blocks.insert(0, summe)
     else:
         rows = []
         for i, n in enumerate(e["nodes"]):
@@ -239,7 +240,7 @@ def gruppe_efm(app, uuid, pfad):
             rows.append({"id": f"n{i}", "label": n["name"], "sub": " · ".join(sub), "val": watt(n["w"]), "vc": "gr" if n["flow"] else "gr z",
                          **({"nav": n["nav"]} if n.get("nav") else {})})
         if len(rows) > 3:   # nicht alle Zeilen sichtbar: Anzahl nennen
-            summe["items"][0]["l"] += f" · {len(rows)} Einträge"
+            summe["extra"] += f" · {len(rows)} Einträge"
         blocks = [summe, {"k": "mlist", "rows": rows}]
     kopf = {"k": "dhead", "room": " · ".join([_clean(c.get("name")) or "Energiefluss", *e["namen"][:-1]]), "name": name}
     return {"t": "view", "title": name, "route": {"view": "control", "id": uuid, "gruppe": pfad}, "anchor": "bottom",
@@ -414,10 +415,8 @@ def _em2_view(app, uuid: str, c: dict, route: dict) -> dict | None:
             bits.append("frei bis 24 Uhr")
         elif man_off:
             bits.append("gesperrt bis 24 Uhr")
-        elif pw:
-            bits.append(app._fmt_num(pw, "%.1f kW"))
         lu = str(ld.get("uuid"))
-        row = {"id": lu, "icon": "plug", "label": _clean(ld.get("name")) or "Last", "on": on, "sub": " · ".join(bits),
+        row = {"id": lu, "icon": "plug", "label": _clean(ld.get("name")) or "Last", "on": on, "sub": " · ".join(bits), **({"val": app._fmt_num(pw, "%.1f kW"), "vc": "b" if on else ""} if pw else {}),
                "tog": {"on": on, "cmd": {"uuid": ua, "cmd": f"{lu}/{'deactivate' if on else 'activate'}"}}}
         if man_on or man_off:
             row["pill"] = {"label": "Auto", "cmd": {"uuid": ua, "cmd": f"{lu}/automatic"}}

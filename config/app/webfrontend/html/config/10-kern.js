@@ -109,10 +109,10 @@ function apCardHTML(p){
   if(!cs.length) return '';
   const ov=p.alarmPop||{}, nex=cs.filter(c=>ov[c.uuid]===false).length;
   return '<details class="card qhd" id="apCard"><summary><h3>'+T('Alarm-Vollbild')+'</h3><small class="apst">'+esc(apStatus(p))+'</small></summary>'+
-    '<p class="note">'+T('Löst ein Alarmbaustein aus, zeigt jedes Gerät ein rotes Vollbild mit <b>Stumm</b> und <b>Quittieren</b> (Rauchmelder) bzw. <b>Quittieren</b> und <b>Unscharf</b> (Alarmanlage). Die Tasten schalten sofort, abgesicherte Bausteine fragen den PIN ab. Welche Bausteine das sind, stellst du unter System → Loxone ein.')+'</p>'+
+    '<p class="note">'+T('„Quittieren“ und „Unscharf“ schalten sofort, nur in Loxone abgesicherte Bausteine fragen die PIN ab. Die Bausteine wählst du unter System → Loxone.')+'</p>'+
     '<label class="chk" style="margin:0 0 10px"><input type="checkbox" id="apTone"'+(p.alarmTone?' checked':'')+'>'+
-      '<span>'+T('Piepton, bis „Stumm“ oder „Quittieren“ gedrückt wird oder der Alarm endet')+'</span></label>'+
-    '<p class="hint" style="margin:-4px 0 10px">'+T('Der Ton kommt aus dem Browser. Browser geben Ton erst nach einer Berührung frei: Tippe das Panel nach dem Laden einmal an, sonst zeigt das Vollbild „Ton gesperrt – Bildschirm antippen“. Testen kannst du ihn unter System → Diagnose → Test-Ton.')+'</p>'+
+      '<span>'+T('Piepton bei Alarm')+'</span></label>'+
+    '<p class="hint" style="margin:-4px 0 10px">'+T('Auf dem iPad und im Browser musst du das Panel nach jedem Laden einmal antippen, sonst bleibt der Ton gesperrt. Testen: System → Diagnose → Test-Ton.')+'</p>'+
     '<details class="apex"'+(nex?' open':'')+'><summary>'+T('Ausnahmen für dieses Panel')+'<small>'+(nex?T('{n} abgewählt').replace('{n}',nex):T('keine'))+'</small></summary>'+
     '<p class="hint keep" style="margin:6px 0 8px">'+T('Abgewählte Bausteine zeigen auf Geräten mit diesem Panel kein Vollbild.')+'</p>'+
     selAllHtml('apList',cs.length-nex,cs.length)+'<div class="aplist" id="apList">'+cs.map(c=>{ const on=ov[c.uuid]!==false;
@@ -206,7 +206,7 @@ async function konfPost(url,body){
   const post=async rev=>{ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rev?{...body,rev}:body)}); return r.json(); };
   let j=await post(KONF_REV);
   if(j&&j.konflikt){
-    if(!(await dlgAsk(T('Trotzdem speichern?'),T('Die Konfiguration wurde inzwischen in einem anderen Fenster geändert. Trotzdem speichern überschreibt diese Änderungen. Wenn du die Seite neu lädst, siehst du den neuen Stand.'),T('Trotzdem speichern'),true)))
+    if(!(await dlgAsk(T('Trotzdem speichern?'),T('Ein anderes Fenster hat die Konfiguration inzwischen geändert. Speichern überschreibt diese Änderungen, Neuladen der Seite verwirft deine.'),T('Trotzdem speichern'),true)))
       return {ok:false,konflikt:true,error:T('Deine Änderungen sind noch da.')};
     j=await post(''); }
   if(j&&j.rev) KONF_REV=j.rev;
@@ -261,7 +261,7 @@ function PIC(vb,inner){ return '<svg class="pwic" viewBox="'+vb+'" fill="none" s
 // Formen des Panels (Assistent und Reiter Einstellungen nutzen dieselben Woerter)
 const PF_FORMS=[
   {k:'one',t:'Eine Hälfte',px:'480 × 480',ex:'z. B. Shelly Wall Display X1i und andere 4″-Displays'},
-  {k:'two',t:'Zwei Hälften',px:'960 × 480',ex:'z. B. Shelly Wall Display X2i, Tablets im Querformat und vergleichbare Geräte'},
+  {k:'two',t:'Zwei Hälften',px:'960 × 480',ex:'z. B. Shelly Wall Display X2i, Tablets im Querformat'},
   {k:'phone',t:'Hochkant',px:'z. B. 390 × 844',ex:'Optimiert für Handys'}];
 function pfIcon(k){ const vb='0 0 64 48';
   return k==='two'?PIC(vb,'<rect x="4" y="10" width="56" height="28" rx="5"/><path d="M32 10v28"/>')
@@ -460,7 +460,7 @@ function msWhyText(){
     disabled:'Der Benutzer ist am Miniserver deaktiviert.',
     update:'Miniserver startet neu oder wird aktualisiert.',
     slots:'Der Miniserver hat keine freien Live-Verbindungen mehr (höchstens 31).',
-    user_changed:'Die Benutzer am Miniserver wurden geändert. Es wird neu angemeldet.',
+    user_changed:'Die Benutzer am Miniserver wurden geändert. tilebert meldet sich neu an.',
     net:'Der Miniserver ist nicht erreichbar. Prüfe Adresse, Port und Netzwerk.'
   }[m.reason]; if(!why) return '';
   const r=m.retryIn;
@@ -510,8 +510,8 @@ async function renderAdminCard(){
   try{ ADMIN=await (await fetch('/api/admin/status')).json(); }catch(e){}
   const on=!!ADMIN.enabled;
   box.innerHTML='<div class="cardhead"><h3>'+T('Passwortschutz')+'</h3><span class="secst'+(on?' on':'')+'">'+(on?T('An'):T('Aus'))+'</span></div>'+
-    '<p class="note">'+(on?T('Die Konfiguration ist nur mit Passwort erreichbar.'):T('Ohne Passwort kann jeder im Heimnetz diese Konfiguration öffnen.'))+' '+
-      T('Panels, Kamerabilder und Loxone-Befehle (z. B. Betriebsmodus) funktionieren weiter ohne Passwort. Passwort vergessen? LoxBerry → Plugin → „Passwort zurücksetzen“.')+'</p>'+
+    '<p class="note">'+(on?'':T('Ohne Passwort kann jeder im Heimnetz diese Konfiguration öffnen.')+' ')+
+      T('Panels, Kamerabilder und Loxone-Befehle bleiben ohne Passwort erreichbar. Passwort vergessen? LoxBerry → Plugin → „Passwort zurücksetzen“.')+'</p>'+
     '<div class="secrow">'+
       (on?'<div class="field"><label class="lbl">'+T('Aktuelles Passwort')+'</label><input type="password" id="secCur" autocomplete="current-password"></div>':'')+
       '<div class="field"><label class="lbl">'+T(on?'Neues Passwort':'Passwort')+'</label><input type="password" id="secNew" autocomplete="new-password" placeholder="'+T('mind. 6 Zeichen')+'"></div>'+
@@ -521,7 +521,7 @@ async function renderAdminCard(){
       (on?'<button class="btn del" id="secOff">'+T('Passwortschutz entfernen')+'</button><button class="btn ghost" id="secOut">'+T('Abmelden')+'</button>':'')+
       '<span class="toast" id="secToast"></span></div>'+
     '<div class="field mt12"><label class="lbl" for="secHosts">'+T('Eigene Namen')+'</label><input type="text" id="secHosts" autocomplete="off" spellcheck="false" placeholder="panel.example.org" value="'+esc((ADMIN.hosts||[]).join(', '))+'"></div>'+
-    '<p class="note">'+T('Nur nötig, wenn du tilebert über einen eigenen Internetnamen aufrufst, z. B. hinter einem Reverse Proxy. IP-Adressen und Heimnetz-Namen wie loxberry.fritz.box gehen immer. Andere Namen weist tilebert ab, damit fremde Webseiten nicht zugreifen können.')+'</p>'+
+    '<p class="note">'+T('Nur nötig, wenn du tilebert über einen eigenen Internetnamen aufrufst, z. B. hinter einem Reverse Proxy. Ohne Eintrag weist tilebert ihn ab.')+'</p>'+
     '<div class="actions"><button class="btn ghost" id="secHostSet">'+T('Namen speichern')+'</button><span class="toast" id="secHostToast"></span></div>';
   const post=async(url,body)=>{ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); return r.json().catch(()=>({ok:false})); };
   $('#secSet').onclick=async()=>{ const n=$('#secNew').value, n2=$('#secNew2').value;

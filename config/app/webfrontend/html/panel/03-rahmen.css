@@ -187,7 +187,7 @@
   /* Titel und Summenzeile stehen schon im Kopf bzw. in den Kennzahlen */
   .grid.panel .pantop>.epane-detail .ettl,.grid.panel .pantop>.epane-detail .ebot{display:none;}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;align-self:stretch;flex-shrink:0;}
-  .kpis>div{background:var(--tile);border-radius:var(--r-m);padding:8px 12px;display:flex;flex-direction:column;gap:2px;}
+  .kpis>div{background:var(--tile);border-radius:var(--r-m);padding:8px 14px;display:flex;flex-direction:column;gap:2px;}
   /* Beschriftung immer einzeilig (alle Kacheln gleich hoch, Werte auf einer Linie); schmale Kachel: Schrift schrumpft per Container-Breite bis 11 px */
   .kpis>div{container-type:inline-size;}
   .kpis span{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -232,7 +232,7 @@
   .aedays .btn.on{background:var(--ink);color:var(--tile);} .aedays .btn.ro{opacity:.4;}
   /* Mehr Kontrast (Config): Kacheln und Knoepfe heben sich mit weichem Schatten
      von der Karte ab. Aus = flach (spart Rechenleistung auf schwachen Panels). */
-  html[data-contrast="1"] .tile,html[data-contrast="1"] .lz:is(.z-wahl,.z-auf):not(.z-wahl.on),html[data-contrast="1"] .brow .btn:not(.on),
+  html[data-contrast="1"] .tile,html[data-contrast="1"] .lz.z-wahl:not(.on),html[data-contrast="1"] .karte,html[data-contrast="1"] .brow .btn:not(.on),
   html[data-contrast="1"] .sbar:not(.on):not(.pos),html[data-contrast="1"] .aedays .btn:not(.on),html[data-contrast="1"] .aecol .btn,
   html[data-contrast="1"] .avol .btn,html[data-contrast="1"] .kpis>div,
   html[data-contrast="1"] .pinkey:not(.ok),html[data-contrast="1"] .pinx{

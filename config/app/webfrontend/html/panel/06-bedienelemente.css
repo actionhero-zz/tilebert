@@ -104,7 +104,6 @@
   .grid.list .tile.tbig .bigv{margin:0 0 0 auto;font-size:calc(var(--bigfs) * .6);flex:0 1 auto;}
   /* ===== Bedienelemente der Bausteine (Mockups 2026-10): Liste, Schalter, Regler, Segmentwahl,
      Statuszeile mit Schalter. Nur bestehende Tokens; Touch-Ziel >= 44 px. ===== */
-  .mrow .msl{width:128px;}
   /* Zentral Audio: je Zone Play/Pause und -/+, rechts der gemeinsame Balken wie auf der Musikseite */
   .mvol{display:flex;align-items:center;gap:4px;} .mvn{width:32px;text-align:center;font-family:var(--font-num,"Sora",sans-serif);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
   .avol.lock,.mvol.lock{opacity:.4;} .avol.lock *,.mvol.lock *{cursor:default;}   /* Zone steht: Designsystem "gesperrt" = 40 % */
@@ -138,7 +137,7 @@
   .mseg.tabs>div.on{background:rgba(var(--wash,255,255,255),.16);color:var(--ink);}
   /* Regler mit Beschriftung: Zeile 44 hoch, Daumen 26 px; Ziehen erst beim Loslassen senden */
   .msldb{display:flex;flex-direction:column;gap:2px;align-self:stretch;flex:none;}
-  .mrow .mr>.mv:last-child{padding-right:8px;}   /* Wert ohne Knopf dahinter: gleicher Rand wie links */
+  .mrow:not(.lz) .mr>.mv:last-child{padding-right:8px;}   /* Wert ohne Knopf dahinter: gleicher Rand wie links */
   .mslid{display:grid;grid-template-columns:78px minmax(0,1fr) 62px;align-items:center;column-gap:20px;height:44px;flex:none;padding:0 4px;text-align:left;}
   .mslid.nol{grid-template-columns:minmax(0,1fr) 62px;}
   .mslid .ml{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -163,7 +162,6 @@
   .mdot.good{background:var(--good-txt,var(--good));} .mdot.glow{background:var(--glow);} .mdot.crit{background:var(--crit-txt,var(--crit));}
   .grid.panel:has(.msldb) .pantop{gap:6px;}
   .grid.panel.wide :is(.msldb,.mseg,.mline,.minputb){width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
-  @media (max-width:460px){ .mrow .msl{width:72px;} }
   .mrow .mbtn+.mbtn{margin-left:-2px;}
   /* Texteingabe */
   .minputb{display:flex;flex-direction:column;gap:14px;align-self:stretch;flex:none;}

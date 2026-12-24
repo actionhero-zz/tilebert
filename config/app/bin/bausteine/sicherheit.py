@@ -138,7 +138,7 @@ def detail_windowmonitor(app, uuid, c, t, route, tab, reihe):
     big = teile[0] if teile else ("Alle geschlossen" if da else "Noch keine Werte")
     sub = " · ".join(teile[1:] + ([f"{len(items)} Fenster"] if sammel is None else []))
     # val = Zustandswort rechts in der Zeile, vb = hervorgehoben (offen/gekippt)
-    rows = [{"id": x["id"], "label": x["label"], "icon": "window", "on": x["on"],
+    rows = [{"id": x["id"], "label": seiten.zentral._ohne_raum(x["label"], x.get("room", "")), "icon": "window", "on": x["on"],
              "sub": x.get("room", ""), "val": x["val"], "vb": x["on"], **({"nav": x["nav"]} if x.get("nav") else {})} for x in items]
     blocks = [{"k": "big", "text": big}, {"k": "status", "text": sub}]
     if rows:

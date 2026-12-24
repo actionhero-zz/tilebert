@@ -1,12 +1,15 @@
 // ---- Listenstandard (Designsystem "Listen"): eine Zeile fuer scenes, mlist und log ----
+// Auswahl (z-wahl) = einzelne Felder; jede andere Liste ist EINE Karte mit Haarlinien (karte), Zustand immer rechts.
 // Art einer Zeile = was ein Tipp tut. z-wahl waehlt (Befehl), z-auf oeffnet eine Seite (Pfeil), z-tun hat eigene
 // Tasten/Regler, z-zeig zeigt nur an. "tun" zusaetzlich an z-auf, wenn die Zeile auch Tasten traegt.
 function zeilenArt(r){ const tun=r.sld||r.vol||r.pill||r.btn||(r.btns||[]).length||(r.tog&&r.tog.cmd);
   return 'lz '+(r.nav?'z-auf'+(tun?' tun':''):tun?'z-tun tun':r.cmd?'z-wahl':'z-zeig')+(r.tone?' t-'+esc(r.tone):''); }
 // Klassen der Liste: Mindestbreite einer Spalte (l-name, l-wort, l-tun), Haarlinien-Liste, Anzahl
 function listenArt(rows){ const a=(rows||[]).map(zeilenArt), n=a.length, tun=a.some(x=>/ tun/.test(x)), wort=(rows||[]).some(r=>r.nav||(r.val!=null&&r.val!==''));
-  return ' liste '+(tun?'l-tun':wort||n<3?'l-wort':'l-name')+(a.some(x=>/z-(tun|zeig)/.test(x))?' l-linie':'')+(n>4?' l-viele':'')+(n===1?' l-eins':''); }
-function logHtml(b){ const w=Math.max(0,...(b.rows||[]).map(r=>(r.t||'').length)); return (b.rows||[]).map(r=>'<div class="lz z-zeig"><b style="--zw:'+w+'ch">'+esc(r.t||'')+'</b><span>'+esc(r.text||'')+'</span></div>').join(''); }
+  return ' liste '+(tun?'l-tun':wort||n<3?'l-wort':'l-name')+(a.some(x=>/z-wahl/.test(x))?'':' karte'+((rows||[]).some(r=>r.nav)?' l-pfeil':'')+((rows||[]).some(r=>r.icon)?' l-ico':''))+(n>4?' l-viele':'')+(n===1?' l-eins':''); }
+// Zustandswort immer gross ("Offen", "Unscharf"); Werte bleiben, wie sie sind
+function gross(s){ s=String(s==null?'':s); return /^[a-zäöü]/.test(s)?s[0].toUpperCase()+s.slice(1):s; }
+function logHtml(b){ const w=Math.max(0,...(b.rows||[]).map(r=>(r.t||'').length)); return (b.rows||[]).map(r=>'<div class="lz z-zeig'+(r.tone?' t-'+esc(r.tone):'')+'"><b style="--zw:'+w+'ch">'+esc(r.t||'')+'</b><span>'+esc(r.text||'')+'</span></div>').join(''); }
 function kpisHtml(b){ return (b.items||[]).map(k=>'<div><span>'+esc(k.l)+'</span><b>'+esc(k.v==null||k.v===''?'–':k.v)+'</b></div>').join(''); }
 // ---- Detailseiten im Mockup-Stil: Szenen, Beschattung, Dimmen ----
 function bindLive(g,blocks){
@@ -177,7 +180,7 @@ function patchLive(g,blocks){
   if(sc){ g._scenes=sc.items; g.querySelectorAll('.scene').forEach(n=>{ const it=sc.items[+n.dataset.s]; if(!it) return;
     n.classList.toggle('on',!!it.on); const lb=n.querySelector('b'); if(lb&&lb.textContent!==it.label) lb.textContent=it.label;
     const su=n.querySelector('.ssub'), st=sceneSub(it); if(su&&su.textContent!==st) su.textContent=st;
-    const sv=n.querySelector('.sv'); if(sv&&it.val!=null){ if(sv.textContent!==it.val) sv.textContent=it.val; sv.classList.toggle('b',!!it.vb); }   // Zustandswort (Fenster offen/geschlossen)
+    const sv=n.querySelector('.sv'); if(sv&&it.val!=null){ const w=gross(it.val); if(sv.textContent!==w) sv.textContent=w; sv.classList.toggle('b',!!it.vb); }   // Zustandswort (Fenster offen/geschlossen)
     const ic=n.querySelector('.sico'), ih=sceneIco(it); if(ic&&ic._h!==ih){ ic.innerHTML=ih; ic._h=ih; } }); }
   const sh=blocks.find(b=>b.k==='shade');
   if(sh){ g._shade=sh; const f=g.querySelector('.sbar.pos i'); if(f) f.style.height=(sh.pct==null?0:sh.pct)+'%';
@@ -504,16 +507,16 @@ function mTrack(s,cls){ const p=mPct(s,s.value);
     (s.track?'':'<i style="width:'+p+'%"></i>')+'<u style="left:'+p+'%'+(s.cur?';--cur:'+esc(s.cur):'')+'"></u></div>'; }
 function mRowHtml(r,i){
   const right=(r.sld?mTrack(r.sld,'msl')+'<span class="mv b mvw">'+esc(mVal(r.sld,r.sld.value))+'</span>':'')+
-    (r.val!=null&&r.val!==''?'<span class="mv'+(r.vc?' '+esc(r.vc):'')+'">'+esc(r.val)+'</span>':'')+
+    (r.val!=null&&r.val!==''?'<span class="mv'+(r.vc?' '+esc(r.vc):'')+'">'+esc(gross(r.val))+'</span>':'')+
     (r.vol?'<span class="mvol'+(r.vol.lock?' lock':'')+'"><span class="mbtn" data-mv="-1" role="button" aria-label="Leiser">'+svg(ICONS.minus)+'</span><b class="mvn">'+Math.round(r.vol.value)+'</b><span class="mbtn" data-mv="1" role="button" aria-label="Lauter">'+svg(ICONS.plus)+'</span></span>':'')+
     (r.swatch?'<span class="mswatch" style="background:'+esc(r.swatch)+'"></span>':'')+
-    (r.pill?'<span class="mpill" data-mp="1">'+esc(r.pill.label)+'</span>':'')+
+    (r.pill?'<span class="mpill" data-mp="1">'+esc(r.pill.label)+(r.pill.menu?svg('<path d="m6 9 6 6 6-6"/>'):'')+'</span>':'')+
     (r.btn?'<span class="mbtn'+(r.btn.on?' on':'')+'" data-mb="0" role="button" aria-label="'+esc(r.btn.label||'')+'">'+(r.vol?cellIco(r.btn.icon):svg(ICONS[r.btn.icon]||ICONS.info))+'</span>':'')+
     (r.btns||[]).map((x,k)=>'<span class="mbtn'+(x.on?' on':'')+'" data-mb="'+(k+1)+'" role="button" aria-label="'+esc(x.label||'')+'">'+svg(ICONS[x.icon]||ICONS.info)+'</span>').join('')+
 
     (r.tog?mTog(r.tog.on):'')+
     (r.nav?'<span class="mchev">'+svg(M_CHEV)+'</span>':'');
-  return '<div class="mrow '+zeilenArt(r)+(r.on?' on':'')+(r.icon?'':' noic')+(r.nav?' nav':'')+(r.vol?' hvol':'')+'" data-r="'+i+'">'+
+  return '<div class="mrow '+zeilenArt(r)+(r.on?' on':'')+(r.icon?'':' noic')+(r.nav?' nav':'')+(r.vol?' hvol':'')+(r.sld?' regler':'')+'" data-r="'+i+'">'+
     (r.icon?'<span class="mi">'+svg(ICONS[r.icon]||ICONS.info)+'</span>':'')+
     '<span class="mt"><b>'+esc(r.label||'')+'</b>'+(r.sub?'<span>'+esc(r.sub)+'</span>':'')+'</span>'+
     '<span class="mr">'+right+'</span></div>'; }
@@ -910,7 +913,7 @@ function renderPanel(blocks){
     if(b.k==='video') return '<div class="video"><img alt="">'+(b.bell?'<span class="vbell">'+VBELL+'</span>':'')+'</div>';
     if(b.k==='state') return '<div class="dstate tone-'+esc(b.tone||'idle')+'"><span class="sico">'+svg(ICONS[b.icon]||ICONS.info)+'</span>'+
       '<b class="pbig">'+fmtBig(b.text)+'</b>'+(b.sub?'<span class="ssub">'+esc(b.sub)+'</span>':'')+'</div>';
-    if(b.k==='log') return '<div class="dlog liste l-log l-linie">'+logHtml(b)+'</div>';
+    if(b.k==='log') return '<div class="dlog liste karte l-log">'+logHtml(b)+'</div>';
     if(b.k==='kpis') return '<div class="kpis">'+kpisHtml(b)+'</div>';
     if(b.k==='audiomid') return '<div class="amid"><div class="amsp"></div><div class="amt"><b>'+esc(b.title||'')+'</b><span>'+esc(b.sub||'')+'</span>'+(b.grp!=null?'<span class="agrp">'+svg(ICONS.link)+'<i>'+esc(b.grp)+'</i></span>':'')+'</div>'+
       (b.vol?avolHtml():'<div class="amsp"></div>')+'</div>';
@@ -930,7 +933,7 @@ function renderPanel(blocks){
     if(b.k==='slider') return '<div class="srow"><span class="sico">'+svg(ICONS[b.icon]||ICONS.vol)+'</span><button type="button" class="sbtn" data-sd="dn">−</button><input type="range" class="sld" min="'+b.min+'" max="'+b.max+'"'+(b.step?' step="'+b.step+'"':'')+' value="'+b.value+'"><button type="button" class="sbtn" data-sd="up">+</button><span class="sval">'+b.value+'</span></div>';
     if(b.k==='scenes') return '<div class="scenes'+listenArt(b.items)+'">'+(b.items||[]).map((it,i)=>'<div class="scene '+zeilenArt(it)+(it.on?' on':'')+((it.cmd||it.nav)?'':' ro')+(it.nav&&!it.cmd?' nav':'')+(it.val?' wv':'')+'" data-s="'+i+'">'+
       '<span class="sico">'+sceneIco(it)+'</span><span class="stx"><b>'+esc(it.label)+'</b>'+(sceneSub(it)?'<span class="ssub">'+esc(sceneSub(it))+'</span>':'<span class="ssub"></span>')+'</span>'+
-      (it.val?'<span class="sv'+(it.vb?' b':'')+'">'+esc(it.val)+'</span>':'')+(it.nav?'<span class="mchev">'+svg(M_CHEV)+'</span>':'')+'</div>').join('')+'</div>';
+      (it.val?'<span class="sv'+(it.vb?' b':'')+'">'+esc(gross(it.val))+'</span>':'')+(it.nav?'<span class="mchev">'+svg(M_CHEV)+'</span>':'')+'</div>').join('')+'</div>';
     if(b.k==='shade') return '<div class="shade'+(b.dir==='open'?' open':'')+(b.lbl?' lbl':'')+'">'+shArrow(b,'up')+
       '<div class="sbar pos"><i style="height:'+(b.pct==null?0:b.pct)+'%"></i><b class="pbig">'+fmtBig(shadeTxt(b))+'</b></div>'+
       shArrow(b,'down')+'</div>';

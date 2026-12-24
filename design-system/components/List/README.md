@@ -1,11 +1,12 @@
 # List
 
-Die Listenzeile für alle Einträge einer Detailansicht. Ihre Art folgt daraus, was ein Tipp tut.
+Eine Liste ist eine Karte. Pfeil öffnet, Taste schaltet, dunkel heißt gewählt.
 
-- **Wählen:** Fläche `tile`, gewählt `ink`. **Öffnen:** Fläche `tile` mit Pfeil ›. **Bedienen:** Haarlinie, nur die Tasten haben Fläche. **Anzeigen:** nur Haarlinie.
-- Die Fläche `ink` heißt nur „gewählt“. An oder offen: Symbol in `on`, Wort in `ink` fett.
-- Zeile 46 px, mit Tasten 52 px; Abstand 8 px, `r-m`, Symbol 24 px, Name 15 px, Unterzeile 13 px, Zustandswort 15 px, Messwert 18 px.
-- Höchstens zwei Spalten. Eine Spalte braucht mindestens 200 px (nur Name), 340 px (Wort, Wert, Pfeil) oder 400 px (Tasten, Regler).
-- Blende oben und unten nur, wo etwas folgt.
+- **Auswahl** (Szenen, Betriebsart): einzelne Felder `tile`, `r-m`, 46 px, Abstand 8 px, gewählt `ink`.
+- **Alles andere:** eine Karte `tile`, `r-l`, Zeilen 52 px, Haarlinie `ink` 12 % ab Textbeginn. Arten dürfen sich in der Karte mischen.
+- **Zustand immer rechts**, groß geschrieben: aktiv `ink` fett, Ruhe `ink-2`. Die Unterzeile nennt nur Ort oder Zusatz.
+- Hat eine Zeile einen Pfeil, halten alle die Spalte frei. Tasten in der Karte: `ink` 8 %.
+- Symbol 24 px, Name 15 px, Unterzeile 13 px, Zustandswort 15 px, Messwert 18 px. Höchstens zwei Spalten.
+- Die Karte steht fest, der Inhalt scrollt; Verlauf oben und unten nur, wo etwas folgt.
 
 Alle Regeln: Brand Book, Abschnitt „Listen“.

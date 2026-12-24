@@ -26,6 +26,7 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - Sprache Deutsch. **Panel:** du-frei und knapp, Beschriftungen sind Substantive oder Zustände („Deckenlicht“, „an · 80 %“, „Fenster offen“), keine Sätze. **Config:** Du-Form, Hinweise in ganzen Sätzen, Verben „tippen“ und „ziehen“ (nie „klicken“). Wortwahl siehe „Standards für Bedienmuster“.
 - Raum steht in Versalien über dem Namen (`room-label`), der Name darunter (`tile-name`), maximal zwei Zeilen.
 - Werte mit Komma und schmalem Abstand vor der Einheit: „21,5 °C“, „1,8 kW“. In der Detailansicht ist die Nachkommastelle samt Einheit 60 % groß und in `ink-2`.
+- **Hilfetexte in der Config** gibt es nur, wenn ohne sie jemand etwas falsch macht oder nicht weiterkommt: Voraussetzungen, unsichtbare Folgen (überschreibt, gilt für alle Panels), Formate mit Beispiel, nächster Schritt bei Fehlern. Ein kurzer Satz, höchstens zwei. Nie die Beschriftung wiederholen oder beschreiben, was man sieht.
 - Config-Rückmeldungen nennen das Ergebnis: „✓ Gespeichert (2 Bereiche)“, „Fehler: …“. Keine Entschuldigungen.
 - Keine Emojis in der Oberfläche. Einzige Ausnahme: das Kaffeetassen-Symbol der Spenden-Pille.
 
@@ -76,24 +77,24 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - Kamera „ganzes Bild“: freie Ränder in Kartenfarbe oder als verwischtes Bild – nie weiße Streifen.
 
 ## Listen
-Ein Standard für alle Listen im Panel (Szenen, Zentral-Mitglieder, Fenster, Wecker, Bewässerung, Lasten, Verläufe …), auf allen Geräten. Vorschau: Komponente **List**. Code: `panel/07-listen.css`, `zeilenArt()`/`listenArt()` in `12-detail.js`, `listenPflege()` in `14-verbindung.js`.
+Ein Standard für alle Listen im Panel, auf allen Geräten. Vorschau: Komponente **List**. Code: `panel/07-listen.css`, `zeilenArt()`/`listenArt()` in `12-detail.js`, `listenPflege()` in `14-verbindung.js`.
 
-**Die Zeilenart folgt daraus, was ein Tipp tut:**
+**Eine Liste ist eine Karte.** Pfeil öffnet, Taste schaltet, dunkel heißt gewählt.
 
-| Art | Tipp | Aussehen | Beispiele |
-|---|---|---|---|
-| **Wählen** | sendet einen Befehl | Fläche `tile`, gewählt `ink` | Szenen, Betriebsart, Lademodus |
-| **Öffnen** | öffnet eine Seite | Fläche `tile`, rechts Pfeil › | Zentral-Listen, Wecker, Energie-Gruppen |
-| **Bedienen** | nur die Tasten darin wirken | Haarlinie, Tasten als Fläche `tile` | Lichtkreise, Bewässerung, Lasten |
-| **Anzeigen** | nichts | Haarlinie | Fenster, Verlauf, Verbraucher, Klingelhistorie |
+| Liste | Aussehen | Beispiele |
+|---|---|---|
+| **Auswahl** (ein Tipp sendet einen Befehl) | einzelne Felder `tile`, gewählt `ink` | Szenen, Betriebsart, Lademodus |
+| **Alles andere** | EINE Karte `tile`, `r-l`, Haarlinien zwischen den Zeilen | Zentral-Listen, Fenster, Lichtkreise, Wecker, Bewässerung, Lasten, Verbraucher, Verlauf |
 
-- Die Fläche `ink` heißt nur „gewählt“. „An“, „offen“, „läuft“ zeigen das Symbol in `on` und das Zustandswort in `ink` fett; Ruhe ist `ink-2`. Hervorgehoben wird, was die Zustandszeile zählt („2 offen“ → die offenen).
-- Trägt eine Zeile zum Öffnen auch Tasten (Zentral-Audio, Klima), sind deren Kreise auf der weißen Fläche leicht getönt (`ink` 8–10 %).
-- Der Pfeil steht genau dann da, wenn eine Seite aufgeht. Arten mischen sich nur, wo Loxone es vorgibt (Untergruppe zwischen Verbrauchern).
+- In der Karte ist nur tippbar, was einen Pfeil › trägt (öffnet eine Seite) oder eine Taste, ein Schalter oder Regler ist. Zeilenarten dürfen sich darin mischen, das Bild bleibt gleich.
+- **Der Zustand steht immer rechts**, als Wort oder Wert, groß geschrieben („Offen“, „Unscharf“, „80 %“): aktiv `ink` fett, Ruhe `ink-2`. Hervorgehoben wird, was die Zustandszeile zählt; das Symbol wird dabei `on`. Trägt die Zeile einen Schalter oder Play/Pause, ist dieser der Zustand, kein Wort daneben.
+- **Die Unterzeile nennt nur Ort oder Zusatz**, nie den Zustand; sonst bleibt sie leer. Einzige Ausnahme ist Zentral-Audio (Titel oder „Gestoppt“). Steht der Raum schon in der Unterzeile, entfällt er im Namen.
+- Hat eine Zeile einen Pfeil, halten alle Zeilen diese Spalte frei: Die Werte stehen bündig.
+- **Verlauf:** links die Zeit, dahinter der Text, eine Spalte, kein Symbol; Fehler in `crit`.
 
-**Maße:** Zeile 46 px, mit Tasten 52 px, Tablet mit vergrößerter Darstellung (`sqbig`) 52 px. Abstand 8 px, Innenabstand 14 px, Radius `r-m`, Symbol 24 px, Lücke 10 px. Name Sora 600 15 px, Unterzeile 13 px `ink-2`, beide einzeilig mit „…“. Rechts: Zustandswort 15 px, Messwert Sora 600 18 px, Kreise 44 px. „0 W“ und „–“ in `ink-2`.
+**Maße:** Kartenzeile 52 px ohne Abstand, Auswahlfeld 46 px mit 8 px Abstand (Tablet mit `sqbig` 52). Innenabstand 14 px, Symbol 24 px, Lücke 10 px. Haarlinie 1 px `ink` 12 % ab Textbeginn. Name Sora 600 15 px, Unterzeile 13 px `ink-2`, beide einzeilig mit „…“. Zustandswort 15 px, Messwert Sora 600 18 px. Tasten in der Karte sind Kreise 44 px bzw. Pillen M in `ink` 8 %. Regler stehen in schmalen Zeilen (bis 480 px) unter dem Namen. „0 W“ und „–“ in `ink-2`.
 
-**Spalten nach Platz, nicht nach Gerät:** volle Kartenbreite, höchstens zwei. Zwei Spalten, wenn jede mindestens so breit bleibt: nur Name 200 px, mit Wort, Wert oder Pfeil 340 px, mit Tasten oder Regler 400 px. Unter 3 Einträgen gilt mindestens 340 px.
+**Spalten nach Platz, nicht nach Gerät:** höchstens zwei, in derselben Karte mit 24 px Abstand. Zwei Spalten, wenn jede mindestens so breit bleibt: nur Name 200 px, mit Wort, Wert oder Pfeil 340 px, mit Tasten oder Regler 400 px. Unter 3 Einträgen gilt mindestens 340 px.
 
 | | nur Name | Wort, Wert, › | Tasten, Regler |
 |---|---|---|---|
@@ -103,13 +104,17 @@ Ein Standard für alle Listen im Panel (Szenen, Zentral-Mitglieder, Fenster, Wec
 | 960 × 480, Tablet | 2 | 2 | 2 |
 
 - Werden Texte gekürzt und passt die Liste einspaltig ohne Scrollen, bleibt sie einspaltig. Ein einzelner Eintrag und Verläufe nehmen die volle Breite.
-- Haarlinien-Listen haben 24 px Spaltenabstand, sonst 8 px.
+- Die Karte ist so hoch wie ihr Inhalt und beginnt direkt unter der Zustandszeile.
 
-**Scrollen:** Nur die Liste scrollt, nie seitwärts. Weiche Blende 32 px (niedrige Liste 12 px oder keine) oben und unten, jeweils nur, wenn dort etwas folgt. Endet die Liste genau zwischen zwei Zeilen (höchstens 4 px der letzten fehlen), zeigt unten statt der Blende ein Winkel ˅, dass es weitergeht. Text wird nie hart angeschnitten. Wählen-Listen holen die gewählte Zeile beim Öffnen und beim Wechsel der Wahl ins Bild, andere Listen bleiben, wo sie sind.
+**Scrollen:** Die Karte steht fest, der Inhalt scrollt darin, nie seitwärts. Verlauf 32 px in Kartenfarbe (niedrige Liste 12 px oder keiner) oben und unten, jeweils nur, wenn dort etwas folgt. Auswahl-Listen blenden stattdessen selbst aus; enden sie genau zwischen zwei Zeilen (höchstens 4 px fehlen), zeigt ein Winkel ˅, dass es weitergeht. Text wird nie hart angeschnitten. Auswahl-Listen holen die gewählte Zeile beim Öffnen und beim Wechsel der Wahl ins Bild, andere Listen bleiben, wo sie sind.
 
-**Reihenfolge:** wie in der Loxone Config. Zentral-Listen und Fenster: Abweichler zuerst, festgelegt beim Öffnen. Lasten nach Priorität, Verläufe neueste zuerst. Solange die Seite offen ist, tauscht keine Zeile den Platz.
+**Reihenfolge:** wie in der Loxone Config. Zentral-Listen und Fenster: Abweichler zuerst, festgelegt beim Öffnen. Wecker nach Uhrzeit, Lasten nach Priorität, Verläufe neueste zuerst. Solange die Seite offen ist, tauscht keine Zeile den Platz.
 
-**Sonderfälle:** leer = ein Satz in `ink-2`; Wert fehlt = „–“ bzw. „ohne Meldung“; gesperrt = nur Bedienelemente 40 % und wirkungslos, Namen bleiben voll lesbar; fehlgeschlagen = Symbol und Unterzeile in `crit`.
+**Sonderfälle:** Bausteinsperre = „Gesperrt“ ist der Zustand, der Grund steht dahinter; leer = ein Satz in `ink-2`; Wert fehlt = „–“ bzw. „ohne Meldung“; gesperrt = nur Bedienelemente 40 % und wirkungslos, Namen bleiben voll lesbar; fehlgeschlagen = in `crit`. Wecker: Wochentage zuerst („Mo–Fr · Feiertag“), dann der Name, wenn er mehr sagt als „Wecker“.
+
+## Zurück
+- Pfeil links oben: ein Tipp geht sofort eine Ebene zurück, **ein zweiter innerhalb von 400 ms direkt zum Dashboard**. Langsames Tippen bleibt Ebene für Ebene. Eine bestimmte Ebene erreicht man über die Pfad-Symbole.
+- Nach dem Sprung nimmt das Dashboard 500 ms keinen Tipp an. Läuft ein Wecker, gibt es keinen Sprung.
 
 ## Nebenaktionen
 - Der Begriff gilt nur für die Detailansicht des Panels: runde Knöpfe rechts oben, die eine Unterseite öffnen. In der Config heißen Nicht-Hauptknöpfe „Zweitaktion“, auf Kacheln „Schnellbedienung“.
@@ -144,8 +149,8 @@ Ein Standard für alle Listen im Panel (Szenen, Zentral-Mitglieder, Fenster, Wec
 - Reihenfolge von hinten nach vorn: Menü < Blatt < Hinweis < Alarm < Nachtabdunklung.
 
 ## Fläche heißt tippbar
-- Alles Tippbare hat eine Fläche; der Rang zeigt sich an Größe und Deckkraft: Hauptaktion `tile` deckend (aktiv `ink`), Nebenaktion (siehe „Nebenaktionen“) und Chips `tile` 55 %, ohne Umriss.
-- Reine Anzeigen haben keine Fläche, nur eine Haarlinie. „Läuft/aktiv“ zeigt das Symbol in `on` und das Wort in `ink` fett – nie die dunkle `ink`-Füllung, die heißt „gewählt“.
+- Alles Tippbare hat eine Fläche. Eine Listenkarte ist ein Behälter: Darin heißt Pfeil öffnen und Taste bedienen, ohne beides ist es Anzeige. Der Rang zeigt sich an Größe und Deckkraft: Hauptaktion `tile` deckend (aktiv `ink`), Nebenaktion (siehe „Nebenaktionen“) und Chips `tile` 55 %, ohne Umriss.
+- Einzelne Anzeigen haben keine Fläche; Listen, Kennzahlen und Verläufe stehen auf einer Karte. „Läuft/aktiv“ zeigt das Symbol in `on` und das Wort in `ink` fett – nie die dunkle `ink`-Füllung, die heißt „gewählt“.
 - Einträge, die eine Ansicht öffnen, sind Bedienelemente und tragen rechts einen Pfeil ›.
 - Keine eigene Logik: Was ein Eintrag kann, bestimmt allein der Loxone-Baustein (Standardbefehle).
 
@@ -193,7 +198,8 @@ Abfrage im Code nur über `motionLvl()` (liefert `off`, `mid` oder `full`, Reduz
 
 **Restzeit-Balken:** Läuft ein Vorgang mit bekanntem Ende (Treppenlicht, am Panel gestartete Bewässerung), liegt unten an der Kachel ein 3 px hoher Balken in `on` auf `tile`-Ton; er schrumpft nach links. Die Restzeit steht weiter als Text im Zustand. Der Server liefert `timer {left, total}` in Sekunden.
 
-- **Energiefluss, Aufbau:** Kreis mit 2 bis 6 Knoten (Netz oben), Name 13 px in `ink-2`, Wert 20 px in `ink`; Ringe in `good-txt`/`on`/`crit-txt`, Linien `ink-2` 70 %. Ladestand steht hinter dem Namen des Speichers und wird nie gekürzt. Gruppen tragen am Ring einen Kreis 22 px in `ink` mit Winkel › und öffnen eine eigene Seite (Kopf: Pfad und Gruppenname, Zurück je Ebene). Dort steht statt der Hauswerte die Summe der Gruppe („… gesamt“ bzw. „… liefert“). Bei einem oder mehr als 6 Einträgen Liste (siehe „Listen“). Fehlt ein Wert, steht „–“, auch in der Summe.
+- **Energie-Kachel im Dashboard:** ab 380 × 280 px Kreis mit Namen, sofern die Beschriftungen nebeneinander passen; darunter (1×1, 2×1, 2×2 im 3×3-Raster) und bei mehr als 6 Knoten eine Auflistung, denn im Kreis wären Namen und Werte nicht lesbar. Reihenfolge fest: Netz, PV, Speicher mit Ladestand („Lädt 19 %“, „Entlädt 19 %“), Verbrauch, dann einzelne Verbraucher; was nicht passt, entfällt von unten. Richtung als Wort („Bezug“, „Einspeisung“, in 1×1 „Vom Netz“, „Ins Netz“), Farbe nur am Symbol. Wert 18 px (1×1 14 px), Name 12–13 px `ink-2`.
+- **Energiefluss, Aufbau:** Kreis mit 2 bis 6 Knoten (Netz oben), Name 13 px in `ink-2`, Wert 20 px in `ink`; Ringe in `good-txt`/`on`/`crit-txt`, Linien `ink-2` 70 %. Ladestand steht hinter dem Namen des Speichers und wird nie gekürzt. Gruppen tragen am Ring einen Kreis 22 px in `ink` mit Winkel › und öffnen eine eigene Seite (Kopf: Pfad und Gruppenname, Zurück je Ebene). Die Summe steht als Zustandszeile oben („3,0 kW · gesamt · 18 Einträge“). Bei einem oder mehr als 6 Einträgen Liste (siehe „Listen“). Fehlt ein Wert, steht „–“, auch in der Summe.
 - Energiefluss je Animationsstufe: „Viel“ und „Mittel“ zeigen laufende Punkte (Bewegung = Flussrichtung, also Information), als HTML-Overlay mit `transform`/`opacity`, damit sie auf dem Compositor laufen. „Keine“ zeigt stehende Chevrons in Flussrichtung und Rollenfarbe (2/3/4 Stück bei < 1 / < 2,5 / ≥ 2,5 kW) plus eine einmalige kurze Helligkeitswelle nur bei Richtungs- oder deutlicher Wertänderung. Linien ohne Fluss zeigen nichts.
 
 ## Ikonografie

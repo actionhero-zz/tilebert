@@ -318,21 +318,21 @@ def _light_circuits(app, c: dict) -> list:
             pos, mn, mx = _num("position", 0.0), _num("min", 0.0), _num("max", 100.0)
             stp = _num("step", 1.0) or 1.0
             on = pos > 0
-            row.update(sub="Dimmer", on=on,
+            row.update(on=on,
                        sld={"value": round(pos), "min": round(mn), "max": round(mx), "step": stp, "unit": " %",
                             "cmd": {"uuid": ua, "tmpl": "{v}"}},
                        tog={"on": on, "cmd": {"uuid": ua, "cmd": "off" if on else "on"}})
         elif st == "Switch":
             on = bool(app._state(sc, "active"))
-            row.update(sub="Schalter", on=on, tog={"on": on, "cmd": {"uuid": ua, "cmd": "off" if on else "on"}})
+            row.update(on=on, tog={"on": on, "cmd": {"uuid": ua, "cmd": "off" if on else "on"}})
         elif st in ("ColorPickerV2", "Colorpicker"):
             mode, a, b, v = app._color_parse(app._state(sc, "color"))
             if mode == "temp":
-                on, sub, sw = a > 0, f"Weiß · {b} K · {a} %", _kelvin_hex(b)
+                on, hell, sw = a > 0, a, _kelvin_hex(b)
             else:
                 on = (v or 0) > 0
-                sub, sw = f"Farbe · {v or 0} %", _hsv_hex(a, b, 100)
-            row.update(sub=sub, on=on, swatch=sw if on else "", nav={"view": "control", "id": su})
+                hell, sw = v or 0, _hsv_hex(a, b, 100)
+            row.update(val=f"{hell} %" if on else "Aus", vc="b" if on else "", on=on, swatch=sw if on else "", nav={"view": "control", "id": su})
         else:
             continue   # unbekannter Kreistyp: nicht zeigen statt toter Zeile
         rows.append(row)

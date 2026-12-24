@@ -215,6 +215,15 @@ def _central_cmd(app, uuid: str, cmd: str) -> str:
     return f"selectedcontrols/{','.join(ids)}/{cmd}" if ids else cmd
 
 
+def _ohne_raum(name: str, room: str) -> str:
+    """Raum am Anfang oder Ende eines Namens weglassen, wenn er schon in der Unterzeile
+    steht ("Schiebetür - EG Wohnzimmer"); bleibt nichts uebrig, gilt der ganze Name."""
+    if not room or room not in name:
+        return name
+    kurz = re.sub(rf"^{re.escape(room)}\s*[-–·,:]\s+|\s+[-–·]\s*{re.escape(room)}$|\s*[·,:]\s*{re.escape(room)}$", "", name).strip()
+    return kurz or name
+
+
 def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dict | None:
     """Zentralbaustein als Seite: Zusammenfassung gross, Mitglieder als
     Kacheln (antippen = Mitglied oeffnen), Sammelaktion(en) unten."""
@@ -243,6 +252,17 @@ def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dic
         if cnt[x["label"]] > 1:
             alt = [y for y in (it.get("room"), it.get("label")) if y and y != x["label"]]
             x["label"] = " · ".join(alt + [x["label"]]) if alt else x["label"]
+    if t in ("CentralLightController", "CentralJalousie"):
+        # Zustand rechts, Unterzeile = Raum (Designsystem "Listen")
+        for x, it in zip(items, its):
+            room = it.get("room") or ""
+            x["label"] = _ohne_raum((it.get("room") if by_room else it.get("label")) or x["label"], "" if by_room else room)
+            # In Fahrt: "Öffnet · 62 % zu" ohne Pfeil; "Auto" gehoert als Zusatz nach unten
+            stand = re.sub(r"^[▲▼]\s*", "", x["sub"])
+            auto = stand.endswith(" · Auto")
+            x["val"] = stand.removesuffix(" · Auto") or "–"
+            da = room and re.search(rf"(?<!\w){re.escape(room)}(?!\w)", x["label"])
+            x["sub"] = " · ".join(y for y in ("" if da else room, "Automatik" if auto else "") if y)
     cells = []
     if t == "CentralLightController":
         summary = _central_sum(t, on, len(uuids))
@@ -263,6 +283,8 @@ def _central_view(app, gid: str, c: dict, uuids: list, prof, route: dict) -> dic
         return None
     # Licht/Jalousie/Audio/Tor/Fenster/Alarm: die Folge ist oben schon "aktive
     # zuerst" (gemerkt beim Aufruf), hier nicht mehr live sortieren.
+    for x in items:
+        x["vb"] = x["on"]
     blocks = [{"k": "dhead", "room": "Zentral", "name": _clean(c.get("name"))},
               {"k": "big", "text": summary, "line": True, "extra": f"{len(items)} Lichter" if t == "CentralLightController" and len(items) > 1 else ""},
               {"k": "scenes", "items": items},
@@ -297,8 +319,8 @@ def _central_list(app, gid: str, c: dict, uuids: list, items: list, its: list, r
         elif t == "CentralAlarm":
             lvl = app._state(mc, "level") or 0
             armed = bool(app._state(mc, "armed"))
-            row["val"] = "Alarm!" if lvl else ("scharf" if armed else ("wird scharf" if alarm_wird_scharf(app, mc) else "unscharf"))
-            row["vc"] = "crit" if lvl else ("glow" if armed else "")
+            row["val"] = "Alarm!" if lvl else ("Scharf" if armed else ("Wird scharf" if alarm_wird_scharf(app, mc) else "Unscharf"))
+            row["vc"] = "crit" if lvl else ("b" if armed else "")
             row["on"] = armed
             row["sub"] = x.get("sub") if x.get("sub") not in ("Scharf", "Unscharf", "Wird scharf", "Alarm!") else ""
         else:   # Tor / Fenster: Oeffnung 0..1

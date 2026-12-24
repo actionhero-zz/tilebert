@@ -160,7 +160,7 @@ def _steak_view(app, c: dict, route: dict) -> dict:
     t_on = bool(ti.get("active"))
     shown = trem if t_on else tdur
     mm, ss = divmod(int(shown), 60)
-    rows.append({"id": "timer", "icon": "alarm", "label": "Timer", "on": t_on, "sub": "läuft" if t_on else "",
+    rows.append({"id": "timer", "icon": "alarm", "label": "Timer", "on": t_on, "sub": "Läuft" if t_on else "",
                  "val": f"{mm}:{ss:02d}", "vc": "b",
                  "btns": [] if t_on else [{"icon": "minus", "label": "Timer −1 min", "cmd": {"uuid": ua, "cmd": f"setTimerDuration/{max(60, int(tdur) - 60)}"}},
                                           {"icon": "plus", "label": "Timer +1 min", "cmd": {"uuid": ua, "cmd": f"setTimerDuration/{int(tdur) + 60}"}}]})

@@ -71,10 +71,8 @@
       <div id="setHost" hidden>
         <!-- System → Loxone: Miniserver, Wetter, Audioserver -->
         <section class="spane" data-sub="loxone">
-          <p class="lead" data-i18n>Alles, was tilebert vom Miniserver übernimmt: Zugang, Befehle, Wetter und Audio.</p>
           <div class="card" id="msCard">
             <h3 data-i18n>Miniserver</h3>
-            <p class="note keep" data-i18n>Zugang zum Loxone Miniserver. Nach dem Speichern verbindet sich der Server sofort neu.</p>
             <div class="row2">
               <div class="field" style="flex:3 1 200px"><label class="lbl" data-i18n>Adresse (Host oder IP)</label><input type="text" id="ms_host" placeholder="192.168.1.50"></div>
               <div class="field" style="flex:0 1 150px;min-width:120px"><label class="lbl" data-i18n>Protokoll</label><select id="ms_proto"><option value="auto" data-i18n>Automatisch</option><option value="https">HTTPS</option><option value="http">HTTP</option></select></div>
@@ -84,18 +82,17 @@
               <div class="field"><label class="lbl" data-i18n>Benutzer</label><input type="text" id="ms_user" autocomplete="off"></div>
               <div class="field"><label class="lbl" data-i18n>Passwort</label><input type="password" id="ms_pass" autocomplete="new-password" placeholder="Leer lassen, um das Passwort zu behalten" data-i18n-ph></div>
             </div>
-            <label class="chk mt12"><input type="checkbox" id="ms_tls"><span data-i18n>Zertifikat prüfen (bei Miniserver Gen 2 mit selbstsigniertem Zertifikat ausschalten)</span></label>
+            <label class="chk mt12"><input type="checkbox" id="ms_tls"><span data-i18n>Zertifikat prüfen (bei selbstsigniertem Zertifikat ausschalten)</span></label>
             <div class="actions"><button class="btn" id="ms_save" data-i18n>Verbinden &amp; Speichern</button><button class="btn ghost" id="ms_force" data-i18n hidden>Trotzdem speichern</button><span class="toast" id="ms_toast"></span></div>
           </div>
           <div class="card" id="wxCard">
             <h3 data-i18n>Wetter</h3>
-            <p class="note keep" data-i18n>Standard ist der Loxone-Wetterdienst des Miniservers.</p>
             <!-- Quelle, Zustand und gelieferte Werte (loadSettings) -->
             <div class="wxsrc" id="cal_wxstatus"></div>
             <dl class="wxvals" id="wx_vals" hidden></dl>
             <!-- Open-Meteo nur ohne Loxone-Wetterdienst, nur bewusst eingeschaltet -->
             <div id="wx_omrow" hidden>
-              <label class="apit"><input type="checkbox" id="wx_om"><span><b data-i18n>Open-Meteo verwenden</b><small data-i18n>Wetter aus dem Internet, kostenlos und ohne Konto. Aus: keine Anfrage ins Internet.</small></span></label>
+              <label class="apit"><input type="checkbox" id="wx_om"><span><b data-i18n>Open-Meteo verwenden</b><small data-i18n>Holt das Wetter aus dem Internet, kostenlos und ohne Konto.</small></span></label>
             </div>
             <div class="row2 wxgeo">
               <div class="field"><label class="lbl" data-i18n>Breitengrad</label><input type="text" id="cal_lat" placeholder="47.071" autocomplete="off"></div>
@@ -108,7 +105,7 @@
           <!-- Ohne Audioserver in der Struktur nur ein Einzeiler (Klasse amnone, loadSettings) -->
           <div class="card" id="amCard">
             <h3 data-i18n>Audioserver</h3>
-            <p class="note" data-i18n>Zeigt Cover, Titel und Favoriten live vom Audioserver. Den Test-Ton findest du unter System → Diagnose.</p>
+            <p class="note" data-i18n>Zeigt Cover, Titel und Favoriten live vom Audioserver.</p>
             <p class="note keep" id="am_none" data-i18n>Kein Audioserver gefunden</p>
             <div class="aplist" id="am_servers"></div>
             <div class="actions"><button class="btn" id="am_save" data-i18n>Speichern</button><span class="toast" id="am_toast"></span></div>
@@ -118,16 +115,16 @@
             <h3 data-i18n>Alarmbausteine</h3>
             <p class="note keep" data-i18n>Neue Alarmbausteine werden automatisch hinzugefügt und sind aktiv.</p>
             <div class="aplist" id="al_list"></div>
-            <p class="hint" data-i18n>Ein aktiver Baustein zeigt auf allen Geräten ein rotes Vollbild. Den Ton schaltest du je Gerät ein oder aus.</p>
+            <p class="hint" data-i18n>Ein aktiver Baustein zeigt bei Alarm auf allen Geräten ein rotes Vollbild. Den Piepton schaltest du je Panel unter „Aussehen“ ein.</p>
           </div>
         </section>
 
         <!-- System → Kalender: Kalender, Feiertage, Anzeige (Speicherbereich cal) -->
         <section class="spane" data-sub="calendar">
-          <p class="lead" data-i18n>Zeigt Termine aus iCal-Abos im Dashboard und in den Kalender-Widgets aller Panels.</p>
+          <p class="lead" data-i18n>Gilt für alle Panels.</p>
           <div class="card" id="calCard">
             <h3 data-i18n>iCal-Kalender</h3>
-            <p class="note" data-i18n>Abo-Link (webcal:// oder https://) aus iCloud (Kalender → Teilen → Öffentlicher Kalender), Google oder einem anderen Dienst. tilebert liest nur und braucht keinen Login. Mehrere Kalender erscheinen gemeinsam in einer Liste.</p>
+            <p class="note" data-i18n>Füge den Abo-Link ein (webcal:// oder https://). iCloud: Kalender → Teilen → Öffentlicher Kalender, Google: Kalendereinstellungen → Privatadresse im iCal-Format.</p>
             <div class="field" style="max-width:280px"><label class="lbl" data-i18n>Überschrift am Panel</label><input type="text" id="cal_name" placeholder="Family"></div>
             <div id="cal_list" style="margin-top:16px"></div>
             <button type="button" class="minibtn qsadd" id="cal_add">+ <span data-i18n>Kalender hinzufügen</span> <span class="sbcnt" id="cal_cnt"></span></button>
@@ -135,7 +132,7 @@
           </div>
           <div class="card" id="holCard">
             <h3 data-i18n>Feiertage</h3>
-            <p class="note keep" data-i18n>Ein zweiter Kalender nur für Feiertage. Diese Tage erscheinen im Monatsraster rot, wie Sonntage.</p>
+            <p class="note keep" data-i18n>Feiertage erscheinen im Monatsraster rot.</p>
             <div class="field" style="max-width:none"><label class="lbl" data-i18n>Feiertagskalender (optional)</label><input type="text" id="cal_holurl" data-i18n-ph placeholder="z. B. Feiertage aus Google Kalender (basic.ics)"></div>
           </div>
           <div class="card" id="calViewCard">
@@ -145,25 +142,22 @@
               <div class="field" style="max-width:200px"><label class="lbl" data-i18n>Termine im Dashboard (höchstens)</label><input type="number" id="cal_svevents" min="1" max="10" value="3"></div>
             </div>
             <label class="chk" style="margin-top:14px"><input type="checkbox" id="cal_colors" checked><span data-i18n>Kalenderfarben am Panel zeigen</span></label>
-            <p class="note" data-i18n>Aus: alle Termine einfarbig, daneben steht der Kalendername. An: Jeder Kalender hat einen Farbpunkt, auch im Monatsraster.</p>
-            <p class="note" data-i18n>„Termine im Dashboard“ ist eine Obergrenze: Was neben Wetter und Uhr nicht mehr passt, bleibt weg (auf 480 × 480 etwa drei). Die vollständige Liste steht im Kalender-Widget.</p>
+            <p class="note" data-i18n>Aus: Statt des Farbpunkts steht der Kalendername am Termin.</p>
+            <p class="note" data-i18n>Auf 480 × 480 passen etwa drei Termine ins Dashboard. Alle zeigt das Kalender-Widget.</p>
             <div class="actions"><button class="btn" id="cal_save" data-i18n>Speichern</button><span class="toast" id="cal_toast"></span></div>
           </div>
         </section>
 
         <!-- System → Kameras: Tuerstationen, weitere Kameras (Speicherbereich ic) -->
         <section class="spane" data-sub="cameras">
-          <p class="lead" data-i18n>Türstationen aus Loxone und eigene Kameras für das Widget „Kamera“.</p>
           <!-- Tuerstationen aus Loxone; ohne Tuerstationen nur ein Einzeiler (Klasse icnone, loadSettings) -->
           <div class="card icwrap" id="icCard">
             <h3 data-i18n>Türstationen aus Loxone</h3>
-            <p class="note" data-i18n>Türstationen werden vom Miniserver gemeldet. Hier legst du Video, Ton und Klingelziele je Türstation fest.</p>
             <div id="ic_list"><div class="muted">…</div></div>
           </div>
           <div class="card camcard" id="camCard">
             <h3 data-i18n>Weitere Kameras</h3>
-            <p class="note" data-i18n>Video-Streams (MJPEG) von Loxone-Türstationen und eigenen Überwachungskameras. Alle erscheinen im Widget „Kamera“.</p>
-            <p class="note" data-i18n-html>Überwachungskameras mit MJPEG-Stream, z. B. <code>http://192.168.1.60/mjpg/video.mjpg</code>. Der Server holt das Bild einmal ab und gibt es an alle Panels weiter.</p>
+            <p class="note" data-i18n-html>Nur MJPEG, kein RTSP, z. B. <code>http://192.168.1.60/mjpg/video.mjpg</code>.</p>
             <div id="cam_list"></div>
             <button type="button" class="minibtn qsadd" id="cam_add">+ <span data-i18n>Kamera hinzufügen</span></button>
             <div class="actions"><button class="btn" id="ic_save" data-i18n>Speichern</button><span class="toast" id="ic_toast"></span></div>
@@ -175,13 +169,12 @@
           <!-- Nachtmodus (serverweit) -->
           <div class="card" id="ntCard">
             <h3 data-i18n>Nachtmodus</h3>
-            <p class="note keep" data-i18n>Wann Nacht ist, gilt für alle Panels. Das Abdunkeln stellst du je Gerät ein: Geräte → Alle Geräte.</p>
+            <p class="note keep" data-i18n>Gilt für alle Panels. Das Abdunkeln stellst du je Gerät ein: Geräte → Alle Geräte.</p>
             <div class="row2">
               <div class="field" style="max-width:460px"><label class="lbl" data-i18n>Nacht erkennen über</label><select id="nt_src"></select></div>
             </div>
             <div class="row2" id="nt_f_loxone">
-              <div class="field" style="max-width:460px"><label class="lbl" data-i18n>Betriebsmodus oder Baustein</label><select id="nt_control"></select>
-                <div class="hint" data-i18n>Nacht gilt, solange dieser Modus läuft.</div></div>
+              <div class="field" style="max-width:460px"><label class="lbl" data-i18n>Betriebsmodus oder Baustein</label><select id="nt_control"></select></div>
             </div>
             <div class="row2" id="nt_f_clock">
               <div class="field" style="max-width:160px"><label class="lbl" data-i18n>Nacht ab</label><input type="time" id="nt_from" value="22:00"></div>
@@ -190,24 +183,22 @@
               <div class="hint fw" data-i18n>Auch über Mitternacht möglich, z. B. 22:00 bis 06:30.</div>
               <div class="npwarn" id="nt_clockwarn" role="note" hidden style="flex:1 1 100%" data-i18n>Nacht ab und Nacht bis sind gleich. Dann ist nie Nacht.</div>
             </div>
-            <p class="hint" id="nt_f_sun" data-i18n>Nacht von Sonnenuntergang bis Sonnenaufgang. Die Zeiten kommen vom Miniserver oder werden aus seinem Standort berechnet.</p>
+            <p class="hint" id="nt_f_sun" data-i18n>Den Standort stellst du unter System → Loxone → Wetter ein.</p>
             <div class="actions"><button class="btn" id="nt_save" data-i18n>Speichern</button><span class="toast" id="nt_toast"></span></div>
           </div>
         </div>
 
         <!-- System → Passwortschutz: optionaler Passwortschutz der Konfiguration -->
         <section class="spane" data-sub="password">
-          <p class="lead" data-i18n>Schützt diese Konfiguration mit einem Passwort.</p>
           <div class="card ovsec" id="ovSec"></div>
         </section>
 
         <!-- System → Diagnose: Fehlersuche -->
         <section class="spane" data-sub="diagnose">
-          <p class="lead" data-i18n>Alles zur Fehlersuche: Server-Protokoll, Geräteprotokolle und Test-Ton.</p>
           <div class="card" id="dgCard">
             <h3 data-i18n>Server-Protokoll</h3>
             <label class="chk"><input type="checkbox" id="dg_on"><span data-i18n>Ausführliches Protokoll schreiben</span></label>
-            <p class="note" data-i18n>Der Server protokolliert ausführlich: Miniserver-Verbindung, empfangene Werte pro Minute, verbundene Geräte, Verbindungsabbrüche und Fehler der Geräte. Nur bei Bedarf einschalten; die Größe ist begrenzt und ältere Einträge werden überschrieben.</p>
+            <p class="note" data-i18n>Nur bei Bedarf einschalten. Die Größe ist begrenzt, ältere Einträge werden überschrieben.</p>
             <div class="dgstat" id="dg_size"></div>
             <div class="actions"><button class="btn" id="dg_save" data-i18n>Speichern</button>
               <button class="btn ghost" id="dg_dl" data-i18n>Herunterladen</button>
@@ -215,21 +206,21 @@
           </div>
           <div class="card" id="dgDevCard">
             <h3 data-i18n>Geräteprotokolle</h3>
-            <p class="note" data-i18n>Für Android-Geräte (z. B. Shelly Wall Display), die per adb über WLAN erreichbar sind. Die Textdatei enthält Sensoren, Systemprotokoll, Speicher und CPU und verändert nichts am Gerät. Hol sie direkt nach einem Hänger: Das Android-Protokoll reicht nur einige Stunden zurück.</p>
+            <p class="note" data-i18n>Hole das Protokoll direkt nach einem Hänger, es reicht nur einige Stunden zurück. Am Gerät muss „ADB über WLAN“ an sein (Einstellungen → Entwickleroptionen).</p>
             <div id="dg_devs"></div><span class="toast" id="dg_devtoast"></span>
           </div>
           <div class="card" id="toneCard">
             <h3 data-i18n>Test-Ton</h3>
-            <p class="note" data-i18n>Spielt drei kurze Pieptöne auf allen Geräten, die das gewählte Panel zeigen. So prüfst du, ob Wecker und Klingel zu hören sind.</p>
+            <p class="note" data-i18n>Spielt drei kurze Pieptöne auf allen Geräten, die das gewählte Panel zeigen.</p>
             <div class="row2">
-              <div class="field" style="max-width:280px"><label class="lbl" data-i18n>Gerät</label><select id="at_panel"></select></div>
+              <div class="field" style="max-width:280px"><label class="lbl" data-i18n>Panel</label><select id="at_panel"></select></div>
             </div>
             <div class="actions"><button class="btn" id="at_send" data-i18n>Test-Ton senden</button><span class="toast" id="at_toast"></span></div>
           </div>
           <div class="card" id="typesCard">
             <h3 data-i18n>Bausteintypen</h3>
             <p class="note keep"><a data-i18n href="/api/types?format=text" target="_blank" rel="noopener">Bausteintypen der Anlage anzeigen</a></p>
-            <p class="note keep" data-i18n>Zeigt, welche Typen vorkommen und welche tilebert noch nicht unterstützt.</p>
+            <p class="note keep" data-i18n>Zeigt auch, welche Typen tilebert noch nicht unterstützt.</p>
           </div>
         </section>
 
@@ -260,7 +251,7 @@
             <h3 data-i18n>Welches Gerät?</h3>
             <div class="nptiles">
               <button type="button" class="nptile" data-npk="android"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M11 16h2"/></svg><b data-i18n>Shelly oder Android-Tablet</b><small data-i18n>Wanddisplay, Tablet oder Handy mit der App TbViewer</small></button>
-              <button type="button" class="nptile" data-npk="ios"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><b data-i18n>iPad, iPhone oder Browser</b><small data-i18n>Safari, Chrome … Nur die Adresse nötig</small><small data-i18n>Bis es einen Namen hat, steht es unter „Alle Geräte“ → „Ohne Namen“. Dort vergibst du ihn.</small></button>
+              <button type="button" class="nptile" data-npk="ios"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><b data-i18n>iPad, iPhone oder Browser</b><small data-i18n>Safari, Chrome … Nur die Adresse nötig</small><small data-i18n>Ohne Namen findest du es unter Geräte → „Agenten“.</small></button>
               <button type="button" class="nptile" data-npk="linux"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></svg><b data-i18n>Linux-Gerät</b><small data-i18n>Agent per SSH</small></button>
             </div>
           </div>
@@ -270,7 +261,7 @@
               <ol class="npsteps">
                 <li class="npstep" data-npf="android">
                   <h3 data-i18n>ADB über WLAN am Gerät einschalten</h3>
-                  <p class="note" data-i18n>Am Gerät: Einstellungen, Entwickleroptionen, „ADB über WLAN“ einschalten (Port 5555). Beim ersten Mal fragt das Gerät „USB-Debugging zulassen?“. Bestätige mit „Immer erlauben“ und drücke danach noch einmal „TbViewer installieren“.</p>
+                  <p class="note" data-i18n>Einstellungen → Entwickleroptionen → „ADB über WLAN“ (Port 5555). Fehlen die Entwickleroptionen, tippe in den Geräteinfos 7× auf die Build-Nummer. Fragt das Gerät „USB-Debugging zulassen?“, tippe auf „Immer erlauben“ und danach hier noch einmal auf „TbViewer installieren“.</p>
                 </li>
                 <li class="npstep" data-npf="android linux ios">
                   <h3 data-i18n>Name und Panel</h3>
@@ -283,9 +274,8 @@
                     <div class="field" data-npf="android"><label class="lbl" for="np_model" data-i18n>Gerätemodell</label><select id="np_model"><option value="shelly" data-i18n>Shelly Wall Display (X2, X2i, X1i)</option><option value="android" data-i18n>Sonoff NSPanel Pro, Tablet oder Handy</option></select></div>
                     <div class="field" data-npf="linux"><label class="lbl" for="np_user" data-i18n>SSH-Benutzer</label><input type="text" id="np_user" value="linaro" autocomplete="off"></div>
                   </div>
-                  <div class="field npsrv"><label class="lbl" for="np_server" data-i18n>Adresse dieses Servers</label><input type="text" id="np_server" placeholder="192.168.1.10:8099" autocomplete="off">
-                    <div class="hint" data-i18n>Unter dieser Adresse erreicht das Gerät tilebert.</div></div>
-                  <div class="npwarn" id="np_lanwarn" role="note" hidden data-i18n>Du hast tilebert über localhost geöffnet. Das Gerät erreicht den Server nur über seine Adresse im Heimnetz. Trage sie ein, z. B. 192.168.1.10:8099.</div>
+                  <div class="field npsrv"><label class="lbl" for="np_server" data-i18n>Adresse dieses Servers</label><input type="text" id="np_server" placeholder="192.168.1.10:8099" autocomplete="off"></div>
+                  <div class="npwarn" id="np_lanwarn" role="note" hidden data-i18n>Du hast tilebert über localhost geöffnet. Trage die Adresse des Servers im Heimnetz ein, z. B. 192.168.1.10:8099.</div>
                 </li>
                 <li class="npstep" data-npf="android linux ios">
                   <h3 id="np_goh"></h3>
@@ -302,7 +292,7 @@
           <details class="card devhelp" id="supCard">
             <summary><h3 data-i18n>Unterstützte Geräte</h3></summary>
             <div class="ovw">
-        <p class="lead" data-i18n-html>tilebert läuft auf <b>Android-Wanddisplays</b> (App TbViewer, Installation per <code>adb</code>) im Format <b>480 × 480</b>. Diese Geräte sind erprobt: 4″-Geräte 1:1, höher aufgelöste oder größere per Zoom, breite Geräte mit zwei Hälften.</p>
+        <p class="lead" data-i18n-html>Diese Geräte sind erprobt.</p>
         <h3 data-i18n>Quadratische Geräte</h3>
         <div class="devcat">
 
@@ -310,21 +300,20 @@
             <div class="pane"><div class="visu"><i></i><i></i><i></i><i></i></div></div>
             <div class="nm" data-i18n-html>4″-Standardgerät <span class="badge ref">Referenz</span></div>
             <div class="spec" data-i18n>480 × 480 · Android 11 oder Debian 11 · WLAN oder LAN/PoE</div>
-            <div class="desc" data-i18n-html>YC-SM41P / YC-SM41xx (Portworld) und baugleiche Geräte, die <b>xx</b>-Varianten mit <b>LAN/PoE</b> (Strom und Netzwerk über ein Kabel). Native Auflösung; Debian mit Chromium ist das Hauptziel.</div>
+            <div class="desc" data-i18n-html>YC-SM41P, YC-SM41xx (Portworld) und baugleiche Geräte. Die <b>xx</b>-Varianten haben <b>LAN/PoE</b> (Strom und Netzwerk über ein Kabel).</div>
           </figure>
 
           <figure>
             <div class="pane"><div class="visu"><i></i><i></i><i></i><i></i></div></div>
             <div class="nm" data-i18n-html>Sonoff NSPanel Pro 86 <span class="badge">Fest</span></div>
             <div class="spec" data-i18n>3,95″ · 480 × 480 · Android</div>
-            <div class="desc" data-i18n-html>Natives Format, 1:1. Android ist gesperrt, TbViewer kommt per adb; 2 Relais eingebaut.</div>
+            <div class="desc" data-i18n-html>TbViewer wird per ADB installiert. 2 Relais eingebaut.</div>
           </figure>
 
           <figure>
             <div class="pane"><div class="visu"><i></i><i></i><i></i><i></i></div></div>
             <div class="nm" data-i18n-html>Shelly Wall Display X1i <span class="badge">Gezoomt</span></div>
             <div class="spec" data-i18n>4″ · 720 × 720 · Android 11</div>
-            <div class="desc" data-i18n-html>Quadratisch und höher aufgelöst: Die 480 × 480 werden sauber auf 720 × 720 gezoomt.</div>
           </figure>
 
           <figure class="wide">
@@ -334,7 +323,6 @@
             </div>
             <div class="nm" data-i18n-html>Sonoff NSPanel Pro 120 <span class="badge">Gezoomt</span></div>
             <div class="spec" data-i18n>4,7″ · Hochformat 76 × 120 mm</div>
-            <div class="desc" data-i18n-html>Anderer Formfaktor als die quadratischen 4″-Geräte: höher als breit, mit Zoom.</div>
           </figure>
 
         </div>
@@ -349,7 +337,7 @@
             </div>
             <div class="nm" data-i18n-html>Shelly Wall Display X2 / X2i <span class="badge">2 Hälften</span></div>
             <div class="spec" data-i18n>6,95″ · 87 × 176 mm · Android 11</div>
-            <div class="desc" data-i18n-html>Breites Gerät (etwa 2:1) mit zwei Hälften zu je 480 × 480, wie zwei 4″-Displays in einem Rahmen.</div>
+            <div class="desc" data-i18n-html>Zwei Hälften zu je 480 × 480.</div>
           </figure>
 
           <figure class="wide">
@@ -359,7 +347,7 @@
             </div>
             <div class="nm" data-i18n-html>YC-SM55P (Portworld) <span class="badge">2 Hälften · LAN/PoE</span></div>
             <div class="spec" data-i18n>5,5″ · 720 × 1280 · Android 11 (RK3566) · PoE</div>
-            <div class="desc" data-i18n-html>5,5″-Gerät, ähnlich dem Shelly X2: zwei Hälften zu je 480 × 480, dazu <b>LAN/PoE</b> (Strom und Netzwerk über ein Kabel). Hoch- und Querformat sind möglich, das Hochformat wird noch verfeinert.</div>
+            <div class="desc" data-i18n-html>Zwei Hälften zu je 480 × 480. Das Hochformat wird noch verfeinert.</div>
           </figure>
 
         </div>
@@ -374,7 +362,7 @@
             </div>
             <div class="nm" data-i18n-html>7–8″-Tablet <span class="badge">2 Hälften oder Zoom</span></div>
             <div class="spec" data-i18n>1024 × 600 oder 1280 × 800 · Android oder iPad mini · quer</div>
-            <div class="desc" data-i18n-html>Zwei Hälften nebeneinander (links das Panel, rechts eine Zusatzanzeige) oder Zoom auf den ganzen Schirm.</div>
+            <div class="desc" data-i18n-html>Links das Panel, rechts eine Zusatzanzeige. Oder Zoom auf den ganzen Schirm.</div>
           </figure>
 
         </div>

@@ -87,7 +87,7 @@ if($('#cal_add')) $('#cal_add').onclick=()=>{
 
 // Geraete-Logs (System -> Diagnose): alle per adb erreichbaren Geraete
 async function devLogDownload(name, ip, toast){
-  flash(toast, T('Lese Geräteprotokoll per adb (bis zu 1 Minute). Halte in den nächsten 10 s die Hand ans Gerät und nimm sie wieder weg (Test des Näherungssensors).'), true);
+  flash(toast, T('Lese Protokoll (bis zu 1 Minute). Halte in den nächsten 10 Sekunden kurz die Hand ans Gerät, das prüft den Näherungssensor.'), true);
   try{ const r=await fetch('/api/device/adblog?device='+encodeURIComponent(name)+'&ip='+encodeURIComponent(ip||''));
     if((r.headers.get('Content-Type')||'').indexOf('text/plain')===0){
       const blob=await r.blob(), m=/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition')||'');
@@ -102,7 +102,7 @@ function renderDiagDevices(){
   const devs=((LAST_DEVS&&LAST_DEVS.devices)||[]).filter(d=>(d.caps||[]).indexOf('reboot')>=0);
   const html=devs.length ? devSort(devs).map(d=>'<div class="dgdev"><i class="sdot'+(d.online?' on':devReconnecting(d)?' wait':'')+'"></i><b>'+esc(d.name)+'</b>'+
       '<small>'+esc((d.detected&&d.detected.ip)||d.ip||'')+'</small><button class="btn sm ghost" data-dglog="'+esc(d.name)+'">'+T('Protokoll holen')+'</button></div>').join('')
-    : '<p class="hint">'+T('Kein Gerät mit adb gefunden. Android-Geräte erscheinen hier, sobald der Gerätetyp gesetzt ist (Geräte → Alle Geräte) und adb über WLAN läuft.')+'</p>';
+    : '<p class="hint">'+T('Kein Gerät mit ADB gefunden. Setze den Gerätetyp unter Geräte → Alle Geräte und schalte am Gerät ADB über WLAN ein.')+'</p>';
   if(box._h===html) return;   // Abfrage alle 6 s: unveraendert -> kein Neuaufbau/Neubinden
   box._h=html; box.innerHTML=html;
   box.querySelectorAll('[data-dglog]').forEach(b=>b.onclick=()=>{ const d=devs.find(x=>x.name===b.dataset.dglog)||{};
@@ -202,9 +202,9 @@ function tbvHTML(name,tbOn){
   else if(st.k==='old'){ txt=T('TbViewer')+' '+st.nm+' '+T('installiert. Update verfügbar.'); mainLbl=T('Update installieren'); }
   else if(st.k==='active'){ txt=T('TbViewer')+' '+st.nm+' '+T('installiert und aktiv'); side=T('Erneut installieren'); }
   else if(st.k==='inactive'){ txt=T('TbViewer')+' '+st.nm+' '+T('installiert, aber nicht als Panel-Anzeige aktiv'); mainLbl=T('Als Panel-Anzeige einrichten'); }
-  else { txt=T('TbViewer: Status unbekannt. Das Gerät ist per adb nicht erreichbar.'); mainLbl=T('TbViewer installieren'); }
+  else { txt=T('TbViewer: Status unbekannt. Das Gerät ist per ADB nicht erreichbar.'); mainLbl=T('TbViewer installieren'); }
   const dis=busy?' disabled':'';
-  const hint=st.k==='unknown'?'<div class="dhint">'+T('Voraussetzung: ADB über WLAN ist am Gerät eingeschaltet und für diesen Server freigegeben.')+'</div>':'';
+  const hint=st.k==='unknown'?'<div class="dhint">'+T('Schalte am Gerät ADB über WLAN ein (Einstellungen → Entwickleroptionen). Fragt es „USB-Debugging zulassen?“, tippe auf „Immer erlauben“.')+'</div>':'';
   return '<div class="tbv" data-tbon="'+(tbOn?1:0)+'"><div class="tbv_st tbv_'+st.k+'">'+txt+'</div>'+
     (mainLbl?'<div class="drow"><button class="btn sm tbv_main" data-act="launcher" data-tbmode="'+st.k+'"'+dis+'>'+mainLbl+'</button></div>':'')+
     (side?'<div class="drow"><button class="btn sm ghost tbv_side" data-act="launcher" data-tbmode="again"'+dis+'>'+side+'</button></div>':'')+
@@ -251,11 +251,11 @@ async function deviceAction(act, name, ip, panel, devip, tbmode){
       const setOnly=mode==='inactive';
       if(!setOnly && !(await dlgAsk((mode==='old'?T('TbViewer auf „{n}“ aktualisieren?'):mode==='again'?T('TbViewer auf „{n}“ erneut installieren?'):T('TbViewer auf „{n}“ installieren?')).replace('{n}',name),
         T('Das Gerät startet dabei kurz neu.')+'\n'+
-        T('Voraussetzung: ADB über WLAN (Port 5555) ist eingeschaltet. Beim ersten Mal fragt das Gerät „USB-Debugging zulassen?“. Bestätige mit „Immer erlauben“ und starte die Aktion noch einmal.'),
+        T('Voraussetzung: ADB über WLAN (Port 5555). Fragt das Gerät „USB-Debugging zulassen?“, tippe auf „Immer erlauben“ und starte die Aktion noch einmal.'),
         mode==='old'?T('Aktualisieren'):T('Installieren')))) return;
       if(!devip){ TBV_ST[name]={busy:false,ok:false,msg:T('IP-Adresse des Geräts unbekannt. Öffne das Panel einmal am Gerät.')}; tbvRefresh(name); return; }
       const srv=npServerAddr();
-      if(!srv){ TBV_ST[name]={busy:false,ok:false,msg:T('Du hast tilebert über localhost geöffnet. Trage unter „Gerät hinzufügen“ die Adresse des Servers im Heimnetz ein.')}; tbvRefresh(name); return; }
+      if(!srv){ TBV_ST[name]={busy:false,ok:false,msg:T('Du hast tilebert über localhost geöffnet. Trage unter Geräte → Hinzufügen die Adresse des Servers im Heimnetz ein.')}; tbvRefresh(name); return; }
       TBV_ST[name]={busy:true,msg:setOnly?T('Richte die Anzeige ein …'):T('Installiere TbViewer …')}; tbvRefresh(name);
       try{ j=await postJson('/api/panel/launcher',{ip:devip, server:srv, panel:panel||'', device:shelly?'shelly':'android', name, display:'tbview'}); }
       catch(e){ j={ok:false,error:String(e)}; }
@@ -469,7 +469,7 @@ function devDetHTML(name,model){
   const sug=(gm&&d.guess!==model)?'<button type="button" class="minibtn ddetuse" data-guess="'+esc(d.guess)+'">'+T('Als')+' „'+esc(T(gm.label))+'“ '+T('übernehmen')+'</button>':'';
   return '<div class="ddetbox"><div class="ddeth"><b>'+T('Automatisch erkannt')+'</b><small>'+(d.ip?'IP '+esc(d.ip)+' · ':'')+T('zuletzt')+' '+ago(d.last)+'</small></div>'+
     '<div class="ddetchips">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</div>'+
-    '<div class="ddetid" title="'+T('Feste Geräte-ID. Bleibt gleich, auch wenn sich die IP-Adresse ändert.')+'">ID '+esc(d.uid)+(d.mac?' · MAC '+esc(d.mac):'')+'</div>'+sug+'</div>';
+    '<div class="ddetid" title="'+T('Bleibt gleich, auch wenn sich die IP-Adresse ändert.')+'">ID '+esc(d.uid)+(d.mac?' · MAC '+esc(d.mac):'')+'</div>'+sug+'</div>';
 }
 // Hinweise je Geraetetyp (vom Server, DEVICE_MODELS.tips) + Abgleich mit dem
 // gerade gezeigten Profil: 2-Panel-Geraet mit 1-Panel-Profil (oder umgekehrt)
@@ -478,8 +478,8 @@ function devTipsHTML(name,mo){
   const live=((LAST_DEVS||{}).devices||[]).find(x=>x.name===name), prof=live&&live.profile, P=prof&&PANELS[prof];
   let warn='';
   if(P&&mo.panes){ const ui=P.ui||{}, one=ui.split===false&&!ui.phone;
-    if(mo.panes===2&&one) warn=T('Zeigt gerade Panel „')+esc(P.title||prof)+T('“ mit einer Hälfte. Dieses Gerät hat zwei Hälften und braucht das Format „Zwei Hälften“.');
-    if(mo.panes===1&&!one&&!ui.phone) warn=T('Zeigt gerade Panel „')+esc(P.title||prof)+T('“ mit zwei Hälften. Dieses Gerät hat eine Hälfte und braucht das Format „Eine Hälfte“.'); }
+    if(mo.panes===2&&one) warn=T('Zeigt gerade Panel „')+esc(P.title||prof)+T('“ mit einer Hälfte. Wähle ein Panel im Format „Zwei Hälften“.');
+    if(mo.panes===1&&!one&&!ui.phone) warn=T('Zeigt gerade Panel „')+esc(P.title||prof)+T('“ mit zwei Hälften. Wähle ein Panel im Format „Eine Hälfte“.'); }
   const tips=(mo.tips||[]);
   if(!tips.length&&!warn) return '';
   return '<div class="dtip"><b>'+T('Tipps für')+' '+esc(T(mo.label))+'</b>'+
@@ -516,7 +516,7 @@ function displayRow(disp, name){
     '<input type="text" class="dd_host" placeholder="IP" value="'+esc(x.host||'')+'" style="width:130px">'+
     '<input type="text" class="dd_port" placeholder="Port" value="'+esc(x.port||'')+'" style="width:70px">'+
     '<input class="dd_pw" type="password" placeholder="'+pwHinweis(name, x.driver, x.host)+'" value="'+esc(x.password||'')+'" style="width:140px" autocomplete="new-password">'+
-  '</div><p class="hint" style="margin:4px 0 0">'+T('Ohne Treiber „keine“ wählen. Dann schaltet das Panel das Display selbst.')+'</p></details>';
+  '</div><p class="hint" style="margin:4px 0 0">'+T('Nur nötig, wenn auf dem Gerät WallPanel läuft. Sonst „keine“ lassen.')+'</p></details>';
 }
 // ---- Geraete: Liste und Detailseite ----
 // Liste: Geraet · Typ · Panel · Status, Klick oeffnet die Detailseite (#devices:list:<name>).
@@ -639,7 +639,7 @@ function gdHTML(n){
       gr(T('Lichtszenen'),stdSub('sceneLight'),sw('sceneLight',gdVal(n,'sceneLight')===true,'bool',T('Lichtszenen')))+
       gr(T('Werte groß'),stdSub('bigValues'),sw('bigValues',gdVal(n,'bigValues')===true,'bool',T('Werte groß')))+
       gr(T('Animierte Symbole'),stdSub('iconAnim'),sw('iconAnim',gdVal(n,'iconAnim')!==false,'bool',T('Animierte Symbole')))+
-      '<p class="gdnote">'+T('Mittel: nur Überblendungen. Kontrast: Schatten an Kacheln. Lichtszenen: Symbol in Lichtfarbe. Werte groß: Messwerte groß, je Kachel änderbar.')+'</p></div>'; }
+      '<p class="gdnote">'+T('Mittel: nur Überblendungen. Kontrast: Schatten an Kacheln. Lichtszenen: Symbol in Lichtfarbe.')+'</p></div>'; }
   // Erweitert
   if(!phone){ const dd=d.display||null;
     h+='<details class="gdadv"'+(GD_ADV?' open':'')+'><summary>'+T('Erweitert: Zoom, Display-Treiber')+'</summary>'+
@@ -657,8 +657,8 @@ function gdHTML(n){
   const dsrv=(l.detected&&l.detected.srv)||'', moved=!up&&!!l.detected&&dsrv!==location.host&&!npLocalHost(location.host);
   const ipbox='<div class="gds"><h3>'+T('Verbindung')+'</h3><div class="gdrn gdip"><input type="text" class="gdip_in" inputmode="decimal" autocomplete="off" placeholder="192.168.1.77" value="'+esc(l.ip||'')+'" aria-label="'+T('IP-Adresse des Geräts')+'">'+
     '<button type="button" class="btn sm ghost gdip_go">'+T('Adresse speichern')+'</button></div>'+
-    '<p class="note">'+(l.ipLast?T('Zuletzt bekannte Adresse. Damit erreicht tilebert das Gerät auch ohne Verbindung, z. B. für „TbViewer installieren“ und „Protokoll holen“.'):T('tilebert erkennt die Adresse selbst, solange das Gerät verbunden ist. Trage sie nur ein, wenn das Gerät nicht verbunden ist.'))+'</p>'+
-    (moved?'<div class="dhint'+(dsrv?' bad':'')+'" role="status">'+(dsrv?T('Das Gerät kennt die neue Adresse von tilebert noch nicht (zuletzt: {a}). Tippe auf „TbViewer installieren“, dann übernimmt es die Adresse. Oder tippe am Gerät 5× aufs Display und wähle „Einstellungen“ oder „Adresse ändern“.').replace('{a}',esc(dsrv)):T('Gerät nicht verbunden. Ist tilebert umgezogen (neuer LoxBerry oder anderer Port), kennt das Gerät die neue Adresse nicht. Tippe auf „TbViewer installieren“, dann übernimmt es die Adresse. Oder tippe am Gerät 5× aufs Display und wähle „Einstellungen“ oder „Adresse ändern“.'))+' '+T('Danach fragt das Gerät einmal „USB-Debugging zulassen?“. Tippe dort auf „Immer erlauben“.')+'</div>':'')+'</div>';
+    '<p class="note">'+(l.ipLast?T('Zuletzt bekannte Adresse. Ändere sie, wenn das Gerät eine neue hat.'):T('Nur nötig, wenn das Gerät nicht verbunden ist.'))+'</p>'+
+    (moved?'<div class="dhint'+(dsrv?' bad':'')+'" role="status">'+(dsrv?T('Das Gerät sucht tilebert noch unter {a}. Android: Tippe auf „TbViewer installieren“ oder am Gerät 5× aufs Display und dann auf „Adresse ändern“. iPad und Browser: Öffne die neue Start-Adresse.').replace('{a}',esc(dsrv)):T('Ist tilebert umgezogen? Android: Tippe auf „TbViewer installieren“ oder am Gerät 5× aufs Display und dann auf „Adresse ändern“. iPad und Browser: Öffne die neue Start-Adresse.'))+' '+T('Fragt das Gerät „USB-Debugging zulassen?“, tippe auf „Immer erlauben“.')+'</div>':'')+'</div>';
   h+='<aside class="gdside">'+ipbox+'<div class="gds"><h3>'+T('Aktionen')+'</h3><div class="gdacts" data-ip="'+esc(agIp)+'" data-devip="'+esc(l.ip||'')+'">'+ac+'</div></div>'+
     (has('fullyinstall')?'<div class="gds"><h3>TbViewer</h3>'+tbvHTML(n,tb)+'</div>':'')+
     '<div class="gdtoast"></div>'+
@@ -742,7 +742,7 @@ function renderDevices(){
   if(DEV_CUR){ gdRender(); return; }
   gdToastHome();
   DEV_SIG=gdSig();
-  box.innerHTML=names.length?gdListHTML(names):'<div class="muted">'+T('Noch kein Gerät bekannt. Es erscheint hier, sobald es das Panel mit Namen öffnet oder ein Agent läuft.')+'</div>';
+  box.innerHTML=names.length?gdListHTML(names):'<div class="muted">'+T('Noch kein Gerät bekannt. Richte eins unter „Hinzufügen“ ein.')+'</div>';
   if(LAST_DEVS) renderAnon(LAST_DEVS);
 }
 // Listener der Geraeteseite (Liste und Detail) einmalig binden; auch fuer Direktlink/Neuladen auf das Detail
@@ -779,7 +779,7 @@ function gdBind(){
     else { v=el.value; if(k==='panel'&&v==='') v=null; }
     if(k==='sound.alarm'&&v===false){
       el.checked=true;   // bleibt an, bis bestaetigt
-      if(!(await dlgAsk(T('Alarm ausschalten?'),T('Ton aus – das Vollbild bleibt.'),T('Ausschalten'),true,T('Alarm bleibt an')))){ gdRender(); return; } }
+      if(!(await dlgAsk(T('Alarm ausschalten?'),T('Das Gerät bleibt bei Alarm stumm. Das Vollbild erscheint weiter.'),T('Ausschalten'),true,T('Alarm bleibt an')))){ gdRender(); return; } }
     if(k==='brightMin'&&v>gdVal(n,'brightMax')) gdSet(n,'brightMax',v);
     if(k==='brightMax'&&v<gdVal(n,'brightMin')) gdSet(n,'brightMin',v);
     gdSet(n,k,v); });
@@ -793,7 +793,7 @@ function renderAnon(j){
   const ae=document.activeElement; if(ae && ae.tagName!=='BUTTON' && ae.closest && ae.closest('#ag_list')) return;
   const prevName={}; box.querySelectorAll('.ag[data-anon]').forEach(n=>{ const i=n.querySelector('.anname'); if(i) prevName[n.dataset.anon]=i.value; });
   const anon=j.anonymous||[];
-  box.innerHTML=anon.length?'<div class="devanon card"><h3>'+T('Ohne Namen')+'</h3><p class="note">'+T('An der IP-Adresse erkannt. Mit einem Namen bleibt das Gerät dauerhaft in der Liste.')+'</p>'+
+  box.innerHTML=anon.length?'<div class="devanon card"><h3>'+T('Ohne Namen')+'</h3><p class="note">'+T('Mit einem Namen bleibt das Gerät dauerhaft in der Liste.')+'</p>'+
     anon.map(a=>anonRow(a,prevName[a.ip])).join('')+'</div>':'';
   try{ helpify(box); }catch(e){}
   box.querySelectorAll('.ag[data-anon] button[data-act="name"]').forEach(b=>{
@@ -868,7 +868,7 @@ $('#at_send').onclick=async()=>{
   try{
     const r=await fetch('/api/testtone',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({panel})});
     const j=await r.json();
-    if(j.ok){ flash($('#at_toast'), j.sent? sentText(j.sent) : T('Kein Gerät verbunden. Das Panel muss am Gerät geöffnet sein.'), j.sent>0); }
+    if(j.ok){ flash($('#at_toast'), j.sent? sentText(j.sent) : T('Kein Gerät verbunden. Öffne das Panel zuerst am Gerät.'), j.sent>0); }
     else flashErr($('#at_toast'),T('Test-Ton fehlgeschlagen.'),j);
   }catch(e){ flashErr($('#at_toast'),T('Test-Ton fehlgeschlagen.'),e); }
   $('#at_send').disabled=false;
@@ -876,11 +876,11 @@ $('#at_send').onclick=async()=>{
 
 // ---- Gerät hinzufügen: Gerätetyp wählen, dann ein Formular ----
 const NP_KINDS={android:{t:'Shelly oder Android-Tablet',go:'TbViewer installieren',h:'TbViewer installieren',
-    hint:'tilebert installiert die App TbViewer per ADB und trägt die Start-Adresse ein. Das Gerät startet dabei kurz neu.'},
+    hint:'Das Gerät startet dabei kurz neu.'},
   ios:{t:'iPad, iPhone oder Browser',h:'Adresse am Gerät öffnen',
-    hint:'Öffne diese Adresse im Browser des Geräts (Safari, Chrome …). Mit „Zum Home-Bildschirm“ startet sie wie eine App. Mit Namen erscheint das Gerät unter „Alle Geräte“.'},
+    hint:'Öffne diese Adresse im Browser des Geräts. Mit „Zum Home-Bildschirm“ startet sie wie eine App.'},
   linux:{t:'Linux-Gerät',go:'Befehl erzeugen',h:'Befehl im Terminal ausführen',
-    hint:'Der Befehl überträgt Agent und Konfiguration aufs Gerät und richtet den Autostart ein. Führe ihn einmal im Terminal aus; er fragt nach dem SSH- und sudo-Passwort des Geräts.'}};
+    hint:'Führe den Befehl einmal im Terminal eines Computers im Heimnetz aus, nicht am Gerät. Er fragt nach dem SSH- und sudo-Passwort des Geräts.'}};
 let NP_KIND='';
 // Zugriff über localhost: Andere Geräte erreichen den Server nur über seine Adresse im Heimnetz
 function npLocalHost(h){ h=String(h||'').trim().replace(/:\d+$/,'').replace(/^\[(.*)\]$/,'$1'); return /^(localhost|127(\.\d+){3}|0\.0\.0\.0|::1)$/i.test(h); }
@@ -906,7 +906,7 @@ function npIos(){
   const u=npUrl(), o=$('#np_out'); o.textContent=u?decodeURIComponent(u):T('Server-Adresse fehlt.');   // lesbar zum Abtippen (Küche statt K%C3%BCche)
   o.hidden=false; $('#np_copyrow').hidden=!u;
 }
-function npNameOk(name){ if(name && !/^[\p{L}\p{N} _.-]+$/u.test(name)){ flash($('#np_toast'),T('Der Name darf nur Buchstaben, Ziffern, Leerzeichen sowie - _ . enthalten.'),false); return false; } return true; }
+function npNameOk(name){ if(name && !/^[\p{L}\p{N} _.-]+$/u.test(name)){ flash($('#np_toast'),T('Erlaubt sind nur Buchstaben, Ziffern, Leerzeichen und - _ .'),false); return false; } return true; }
 function npLinuxCmd(){
   const ip=$('#np_ip').value.trim(), user=($('#np_user').value.trim()||'linaro'), name=$('#np_name').value.trim(), panel=$('#np_panel').value, server=$('#np_server').value.trim();
   const miss=[]; if(!ip) miss.push(T('IP-Adresse')); if(!server) miss.push(T('Adresse dieses Servers'));

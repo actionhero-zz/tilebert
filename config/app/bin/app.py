@@ -463,6 +463,8 @@ class App:
             return None
         art, grund = sp
         wer = SPERRE_DURCH.get(art)
+        if (grund or "").lower().startswith("gesperrt"):   # Text aus Loxone sagt es schon
+            return grund.rstrip(".")
         return SPERRE_KURZ + (f" {wer}" if wer else "") + (f": {grund}" if grund else "")
 
     def _json_state(self, control: dict, name: str):
@@ -1178,7 +1180,7 @@ class App:
                         "secs": secs, "modes": [str(m) for m in (e.get("modes") or [])],
                         "daily": bool(e.get("daily")), "nightLight": bool(e.get("nightLight")),
                         "active": bool(e.get("isActive")), "repeat": repeat})
-        out.sort(key=lambda x: (not x["active"], x["hm"]))
+        out.sort(key=lambda x: x["hm"])   # nur nach Zeit: sonst springt die Zeile beim Ein- und Ausschalten
         return out
 
     _WD_ABBR = {"montag": "Mo", "dienstag": "Di", "mittwoch": "Mi", "donnerstag": "Do",
@@ -1206,11 +1208,17 @@ class App:
         # Alle 7 Wochentage -> „Täglich" (kompakter)
         if len(names) == 7 and all(v in names for v in self._WD_ABBR.values()):
             return "Täglich"
-        # Sonder-Betriebsarten (Feiertag, Urlaub …) und Wochentage getrennt
-        # lesbar: "Feiertag, Urlaub · Di, Do, So"
-        wd = [n for n in names if n in self._WD_ABBR.values()]
-        other = [n for n in names if n not in wd]
-        return " · ".join(x for x in (", ".join(other), ", ".join(wd)) if x)
+        # Wochentage zuerst (schmale Zeilen kuerzen hinten), ab drei in Folge als Spanne,
+        # danach die Sonder-Betriebsarten: "Mo–Fr, So · Feiertag, Urlaub"
+        folge = list(self._WD_ABBR.values())
+        teile, lauf = [], []
+        for tag in [*folge, None]:
+            if tag in names:
+                lauf.append(tag)
+                continue
+            teile += [f"{lauf[0]}–{lauf[-1]}"] if len(lauf) > 2 else lauf
+            lauf = []
+        return " · ".join(x for x in (", ".join(teile), ", ".join(n for n in names if n not in folge)) if x)
 
     def _daytimer_mode(self, c: dict) -> str:
         """Aktiver Modus/Tag eines Daytimers als Name. `mode` (Zahl) wird ueber

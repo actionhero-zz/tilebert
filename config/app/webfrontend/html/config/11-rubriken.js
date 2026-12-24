@@ -276,7 +276,6 @@ function designOf(ui){ const d=(ui&&ui.design)||{}; const pr=(META.designPresets
 function designField(ui){
   const d=designOf(ui), keys=META.designKeys||Object.keys(DESIGN_LABELS);
   return '<div class="field" style="max-width:none;flex:1 1 100%"><label class="lbl">'+T('Vorlage und Farben')+'</label>'+
-    '<p class="note" style="margin:0 0 8px">'+T('Vorlage wählen, danach einzelne Farben anpassen.')+'</p>'+
     '<div id="fDesignPreset" style="display:flex;gap:10px;flex-wrap:wrap">'+Object.keys(DESIGN_NAMES).map(k=>{ const p=(META.designPresets||{})[k]||{};
       return '<button type="button" class="minibtn pick'+(d.preset===k?' on':'')+'" data-preset="'+k+'" aria-pressed="'+(d.preset===k)+'" style="display:flex;align-items:center;gap:8px;padding:6px 12px"><span style="display:inline-flex;border-radius:6px;overflow:hidden;border:1px solid var(--line)">'+
         ['bezel','face1','face2','tile'].map(c=>'<i style="width:12px;height:22px;background:'+esc(p[c]||'#000')+'"></i>').join('')+'</span>'+
@@ -342,14 +341,13 @@ function renderGlobalEditor(p){
   subGlob='panels';   // einziger Reiter; Spruenge auf Karten scrollen per NAV-Karte (navCard)
   $('#phead').innerHTML=''; $('#phead').hidden=true;
   $('#pconfHost').innerHTML =
-    '<p class="lead">'+T('Gilt für alle Panels. Einzelne Panels können unter „Aussehen“ abweichen. Datum und Uhrzeit folgen der Sprache der Konfiguration (Seitenleiste).')+'</p>'+
+    '<p class="lead">'+T('Gilt für alle Panels, Abweichungen stellst du je Panel unter „Aussehen“ ein. Datum und Uhrzeit folgen der Sprache in der Seitenleiste.')+'</p>'+
     '<section class="spane" data-sub="panels"><div class="card" id="lookCard"><h3>'+T('Standard-Aussehen')+'</h3>'+
-      '<p class="note">'+T('Vorlage, Farben und Schrift aller Panels.')+'</p>'+
       '<div class="sizes">'+appearanceFields(p.ui)+'</div></div>'+
     globalBehaviorHTML(p.ui||{})+
     // Expertenkarte zuletzt und eingeklappt; Sprung "Kategorie-Farben" klappt sie auf (NAV open)
     '<details class="card" id="ccCard"><summary><h3>'+T('Kategorie-Farben (Ampel)')+'</h3></summary>'+
-      '<p class="note keep">'+T('Je Kategorie eine <b>Aktiv-</b> und eine <b>OK-Farbe</b> für Hintergrund und Rahmen der Kachel. Gilt für alle Panels. ◐ an: Die Kachel zeigt den Zustand als Ampel (z. B. Alarm rot/grün, Tor gelb/grün). ◐ aus: neutral. Messwerte bleiben immer neutral.')+'</p>'+
+      '<p class="note keep">'+T('◐ an: Die Kachel zeigt den Zustand als Ampel, z. B. Alarm rot oder grün. ◐ aus: Sie bleibt neutral. Messwerte sind immer neutral.')+'</p>'+
       '<div class="cclist" id="catcolors"></div></details></section>';
   bindAppearance(p);
   // Nachtmodus (serverweit, eigener Speicherbereich nt): dritte Karte, vor "Bedienung"
@@ -366,9 +364,9 @@ function renderGlobalEditor(p){
 function globalBehaviorHTML(ui){
   return '<div class="card" id="bhCard"><h3>'+T('Bedienung')+'</h3>'+
     '<label class="chk"><input type="checkbox" id="sysDblOff"'+(ui.dblTapOff===false?'':' checked')+'><span>'+T('Doppeltipp auf eine Lichtkachel schaltet das Licht aus')+'</span></label>'+
-    '<p class="hint">'+T('Gilt nur bei eingeschaltetem Licht. Ein einfacher Tipp öffnet die Kachel dann erst nach 0,35 s.')+'</p>'+
+    '<p class="hint">'+T('Bei eingeschaltetem Licht öffnet ein einfacher Tipp die Kachel dann etwas später.')+'</p>'+
     '<label class="chk"><input type="checkbox" id="sysAlarms"'+(ui.alarmsEnabled===false?'':' checked')+'><span>'+T('Wecker darf Panels aufwecken und umschalten')+'</span></label>'+
-    '<p class="hint">'+T('Betrifft nur die Weckmeldung: Ton, Bildschirm an, Wechsel zum Wecker. Wecker-Kacheln bleiben überall bedienbar.')+'</p></div>';
+    '<p class="hint">'+T('Ohne Haken weckt kein Panel, auch nicht mit Ton. Die Wecker-Kacheln bleiben bedienbar.')+'</p></div>';
 }
 function renderCatColors(p){
   const box=$('#catcolors'); if(!box) return;
@@ -445,17 +443,17 @@ function renderEditor(){
          '<a class="pstartopen" id="pStartOpen" href="'+esc(startUrl(cur))+'" target="_blank" rel="noopener" title="'+T('Panel in neuem Tab öffnen')+'">'+T('Öffnen')+
            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a></div>'+
          '<div class="hint">'+T('Diese Adresse trägst du am Gerät ein.')+'</div></div>'+
-     '</div>'+(cur!=='default'?'<div class="delrow"><p class="hint">'+T('Wirkt beim Speichern. Bis dahin per „Rückgängig“ zurückholbar.')+'</p><button type="button" class="btn del" id="pDelBtn">'+T('Panel entfernen')+'</button></div>':'')+'</div>'+
+     '</div>'+(cur!=='default'?'<div class="delrow"><p class="hint">'+T('Wirkt erst beim Speichern.')+'</p><button type="button" class="btn del" id="pDelBtn">'+T('Panel entfernen')+'</button></div>':'')+'</div>'+
      '<div class="card"><h3>'+T('Bildschirm')+'</h3>'+
      '<div class="pfgrid">'+
        '<div><div class="lbl2">'+T('Format')+'</div>'+
-       '<p class="note">'+T('Legt fest, wie Tabs und Dashboard aufgebaut sind: eine Hälfte (480 × 480), zwei Hälften nebeneinander (960 × 480) oder hochkant für Handys (Tabs unten, als App nutzbar über „Zum Home-Bildschirm“).')+'</p>'+
+       '<p class="note">'+T('Hochkant ist für Handys, die Tabs liegen dann unten.')+'</p>'+
        '<div class="sizepick">'+
          PF_FORMS.map(f=>{ const k=f.k, ui=p.ui||{}, on=k==='phone'?!!ui.phone:(k==='one'?(ui.split===false&&!ui.phone):!(ui.split===false||ui.phone));
            return '<button type="button" data-psize="'+(k==='one'?'1':(k==='two'?'2':'phone'))+'" class="'+(on?'on':'')+'">'+pfIcon(k)+'<b>'+T(f.t)+'</b><small>'+T(f.px)+'</small></button>'; }).join('')+
        '</div></div>'+
        '<div><div class="lbl2">'+T('Standardraster')+'</div>'+
-       '<p class="note">'+T('Gilt für neue Tabs und das Dashboard. Einzelne Tabs können abweichen (Tab-Einstellungen).')+'</p>'+
+       '<p class="note">'+T('Gilt für das Dashboard und neue Tabs.')+'</p>'+
        '<div class="sizepick">'+
          '<button type="button" data-pgrid="3" class="'+(pGrid(p)===3?'on':'')+'">'+pgIcon(3)+'<b>3 × 3</b><small>'+T('9 Kacheln (3 × 3), fein')+'</small></button>'+
          '<button type="button" data-pgrid="2" class="'+(pGrid(p)===2?'on':'')+'">'+pgIcon(2)+'<b>2 × 2</b><small>'+T('4 große Kacheln (2 × 2)')+'</small></button>'+
@@ -470,18 +468,18 @@ function renderEditor(){
        '<div class="field" style="max-width:180px"><label class="lbl">'+T('Versatz horizontal (px)')+'</label>'+
          '<input type="number" min="-40" max="40" step="2" data-ui="nudgeX" value="'+
          (((p.ui||{}).nudgeX==null)?'':(p.ui||{}).nudgeX)+'" placeholder="0"></div>'+
-     '</div><p class="hint">'+T('Bildschirm füllen: Auf größeren Displays wird hochgezoomt, statt im 480er-Raster zu bleiben. Den Versatz nur ändern, wenn das Bild am Rand abgeschnitten ist.')+'</p></div>'+
+     '</div><p class="hint">'+T('Den Versatz nur ändern, wenn das Bild am Rand abgeschnitten ist.')+'</p></div>'+
      '</section>'+
 
    '<section class="spane" data-sub="tabs"><div class="card"><h3>Tabs</h3>'+
-     '<p class="note">'+T('Die Reihenfolge entspricht dem Panel: <b>Dashboard</b> links, Tabs rechtsbündig, <b>Tab 1</b> ganz rechts. Zum Umsortieren einen Tab wählen und ‹ › antippen oder daran ziehen.')+'</p>'+
-     '<p class="note">'+T('Bis zu <b>4 Tabs</b>. Zum Bearbeiten antippen. <b>Frei</b>: du belegst selbst. <b>Raum</b>, <b>Kategorie</b>, <b>Zentral</b>: aus Loxone vorbefüllt und anpassbar, neue Bausteine kommen hinten dazu. <b>Übersichten</b>: alle Räume oder Kategorien wie in der Loxone-App.')+'</p>'+
+     '<p class="note">'+T('<b>Tab 1</b> steht am Panel ganz rechts. Zum Umsortieren einen Tab wählen und ‹ › antippen oder daran ziehen.')+'</p>'+
+     '<p class="note">'+T('<b>Frei</b> belegst du selbst. <b>Raum</b>, <b>Kategorie</b> und <b>Zentral</b> sind aus Loxone vorbefüllt, neue Bausteine kommen dort automatisch hinten dazu.')+'</p>'+
      '<div id="tbStrip" class="tbstrip"></div><div id="tbProps"></div></div>'+
      '<div class="card svedcard" id="tbEdCard"><h3 id="tbEdHead">'+T('Raster')+'</h3>'+
      '<p class="note" id="tbEdNote"></p>'+
      '<div id="tbEd"></div></div>'+
      '<div class="card" id="hidCard" hidden><h3>'+T('Ausgeblendete Kacheln')+'</h3>'+
-       '<p class="note">'+T('Auf diesem Panel überall ausgeblendet (Tabs, Räume, Kategorien). Antippen blendet eine Kachel wieder ein.')+'</p>'+
+       '<p class="note">'+T('Gilt für das ganze Panel. Tippe auf eine Kachel, um sie wieder einzublenden.')+'</p>'+
        '<div class="chips" id="hidList"></div></div></section>'+
 
    // 2 · Dashboard
@@ -493,19 +491,19 @@ function renderEditor(){
      '<div class="sizes">'+appearanceFields(p.ui)+'</div></div>'+
      '<div class="card"><h3>'+T('Am Gerät')+'</h3>'+
        '<label class="chk"><input type="checkbox" id="fDevBtn"'+((p.ui||{}).devBtn===true?' checked':'')+'><span>'+T('Zahnrad für die Einstellungen am Gerät zeigen')+'</span></label>'+
-       '<p class="hint">'+T('Die Einstellungen öffnen auch mit fünf schnellen Tipps. Nicht am Handy.')+'</p></div>'+
+       '<p class="hint">'+T('Fünf schnelle Tipps aufs Display öffnen die Einstellungen auch ohne Zahnrad. Nicht am Handy.')+'</p></div>'+
      '<div class="card"><h3>'+T('Display')+'</h3>'+
-       '<p class="note">'+T('TbViewer schaltet das Display nie aus. Berührung, Annäherung, Klingel, Wecker und Nachrichten stellen die normale Helligkeit wieder her.')+'</p>'+
+       '<p class="note">'+T('TbViewer dunkelt das Display nur ab, ganz aus geht es nie.')+'</p>'+
        '<div class="sizes">'+
        '<div class="field" style="max-width:220px"><label class="lbl">'+T('Dashboard nach Leerlauf (s)')+'</label>'+
          '<input type="number" min="0" max="3600" step="30" data-ui="dpmsOff" value="'+
          (((p.ui||{}).dpmsOff==null)?'':(p.ui||{}).dpmsOff)+'" placeholder="'+T('0 = nie')+'">'+
-         '<div class="hint">'+T('Nach dieser Zeit ohne Berührung zeigt das Panel das Dashboard.')+'</div></div>'+
+         '<div class="hint">'+T('TbViewer zeigt danach das Dashboard. iPad und Browser halten den Bildschirm nur bis dahin wach.')+'</div></div>'+
        '<div class="field" style="max-width:260px"><label class="lbl">'+T('Seite neu laden')+'</label>'+
          '<select id="fReload">'+reloadOpts((p.ui||{}).reloadHours)+'</select>'+
-         '<div class="hint">'+T('Gegen Einfrieren. Lädt nur neu, wenn das Dashboard offen ist.')+'</div></div>'+
+         '<div class="hint">'+T('Hilft, wenn das Panel einfriert. Lädt nur neu, solange das Dashboard offen ist.')+'</div></div>'+
        '</div>'+
-       '<p class="hint">'+T('Abdunkeln, Präsenzerkennung, Helligkeit, Töne und Effekte stellst du je Gerät ein: Geräte → Alle Geräte.')+'</p></div>'+
+       '<p class="hint">'+T('Helligkeit, Abdunkeln und Töne stellst du je Gerät ein: Geräte → Alle Geräte.')+'</p></div>'+
      '<div class="card"><h3>'+T('Nacht')+'</h3>'+
        '<p class="hint keep">'+T('Wann Nacht ist, legst du unter System → Alle Panels → Nachtmodus fest.')+'</p>'+
        '<div class="sizes">'+
@@ -515,7 +513,7 @@ function renderEditor(){
      '</div></div>'+
      '<div class="card"><h3>'+T('Nacht-Kamera')+'</h3><div class="sizes">'+
        '<label class="chk"><input type="checkbox" data-uichk="nightCam" data-def="1"'+(((p.ui||{}).nightCam===false)?'':' checked')+'> <span>'+T('Nachts Kamerabild nur bei Präsenz zeigen')+'</span></label>'+
-     '</div><p class="hint">'+T('Das Dashboard bleibt immer der Startpunkt; nur Wischen oder Tippen führt zu den Tabs.')+'</p></div>'+
+     '</div><p class="hint">'+T('Wirkt nur auf Shelly-Displays mit TbViewer.')+'</p></div>'+
      apCardHTML(p)+
      '</section>';
 
@@ -531,7 +529,7 @@ function renderEditor(){
       if(e.target.value) p.ui.fill=true; else delete p.ui.fill; markDirty(); }; }
   // Standardraster: neue Tabs/Dashboard; auf Wunsch auch die bestehenden umstellen
   document.querySelectorAll('[data-pgrid]').forEach(b=>b.onclick=async()=>{ const ng=+b.dataset.pgrid, og=pGrid(p); if(ng===og) return;
-    const conv=await dlgAsk(T('Raster {g} für alle Tabs?').replace('{g}',ng+' × '+ng),T('Auch bestehende Tabs und das Dashboard bekommen das neue Raster. Sonst gilt es nur für neue Tabs.'),T('Alle Tabs'),false,T('Nur neue Tabs'));
+    const conv=await dlgAsk(T('Raster {g} für alle Tabs?').replace('{g}',ng+' × '+ng),T('„Alle Tabs“ ordnet auch das Dashboard und bestehende Tabs neu.'),T('Alle Tabs'),false,T('Nur neue Tabs'));
     (p.tabs||[]).filter(tbIsLayout).forEach(k=>{ const lay=(p.layouts||{})[k]; if(!lay) return;
       const cg=(lay.grid===2||lay.grid===3)?lay.grid:og;
       if(conv){ if(lay.items) lay.items=gridReflow(lay.items, ng, 60, ng, t=>gridSizes(t,ng,true)); lay.grid=ng; }

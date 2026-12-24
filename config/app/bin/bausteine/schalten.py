@@ -166,11 +166,10 @@ def detail_pushbutton(app, uuid, c, t, route, tab, reihe):
                    {"k": "status", "text": _push_day(h0["ts"]) + " " + _push_time(h0["ts"])
                     + ("" if h0.get("ok", True) else " · nicht erfolgreich")}]
         # Die letzten Ausloesungen als reine Anzeige-Zeilen (kein Befehl)
-        blocks.append({"k": "scenes", "items": [{
-            "id": f"{uuid}:h{i}", "icon": "check" if h.get("ok", True) else "fail",
-            "label": _push_day(h["ts"]) + " " + _push_time(h["ts"]),
-            "sub": ("erfolgreich" if h.get("ok", True) else "nicht erfolgreich") + " · " + (h.get("src") or "Loxone"),
-            "tone": "" if h.get("ok", True) else "crit"} for i, h in enumerate(hist)]})
+        blocks.append({"k": "log", "rows": [{
+            "t": _push_day(h["ts"]) + " " + _push_time(h["ts"]),
+            "text": ("Ausgelöst" if h.get("ok", True) else "Nicht erfolgreich") + " · " + (h.get("src") or "Loxone"),
+            **({} if h.get("ok", True) else {"tone": "crit"})} for h in hist]})
     else:
         blocks += [{"k": "state", "icon": "switch", "tone": "idle", "text": "Bereit",
                     "sub": "Noch keine Auslösung erfasst"}]
