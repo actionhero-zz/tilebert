@@ -251,7 +251,7 @@ window.addEventListener('pointercancel', endHold);
 document.addEventListener('visibilitychange', ()=>{ if(document.hidden) endHold(); });
 window.addEventListener('blur', endHold);
 
-function bindCell(btn,c){ btn._cmd=c.cmd||null; btn._release=c.release||null; btn._hold=!!c.hold; btn._menu=c.menu||null; btn._swap=!!c.swap; }
+function bindCell(btn,c){ btn._cmd=c.cmd||null; btn._release=c.release||null; btn._hold=!!c.hold; btn._menu=c.menu||null; btn._swap=!!c.swap; btn._sagt=c.sagt||''; }
 // Alarmanlage: Nach "Scharf" steht an derselben Stelle "Unscharf" und umgekehrt. Tauscht die Reihe nach
 // einem eigenen Befehl, nehmen Tasten mit swap 1 s lang nichts an - ein Doppeltipp hoebe ihn sonst auf.
 let _swapBis=0;
@@ -448,7 +448,7 @@ function cellHtml(c,i){
   const minor=isChartCell(c);
   const inner=minor?cellIco(c.icon||'info'):(c.icon?cellIco(c.icon):esc(c.label));
   const tip=minor&&c.label?' title="'+esc(c.label)+'" aria-label="'+esc(c.label)+'"':'';
-  const cls='btn'+(c.icon?' icon':'')+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.menu?' toggler':'')+(c.on?' on':'')+(c.nav&&!c.cmd?' nav':'');
+  const cls='btn'+(c.icon?' icon':'')+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.menu?' toggler':'')+(c.on?' on':'')+(c.aus?' aus':'')+(c.nav&&!c.cmd?' nav':'');
   const al=!minor&&c.icon&&c.label?' aria-label="'+esc(c.label)+'"':'';
   return '<div class="'+cls+'" data-c="'+i+'"'+tip+al+' role="button">'+inner+'</div>';
 }
@@ -516,9 +516,9 @@ function mRowHtml(r,i){
 
     (r.tog?mTog(r.tog.on):'')+
     (r.nav?'<span class="mchev">'+svg(M_CHEV)+'</span>':'');
-  return '<div class="mrow '+zeilenArt(r)+(r.on?' on':'')+(r.icon?'':' noic')+(r.nav?' nav':'')+(r.vol?' hvol':'')+(r.sld?' regler':'')+'" data-r="'+i+'">'+
+  return '<div class="mrow '+zeilenArt(r)+(r.on?' on':'')+(r.icon?'':' noic')+(r.fluss?' mfl':'')+(r.nav?' nav':'')+(r.vol?' hvol':'')+(r.sld?' regler':'')+'" data-r="'+i+'">'+
     (r.icon?'<span class="mi">'+svg(ICONS[r.icon]||ICONS.info)+'</span>':'')+
-    '<span class="mt"><b>'+esc(r.label||'')+'</b>'+(r.sub?'<span>'+esc(r.sub)+'</span>':'')+'</span>'+
+    (r.fluss?eFluss(r.fluss):'')+'<span class="mt"><b>'+esc(r.label||'')+'</b>'+(r.sub?'<span>'+esc(r.sub)+'</span>':'')+'</span>'+
     '<span class="mr">'+right+'</span></div>'; }
 function mInner(b){
   if(b.k==='mlist') return (b.head?'<div class="mhead"><span>'+esc(b.head[0]||'')+'</span><span>'+esc(b.head[1]||'')+'</span></div>':'')+(b.rows||[]).map(mRowHtml).join('');
@@ -1030,7 +1030,7 @@ function renderPanel(blocks){
           markSent(); doSecure(btn._cmd.uuid,btn._cmd.cmd,'',btn._release); return; }
         if(btn._hold&&btn._cmd){ sendCmd(btn._cmd.uuid,btn._cmd.cmd,view&&view.secured); holdRelease=btn._release||null; }
       });
-      tippen(btn, ()=>(c.nav||btn._menu||btn._hold)?null:btn._cmd, x=>{ if(!(btn._swap&&Date.now()<_swapBis)) sendCmd(x.uuid,x.cmd,view&&view.secured); });
+      tippen(btn, ()=>(c.nav||btn._menu||btn._hold)?null:btn._cmd, x=>{ if(btn._swap&&Date.now()<_swapBis) return; const sagt=btn._sagt; sendCmd(x.uuid,x.cmd,view&&view.secured); if(sagt&&!(view&&view.secured)&&!isSec(x.uuid)) lpToast('sagt',dsT(sagt),'ok',2.5); });   // Symboltaste ohne Wort: sagen, was sie tut
     });
   }
   const fb=blocks.find(b=>b.k==='favs'); const fe=g.querySelector('.favs');
@@ -1090,7 +1090,7 @@ function updatePanel(blocks){
   paintCharts(g,blocks);   // Verlauf nachgeladen oder Fenster vorgerueckt: neu zeichnen, Knoepfe bleiben
   rowBlocks.forEach((b,ri)=>{ const rowEl=rows[ri]; if(!rowEl)return;
     b.cells.forEach((c,ci)=>{ const btn=rowEl.querySelector('[data-c="'+ci+'"]'); if(!btn)return;
-      if(c.icon){ const h=cellIco(c.icon); if(btn._ih!==h){ btn._ih=h; btn.innerHTML=h; } btn.className='btn icon'+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.on?' on':''); }
+      if(c.icon){ const h=cellIco(c.icon); if(btn._ih!==h){ btn._ih=h; btn.innerHTML=h; } btn.className='btn icon'+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.on?' on':'')+(c.aus?' aus':''); }
       else { btn._ih=null; btn.textContent=c.label; btn.className='btn'+(c.menu?' toggler':'')+(c.on?' on':''); }
       bindCell(btn,c);
     });

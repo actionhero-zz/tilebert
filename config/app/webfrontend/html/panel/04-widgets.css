@@ -310,10 +310,10 @@
   /* Unsichtbare Endlos-Animationen anhalten (svCover/camsDark): Seite unter dem deckenden Dashboard,
      ausgeblendetes Dashboard, Display aus. Jede laufende Animation laesst den Kompositor mit 60 Bildern/s
      arbeiten. Nur Endlos-Animationen: einmalige (Einblenden) laufen normal zu Ende. */
-  html.svcover :is(#grid,#tabs) :is(.edot,.dstate.tone-crit,.dstate.tone-crit .sico,.video .vbell,.vbico,.sent,.secico,.sbar.on svg,.tile:is(.an-ring,.an-up,.an-down,.an-heat) .head>:first-child),
+  html.svcover :is(#grid,#tabs) :is(.edot,.efl svg,.dstate.tone-crit,.dstate.tone-crit .sico,.video .vbell,.vbico,.sent,.secico,.sbar.on svg,.tile:is(.an-ring,.an-up,.an-down,.an-heat) .head>:first-child),
   html.svcover :is(#grid,#tabs) .secbox::after,html.svhid #saver .secbox::after,html.scroff .secbox::after,
-  html.svhid #saver :is(.edot,.dstate.tone-crit,.dstate.tone-crit .sico,.video .vbell,.vbico,.sent,.secico,.sbar.on svg,.tile:is(.an-ring,.an-up,.an-down,.an-heat) .head>:first-child),
-  html.scroff :is(.edot,.dstate.tone-crit,.dstate.tone-crit .sico,.video .vbell,.vbico,.sent,.secico,.sbar.on svg,.tile:is(.an-ring,.an-up,.an-down,.an-heat) .head>:first-child){animation-play-state:paused !important;}
+  html.svhid #saver :is(.edot,.efl svg,.dstate.tone-crit,.dstate.tone-crit .sico,.video .vbell,.vbico,.sent,.secico,.sbar.on svg,.tile:is(.an-ring,.an-up,.an-down,.an-heat) .head>:first-child),
+  html.scroff :is(.edot,.efl svg,.dstate.tone-crit,.dstate.tone-crit .sico,.video .vbell,.vbico,.sent,.secico,.sbar.on svg,.tile:is(.an-ring,.an-up,.an-down,.an-heat) .head>:first-child){animation-play-state:paused !important;}
   html.svdeck :is(#grid,#tabs){visibility:hidden;}   /* verdeckt: nicht mitzeichnen (Layout und Scrollstand bleiben) */
   .vbell{display:inline-flex;align-items:center;gap:6px;}
   .vbico{width:16px;height:16px;display:grid;} .vbico svg{width:100%;height:100%;stroke:currentColor;fill:none;stroke-width:2;}

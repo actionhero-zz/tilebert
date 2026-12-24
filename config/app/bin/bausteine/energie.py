@@ -238,7 +238,8 @@ def gruppe_efm(app, uuid, pfad):
             if n["flow"] == "in":
                 sub.append("liefert")
             rows.append({"id": f"n{i}", "label": n["name"], "sub": " · ".join(sub), "val": watt(n["w"]), "vc": "gr" if n["flow"] else "gr z",
-                         **({"nav": n["nav"]} if n.get("nav") else {})})
+                         "fluss": {k: n[k] for k in ("w", "flow", "kind")},
+                         **({"nav": n.get("nav") or n["ziel"]} if n.get("nav") or n.get("ziel") else {})})
         if len(rows) > 3:   # nicht alle Zeilen sichtbar: Anzahl nennen
             summe["extra"] += f" · {len(rows)} Einträge"
         blocks = [summe, {"k": "mlist", "rows": rows}]

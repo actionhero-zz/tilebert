@@ -689,6 +689,12 @@ def _efm_art(nt, v):
     return ("out", "load") if v > 0 else ("in", "prod")
 
 
+def _efm_ziel(app, nd: dict) -> dict:
+    """{"ziel": Route} zum Baustein hinter einem Knoten (Zaehler, ctrlUuid), {} wenn es keinen gibt."""
+    u = nd.get("ctrlUuid") if isinstance(nd, dict) else None
+    return {"ziel": {"view": "control", "id": u}} if u and u in app.controls else {}
+
+
 def _efm_wert(c: dict, nd: dict, i: int) -> str:
     """State-Name mit dem Wert eines obersten Knotens: laut Loxone actualEfmState, sonst der Platz."""
     s = nd.get("actualEfmState")
@@ -723,7 +729,7 @@ def energy_gruppe(app, uuid: str, pfad: list) -> dict | None:
         kw = _efm_watt(app, k, to_w)
         flow, kind = _efm_art(k.get("nodeType"), kw)
         n = {"name": label, "icon": "load", "iconUrl": app._node_icon_url(k),
-             "w": abs(kw) if kw is not None else None, "flow": flow, "kind": kind}
+             "w": abs(kw) if kw is not None else None, "flow": flow, "kind": kind, **_efm_ziel(app, k)}
         if _efm_typ(k) == "storage" and (soc := _efm_soc(app, k, c)) is not None:
             n["soc"] = soc
         if k.get("uuid") and len(pfad) < _EFM_TIEFE and app._named_items(k.get("nodes")):
@@ -840,7 +846,7 @@ def energy_blocks(app, uuid: str, max_cons: int = 6):
             cons.append({"name": label or f"Knoten {i + 1}", "icon": "load",
                          "role": _efm_typ(nd) if ntl in ("grid", "storage", "battery", "production") else "load",
                          "iconUrl": app._node_icon_url(nd),
-                         "w": abs(v) if v is not None else None, "flow": flow, "kind": kind})
+                         "w": abs(v) if v is not None else None, "flow": flow, "kind": kind, **_efm_ziel(app, nd)})
             if isinstance(nd, dict):
                 if ntl in ("storage", "battery") and (ks := _efm_soc(app, nd, c)) is not None:
                     cons[-1]["soc"] = ks

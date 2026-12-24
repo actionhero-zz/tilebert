@@ -74,6 +74,8 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - Alles passt auf ein Panel (960 × 480, 480 × 480) ohne Scrollen; Verläufe füllen den freien Platz, bei zu wenigen Messwerten steht „Noch zu wenig Messwerte“.
 - Einträge (Lichtszenen, Zonen, Wecker, Ausgänge, Stimmungen) sind Listenzeilen, siehe „Listen“.
 - **Aktionsreihe:** eine Taste 61,8 % breit, zwei teilen die Reihe, ab drei höchstens drei je Reihe. Vier Worttasten (z. B. Alle auf, Beschatten, Automatik, Alle zu) stehen nebeneinander, bis 500 px Breite je nach Wortlänge, am Handy hochkant 2 × 2. Text ragt nie aus der Taste und hat mindestens 6 px Rand.
+- **Umschalter in der Aktionsreihe** (Präsenzerkennung beim Licht, Zufall und Wiederholen bei Musik): Symboltaste rechts neben den Hauptaktionen, schmaler als diese. An = `on` 22 % getönt, Symbol `glow`; aus = Symbol 55 % und durchgestrichen. Weil das Wort fehlt, sagt eine Meldung nach dem Tipp 2,5 s lang, was jetzt gilt („Präsenzerkennung aus“). Ohne angeschlossenen Melder entfällt die Taste.
+- **Licht an** heißt: eine Stimmung ist aktiv oder ein Lichtkreis brennt. Ein einzeln eingeschalteter Kreis ergibt „An · 1 von 4 Kreisen an“, auch in Kachel und Zentral-Licht.
 - Kamera „ganzes Bild“: freie Ränder in Kartenfarbe oder als verwischtes Bild – nie weiße Streifen.
 
 ## Listen
@@ -198,8 +200,18 @@ Abfrage im Code nur über `motionLvl()` (liefert `off`, `mid` oder `full`, Reduz
 
 **Restzeit-Balken:** Läuft ein Vorgang mit bekanntem Ende (Treppenlicht, am Panel gestartete Bewässerung), liegt unten an der Kachel ein 3 px hoher Balken in `on` auf `tile`-Ton; er schrumpft nach links. Die Restzeit steht weiter als Text im Zustand. Der Server liefert `timer {left, total}` in Sekunden.
 
-- **Energie-Kachel im Dashboard:** ab 380 × 280 px Kreis mit Namen, sofern die Beschriftungen nebeneinander passen; darunter (1×1, 2×1, 2×2 im 3×3-Raster) und bei mehr als 6 Knoten eine Auflistung, denn im Kreis wären Namen und Werte nicht lesbar. Reihenfolge fest: Netz, PV, Speicher mit Ladestand („Lädt 19 %“, „Entlädt 19 %“), Verbrauch, dann einzelne Verbraucher; was nicht passt, entfällt von unten. Richtung als Wort („Bezug“, „Einspeisung“, in 1×1 „Vom Netz“, „Ins Netz“), Farbe nur am Symbol. Wert 18 px (1×1 14 px), Name 12–13 px `ink-2`.
-- **Energiefluss, Aufbau:** Kreis mit 2 bis 6 Knoten (Netz oben), Name 13 px in `ink-2`, Wert 20 px in `ink`; Ringe in `good-txt`/`on`/`crit-txt`, Linien `ink-2` 70 %. Ladestand steht hinter dem Namen des Speichers und wird nie gekürzt. Gruppen tragen am Ring einen Kreis 22 px in `ink` mit Winkel › und öffnen eine eigene Seite (Kopf: Pfad und Gruppenname, Zurück je Ebene). Die Summe steht als Zustandszeile oben („3,0 kW · gesamt · 18 Einträge“). Bei einem oder mehr als 6 Einträgen Liste (siehe „Listen“). Fehlt ein Wert, steht „–“, auch in der Summe.
+- **Energie-Kachel, Kreis oder Auflistung** (im Team abgestimmt, 0.21.32): Das Format entscheidet, nie der Messwert.
+
+| Format | Darstellung |
+|---|---|
+| 3×2, 3×3, 2×2 im 2×2-Raster | Kreis |
+| 2×1 am Handy hochkant, wenn es so hoch wie 3×2 ist | Kreis |
+| 1×1, 2×1, 2×2 im 3×3-Raster | Auflistung |
+
+- **Kreis in der Kachel:** nur mit Namen; reicht der Platz dafür nicht (auch in 3×2) oder gibt es mehr als 6 Knoten, erscheint die Auflistung. Netz und Speicher nennen ihre Richtung als Wort: „Bezug“/„Einspeisung“, „Lädt 19 %“/„Entlädt 19 %“. Passen lange Namen nicht unter die Knoten, stehen sie daneben; bei sechs Knoten in flachen Kacheln rücken die seitlichen Paare zur Mitte.
+- **Auflistung:** Reihenfolge fest: Netz, PV, Speicher mit Ladestand, Verbrauch, dann einzelne Verbraucher. **Der Verbrauch ist die Summe** (Name `ink` 600), seine Teile stehen eingerückt darunter; er fehlt nie. Zweispaltig (2×1 im 2×2-Raster): links Netz, PV, Speicher, rechts der Verbrauch mit seinen Teilen. Was nicht passt, zählt „+2 weitere“ (nicht in 1×1). Richtung als Wort (1×1 im 3×3-Raster „Einsp.“, „Verbr.“) und als **zwei Winkel** zwischen Symbol und Name: vom Symbol weg » = liefert, zum Symbol hin « = nimmt auf, ohne Fluss leer. Die Winkel ergänzen das Wort, sie ersetzen es nicht. 16 × 12 px in der Farbe der Rolle, bei „Viel“ und „Mittel“ leicht bewegt, bei „Keine“ stehend. Wert 18 px (1×1 bis 180 px Breite 14 px), Name 12–13 px `ink-2`.
+- **Tipp auf die Energie-Kachel:** ein Knoten oder eine Zeile öffnet ihren Baustein bzw. ihre Gruppe; daneben, ohne Baustein und bei Zeilen unter 30 px Höhe öffnet die Kachel den Energiefluss.
+- **Energiefluss, Aufbau:** Kreis mit 2 bis 6 Knoten (Netz oben), Name 13 px in `ink-2`, Wert 20 px in `ink`; Ringe in `good-txt`/`on`/`crit-txt`, Linien `ink-2` 70 %. Ladestand steht hinter dem Namen des Speichers und wird nie gekürzt. Gruppen tragen am Ring einen Kreis 22 px in `ink` mit Winkel › und öffnen eine eigene Seite (Kopf: Pfad und Gruppenname, Zurück je Ebene). Knoten mit eigenem Baustein (Zähler) öffnen diesen, ohne Winkel am Ring. Die Summe steht als Zustandszeile oben („3,0 kW · gesamt · 18 Einträge“). Bei einem oder mehr als 6 Einträgen Liste (siehe „Listen“) mit denselben Winkeln vor dem Namen, dort stehend; Zeilen mit eigenem Baustein tragen ›. Fehlt ein Wert, steht „–“, auch in der Summe.
 - Energiefluss je Animationsstufe: „Viel“ und „Mittel“ zeigen laufende Punkte (Bewegung = Flussrichtung, also Information), als HTML-Overlay mit `transform`/`opacity`, damit sie auf dem Compositor laufen. „Keine“ zeigt stehende Chevrons in Flussrichtung und Rollenfarbe (2/3/4 Stück bei < 1 / < 2,5 / ≥ 2,5 kW) plus eine einmalige kurze Helligkeitswelle nur bei Richtungs- oder deutlicher Wertänderung. Linien ohne Fluss zeigen nichts.
 
 ## Ikonografie

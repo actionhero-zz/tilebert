@@ -119,10 +119,22 @@
   .eliste:has(>.ettl){justify-content:flex-start;} .eliste .ettl{flex:none;text-align:left;font-size:12px;line-height:20px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .ezn{flex:0 1 calc(var(--n) * 40px);min-height:0;display:grid;grid-template-rows:repeat(var(--n),minmax(0,1fr));grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);column-gap:28px;}
   .ez{min-width:0;display:flex;align-items:center;gap:8px;} .ez+.ez{box-shadow:0 -1px 0 rgba(var(--wash,255,255,255),.1);} .eliste.zwei .ez:nth-child(n){box-shadow:none;}
-  .ezi{flex:none;width:20px;height:20px;overflow:visible;} .ez span{flex:1;min-width:0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ezi{flex:none;width:20px;height:20px;overflow:visible;} .ez .ezt{flex:1;min-width:0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .ez b{flex:none;font:600 18px/1.1 var(--font-num,"Sora",sans-serif);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap;} .ez.idle b{color:var(--muted);}
-  .eliste.eng .ez{gap:6px;} .eliste.eng .ez span{font-size:12px;}
-  .eliste.schmal .ezi{display:none;} .eliste.schmal .ez{gap:4px;} .eliste.schmal .ez span{font-size:12px;} .eliste.schmal .ez b{font-size:14px;}
+  .eliste.eng .ez{gap:6px;} .eliste.eng .ezt{font-size:12px;}
+  .eliste .ettl i{float:right;font-style:normal;letter-spacing:0;text-transform:none;}
+  .ez.summe .ezt{color:var(--ink);font-weight:600;} .ez .ezt i{font-style:normal;font-weight:400;color:var(--muted);} .ez.teil{padding-left:14px;} .eliste.eng .ez.teil,.eliste.schmal .ez.teil{padding-left:6px;}   /* Verbrauch ist die Summe, darunter ihre Teile */
+  .ez.ohne .ezi{display:none;}   /* zweite Spalte: Platz fuer den Namen, Rolle zeigen die Winkel */
+  .eliste.schmal .ezi{display:none;} .eliste.schmal .ez{gap:4px;} .eliste.schmal .ezt{font-size:12px;} .eliste.schmal .ez b{font-size:14px;}
+  /* Flussrichtung: Winkel vom Symbol weg = liefert, zum Symbol hin = nimmt auf (eFluss) */
+  .efl{--accent:var(--good-txt);--crit:var(--crit-txt);flex:none;width:16px;height:12px;color:var(--muted);} .efl svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+  .efl.f-prod{color:var(--accent);} .efl.f-cons{color:var(--glow);} .efl.f-grid{color:var(--crit);}
+  .ez .efl{margin-right:2px;} .eliste.schmal .efl{margin:0 1px 0 0;}
+  .ez .efl.lief svg{animation:eflief 1.6s ease-in-out infinite;} .ez .efl.nimmt svg{animation:eflnimmt 1.6s ease-in-out infinite;}
+  @keyframes eflief{0%{transform:translateX(-3px);opacity:.5}60%,100%{transform:translateX(2px);opacity:1}}
+  @keyframes eflnimmt{0%{transform:translateX(3px);opacity:.5}60%,100%{transform:translateX(-2px);opacity:1}}
+  html[data-motion="off"] .ez .efl svg{animation:none;}
+  .ez[data-ek],.svw-energy{cursor:pointer;} .ez[data-ek]:active{opacity:.6;}
   .ezi .prod{stroke:var(--accent);} .ezi .cons{stroke:var(--glow);} .ezi .grid{stroke:var(--crit);} .ezi .idle{stroke:var(--muted);}
   .ezi .emask{stroke:none;} .ezi .emask.prod{fill:var(--accent);} .ezi .emask.cons{fill:var(--glow);} .ezi .emask.grid{fill:var(--crit);} .ezi .emask.idle{fill:var(--muted);} .ezi .eic{fill:none;stroke-linecap:round;stroke-linejoin:round;}
   .epane .etop{display:flex;justify-content:center;padding:2px 0 2px;}

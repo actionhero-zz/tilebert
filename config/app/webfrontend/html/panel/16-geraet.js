@@ -350,7 +350,10 @@ function eTextW(t,fs,b){ if(!_eCtx){ _eCtx=document.createElement('canvas').getC
   const k=fs+(b?'b':'')+t; let w=_eBr.get(k); if(w===undefined){ if(_eBr.size>500) _eBr.clear(); _eCtx.font=(b?'600 ':'')+fs+'px '+_eFont; w=_eCtx.measureText(t).width; _eBr.set(k,w); } return w; }
 // Schrift erst nach dem Zeichnen da: neu messen und zeichnen
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ _eCtx=null; _eBr.clear(); document.querySelectorAll('[data-eflow],.epane-host').forEach(e=>{ if(e._ed){ e._esig=''; paintEnergy(e,e._ed,e._px); } }); });
-function nodeLabel(n,mw,fs){ const p=n.soc!=null?' · '+Math.round(n.soc)+' %':'', nm=n.name||''; let k=nm.length, t=nm+p;
+// Kachel: Netz und Speicher sagen ihre Richtung als Wort (dieselben wie in der Auflistung), das Symbol sagt schon, was es ist
+function eWort(n,einer){ const f=eBad(n)?null:n.flow; if(!f||!einer) return n; const w=n.role==='grid'?(f==='in'?'Bezug':'Einspeisung'):n.role==='storage'?(f==='in'?'Entlädt':'Lädt'):''; return w?Object.assign({},n,{name:w,wort:1}):n; }
+function eWorte(d){ return d.tipp?d:Object.assign({},d,{nodes:(d.nodes||[]).map(n=>eWort(n,d.nodes.filter(x=>x.role===n.role).length===1))}); }
+function nodeLabel(n,mw,fs){ const p=n.soc!=null?(n.wort?' ':' · ')+Math.round(n.soc)+' %':'', nm=n.name||''; let k=nm.length, t=nm+p;
   while(mw&&k>1&&eTextW(t,fs)>mw) t=fitTxt(nm,k--)+p;
   return t; }
 // Nur Werte, die der Server kennt: unbekannter Verbrauch (null) fehlt, statt "0 W".
@@ -408,18 +411,25 @@ function eChevSet(ge,n,col,dir){
       ge.classList.add('once'); clearTimeout(ge._t); ge._t=setTimeout(()=>ge.classList.remove('once'),2000); } } }
 // Gruppe (n.nav): Antippen oeffnet ihre Seite wie in der Loxone-App. Tippflaeche mind. 44 px, dazu Name und Wert;
 // der Winkel am Ring zeigt, dass es weitergeht. Nur in der Detailansicht (d.tipp), nicht in der Dashboard-Kachel.
-function eTipp(n,i,d,rn){ return d.tipp&&n.nav ? '<g class="emehr" transform="translate('+((rn+2)*.75).toFixed(1)+','+((rn+2)*.75).toFixed(1)+') scale('+(rn<22?.82:1)+')"><circle r="11"/><path d="M-2.2-5L2.8 0L-2.2 5"/></g><circle class="ehit" data-ek="'+i+'" r="'+Math.max(23,rn)+'" role="button" aria-label="'+esc(n.name||'')+'"/>' : ''; }
-function eKlick(elc){ if(elc._ek) return; elc._ek=true; elc.addEventListener('click',ev=>{ const z=ev.target.closest&&ev.target.closest('[data-ek]'), n=z&&((elc._ed||{}).nodes||[])[+z.dataset.ek];
-  if(n&&n.nav){ ev.stopPropagation(); if(key(stack[stack.length-1])!==key(n.nav)) nav(n.nav); } }); }
+// Knoten mit eigenem Baustein (n.ziel, z. B. Zaehler) oeffnen diesen, ohne Winkel.
+function eTipp(n,i,d,rn){ return n.nav||n.ziel ? (d.tipp&&n.nav?'<g class="emehr" transform="translate('+((rn+2)*.75).toFixed(1)+','+((rn+2)*.75).toFixed(1)+') scale('+(rn<22?.82:1)+')"><circle r="11"/><path d="M-2.2-5L2.8 0L-2.2 5"/></g>':'')+'<circle class="ehit" data-ek="'+i+'" r="'+Math.max(23,rn)+'" role="button" aria-label="'+esc(n.name||'')+'"/>' : ''; }
+function eKlick(elc){ if(elc._ek) return; elc._ek=true; elc.addEventListener('click',ev=>{ if(justLeftSaver()) return;
+  const z=ev.target.closest&&ev.target.closest('[data-ek]'), d=elc._ed||{}, n=z&&(d.nodes||[])[+z.dataset.ek], svw=elc.closest('.svw');
+  const ziel=n&&(n.nav||n.ziel)||(svw&&d.control?{view:'control',id:d.control}:null); if(!ziel) return;   // Kachel: neben einem Eintrag oeffnet der Energiefluss selbst
+  ev.stopPropagation(); if(svw&&elc.closest('#saver')) saverNav(ziel); else if(key(stack[stack.length-1])!==key(ziel)){ if(svw) zoomFrom(svw); nav(ziel); } }); }
+// Flussrichtung als zwei Winkel, wie die stehenden Winkel im Kreis: vom Symbol weg = liefert, zum Symbol hin = nimmt auf.
+// Farbe = Rolle. Ohne Fluss bleibt der Platz leer. Klassen mit f-, denn .grid gehoert dem Kachelraster.
+function eFluss(n){ const da=n.flow&&!eBad(n), ein=n.flow==='in';
+  return '<span class="efl f-'+eColorCls(n)+(da?ein?' lief':' nimmt':'')+'"'+(da?' role="img" aria-label="'+(ein?'liefert':'nimmt auf')+'"':'')+'><svg viewBox="0 0 16 12">'+(da?'<path d="'+(ein?'M3 2l4 4-4 4M10 2l4 4-4 4':'M6 2 2 6l4 4M13 2 9 6l4 4')+'"/>':'')+'</svg></span>'; }
 function energyPx(d,dm){
-  const nodes=(d.nodes||[]).slice(0,9), N=nodes.length, W=dm.w, H=dm.h, fs=d.tipp?13:E_FS, fv=d.tipp?20:(!d.tipp&&N>4?(dm.w<300?14:18):E_FV), kl=!d.tipp&&W<300&&N>4;   // kl: kleine Dashboard-Kachel mit vielen Knoten -> Werte neben die Knoten, kleinere Schrift
-  const side=W/H>=1.6||kl, compact=W<300||(Math.min(W,H)<170&&!(d.tipp&&side&&H>=120&&N<=6));   // kompakt (kleine Kachel): nur Wert, Name entfaellt (Symbol + Farbe tragen die Rolle)
-  const labs=nodes.map(n=>nodeLabel(n)), vals=nodes.map(eVal);
+  d=eWorte(d); const nodes=(d.nodes||[]).slice(0,9), N=nodes.length, W=dm.w, H=dm.h, fs=d.tipp?13:E_FS, fv=d.tipp?20:(!d.tipp&&N>4?(dm.w<300?14:18):E_FV), kl=!d.tipp&&W<300&&N>4;   // kl: kleine Dashboard-Kachel mit vielen Knoten -> Werte neben die Knoten, kleinere Schrift
+  const side=W/H>=1.6||kl||!!dm.seit, compact=W<300||(Math.min(W,H)<170&&!(d.tipp&&side&&H>=120&&N<=6));   // kompakt (kleine Kachel): nur Wert, Name entfaellt (Symbol + Farbe tragen die Rolle)
+  const labs=nodes.map(n=>nodeLabel(n)), vals=nodes.map(eVal), breit=nodes.map((n,i)=>n.wort?(n.role==='grid'?'Einspeisung':n.soc!=null?'Entlädt 100 %':'Entlädt'):labs[i]);   // breit: laengstes Wort, sonst wechselte die Lage mit der Richtung
   const rn0=Math.max(30/EPHI,Math.min(30,Math.round((Math.min(W,H)/2-6)/(1+EPHI*EPHI))));   // Ellipsen-Radius = phi^2 * rn, solange nicht begrenzt (18,5..30)
   // Anordnung: rn so lange verkleinern, bis der Kreis-Kreis-Abstand >= 1,6 rn ist (Mindestmass rn/phi) (dann waechst die Ellipse mit)
   const lay=rn=>{
     const q=eDim(rn,fs), g=q.gap, tn=Math.round(g+fs*.75), tv=Math.round(tn+q.step);
-    let lw=Math.max(kl?40:60,...(compact?[]:labs.map(t=>eTextW(t,fs)+2)),...vals.map(t=>eTextW(t,fv,1)+2));
+    let lw=Math.max(kl?40:60,...(compact?[]:breit.map(t=>eTextW(t,fs)+2)),...vals.map(t=>eTextW(t,fv,1)+2));
     lw=Math.min(lw,side?W*.3:W*.4);
     let cy,rx,ry;
     if(side){ rx=W/2-rn-g-lw; ry=H/2-rn-(d.tipp?9:6); cy=H/2; }
@@ -433,13 +443,14 @@ function energyPx(d,dm){
   let L=lay(rn0); for(let r=rn0-1;!L.ok&&r>=14;r--){ const t=lay(r); if(t.md/r>L.md/L.rn) L=t; if(t.ok){ L=t; break; } }
   const {rn,q,g,tn,tv,lw,cy,rx,ry}=L;
   const cx=W/2;
-  // Kachel: Beschriftungen der oberen Nachbarn nach aussen ruecken, bis sie neben dem Text des obersten Knotens stehen; passt das nicht: Auflistung
-  const bw=i=>Math.max(eTextW(labs[i].replace(/\d+ %$/,'100 %'),fs),eTextW(vals[i],fv,1),eTextW('9,9 kW',fv,1));   // Mindestbreite: sonst wechselte die Darstellung mit dem Messwert
-  const oben=!d.tipp&&!side&&!compact&&N===6?cx+rn+g+bw(0)+6:0;
-  if(oben&&nodes.some((n,i)=>{ const a=-Math.PI/2+i*2*Math.PI/N; return i&&Math.cos(a)>.1&&cy+ry*Math.sin(a)<cy-4&&W-4-bw(i)<oben; })) return '';
+  // Kachel: Beschriftungen der oberen Nachbarn nach aussen ruecken, bis sie neben dem Text des obersten Knotens stehen; passt das nicht: Text neben die Knoten
+  const bw=i=>Math.max(eTextW(breit[i].replace(/\d+ %$/,'100 %'),fs),eTextW(vals[i],fv,1),eTextW('99,9 kW',fv,1));   // Mindestbreite: sonst wechselte die Darstellung mit dem Messwert
+  const oben=!d.tipp&&!side&&!compact&&N===6?cx+rn+g+bw(0)+20:0;
+  if(oben&&nodes.some((n,i)=>{ const a=-Math.PI/2+i*2*Math.PI/N; return i&&Math.cos(a)>.1&&cy+ry*Math.sin(a)<cy-4&&W-4-bw(i)<oben; })) return energyPx(d,Object.assign({},dm,{seit:true}));
+  const eng=side&&!d.tipp&&!compact&&N===6&&ry<100;   // flache Kachel, sechs Knoten: seitliche Paare naeher zur Mitte, oben und unten braucht der Text Platz
   const spokes=[],dots=[],chev=[],ng=[],txts=[], rw=' style="stroke-width:'+q.ring+'"';
   nodes.forEach((n,i)=>{
-    const ang=-Math.PI/2+i*2*Math.PI/N, nx=cx+rx*Math.cos(ang), ny=cy+ry*Math.sin(ang);
+    const ang=-Math.PI/2+i*2*Math.PI/N, nx=cx+rx*Math.cos(ang), ny=cy+ry*Math.sin(ang)*(eng&&i%3?.72:1);
     const col=eColorCls(n), dir=eDirCls(n), tx=nx.toFixed(1), ty=ny.toFixed(1);
     spokes.push('<line class="spoke" style="stroke-width:'+q.spoke+'" x1="'+cx+'" y1="'+cy+'" x2="'+tx+'" y2="'+ty+'"/>');
     const dx=((nx-cx)*.72).toFixed(1), dy=((ny-cy)*.72).toFixed(1), live=n.flow&&!eBad(n);
@@ -450,7 +461,7 @@ function energyPx(d,dm){
     const geo=eChevGeo(cx,cy,nx,ny,q.hub,rn,q.sc,0);
     chev.push('<g class="echev" data-ch="'+i+'" data-g="'+geo+'">'+(live?eChevHtml(geo,n,col,dir):'')+'</g>');
     ng.push('<g transform="translate('+tx+','+ty+')"><g class="ekn"><circle class="ering '+col+'" data-ri="'+i+'" r="'+rn+'"'+rw+'/>'+eIconMarkup(n,col,i,q.ic,q.ring)+eTipp(n,i,d,rn)+'</g></g>');
-    const ek=d.tipp&&n.nav?' data-ek="'+i+'"':'', vcls='enval'+(col==='idle'?' idle':''), nm=esc(oben?labs[i]:nodeLabel(n,lw,fs)), val=esc(vals[i]);
+    const ek=n.nav||n.ziel?' data-ek="'+i+'"':'', vcls='enval'+(col==='idle'?' idle':''), nm=esc(oben?labs[i]:nodeLabel(n,lw,fs)), val=esc(vals[i]);
     if(bes){
       const right=nx>=cx-4, ax=right?nx+rn+g:nx-rn-g, st='text-anchor:'+(right?'start':'end');
       if(compact) txts.push('<text class="'+vcls+'" data-vv="'+i+'"'+ek+' style="'+st+'" x="'+ax.toFixed(1)+'" y="'+(ny+fv*.35).toFixed(1)+'">'+val+'</text>');
@@ -497,8 +508,8 @@ function energyInner(d,dm){
     '</svg></div><div class="ebot">'+efooter(d.totals||{})+'</div></div>';
 }
 // Struktur-Signatur: nur bei Aenderung (Knotensatz/Icons) neu zeichnen.
-function energySig(d,dm){ return (dm?dm.w+'x'+dm.h+'@':'')+((d.nodes||[]).map(n=>(n.name||'')+'§'+(n.icon||'')+'§'+(n.iconUrl||'')+(n.nav&&d.tipp?'§k':'')).join('¦'))+'#'+((d.nodes||[]).length); }
-function updateEnergyPane(elc,d){
+function energySig(d,dm){ return (dm?dm.w+'x'+dm.h+'@':'')+((d.nodes||[]).map(n=>(n.name||'')+'§'+(n.icon||'')+'§'+(n.iconUrl||'')+(n.nav&&d.tipp?'§k':n.nav||n.ziel?'§z':'')).join('¦'))+'#'+((d.nodes||[]).length); }
+function updateEnergyPane(elc,d){ d=eWorte(d);
   (d.nodes||[]).slice(0,9).forEach((n,i)=>{
     const col=eColorCls(n), dir=eDirCls(n);
     const ring=elc.querySelector('.ering[data-ri="'+i+'"]'); if(ring){ const w='ering '+col; if(ring.getAttribute('class')!==w) ring.setAttribute('class',w); }
@@ -515,29 +526,40 @@ function updateEnergyPane(elc,d){
 function eGroesse(elc){ if(elc._ro||!window.ResizeObserver) return; elc._ro=new ResizeObserver(()=>{ if(elc.isConnected&&elc.clientWidth&&elc._ed) paintEnergy(elc,elc._ed,elc._px); }); elc._ro.observe(elc); }
 // Kleine Dashboard-Kachel: Auflistung statt Kreis (Namen und Werte waeren im Kreis nicht lesbar). Reihenfolge fest:
 // Netz, PV, Speicher, Verbrauch, dann Verbraucher wie beim ersten Zeichnen. Richtung als Wort, Farbe nur am Symbol.
-const E_KREIS=[380,280];   // ab dieser Kachelflaeche (px) der Kreis mit Namen
+// Grosse Formate zeigen immer den Kreis: 3x2, 3x3 und 2x2 im 2x2-Raster (dort die volle Seite). Kleinere die Auflistung,
+// ausser die Flaeche reicht wie bei 3x2 (hohes 2x1 am Handy, grosse Zellen am Tablet). Abgestimmt im Team, siehe Designsystem.
+const E_KREIS=[340,215];
+function eGross(elc){ const c=elc.closest('.svw[data-sz]'), [w,h]=c?c.dataset.sz.split('x').map(Number):[0,0];
+  return h>=2&&(w>=3||(w===2&&!c.closest('.g3')))||(elc.clientWidth>=E_KREIS[0]&&elc.clientHeight>=E_KREIS[1]); }
 function eListe(elc,d){
   const W=elc.clientWidth, H=elc.clientHeight, all=(d.nodes||[]); if(!all.length) return '<div class="eliste"><div class="ebot">Energiefluss lädt …</div></div>';
   const netz=all.filter(n=>n.role==='grid'), pv=all.filter(n=>n.role==='production'), sp=all.filter(n=>n.role==='storage'), rest=all.filter(n=>!netz.includes(n)&&!pv.includes(n)&&!sp.includes(n));
   const o=elc._ord||(elc._ord=[]); rest.forEach(n=>{ if(!o.includes(n.name)) o.push(n.name); }); rest.sort((a,b)=>o.indexOf(a.name)-o.indexOf(b.name));
-  const schmal=W<180, Z=[], z=(n,name,val)=>Z.push({n,name,val:val||eVal(n)}), fl=n=>eBad(n)?null:n.flow;
-  netz.forEach(n=>z(n,fl(n)==='in'?(schmal?'Vom Netz':'Bezug'):fl(n)==='out'?(schmal?'Ins Netz':'Einspeisung'):'Netz'));
+  const schmal=W<180, Z=[], z=(n,name,val)=>Z.push({n,name,val:val||eVal(n),i:all.indexOf(n)}), fl=n=>eBad(n)?null:n.flow;
+  netz.forEach(n=>z(n,fl(n)==='in'?'Bezug':fl(n)==='out'?(schmal?'Einsp.':'Einspeisung'):'Netz'));
   pv.forEach(n=>z(n,pv.length>1?n.name:'PV'));
-  sp.forEach(n=>{ const s=n.soc!=null?Math.round(n.soc)+' %':'', w=fl(n)==='out'?'Lädt':fl(n)==='in'?'Entlädt':'Speicher'; if(schmal&&s) z(n,'Speicher',s); else z(n,w+(s?' '+s:'')); });   // das Symbol sagt schon Speicher
-  const cons=(d.totals||{}).cons; if(cons!=null&&(netz.length||pv.length)) z({w:cons,flow:cons?'out':null,kind:cons?'load':'idle',icon:'load'},'Verbrauch',fmtPower(cons));
+  sp.forEach(n=>{ const s=n.soc!=null?Math.round(n.soc)+' %':'', w=fl(n)==='out'?'Lädt':fl(n)==='in'?'Entlädt':'Speicher'; if(schmal&&s) z(n,w,s); else z(n,w+(s?' '+s:'')); });   // das Symbol sagt schon Speicher
+  const cons=(d.totals||{}).cons; if(cons!=null&&(netz.length||pv.length)) { z({w:cons,flow:cons?'out':null,kind:cons?'load':'idle',icon:'load'},W<130?'Verbr.':'Verbrauch',fmtPower(cons)); Z[Z.length-1].summe=1; }
   const rollen=Z.length; rest.forEach(n=>z(n,n.name));
-  const titel=H>=150, hoch=H-(titel?24:0), sp2=W>=380&&H<E_KREIS[1]&&rest.length>1&&rollen>1, je=Math.max(1,Math.floor(hoch/(schmal?23:28))), rows=sp2?[...Z.slice(0,Math.min(rollen,je)),...Z.slice(rollen,rollen+Math.min(je,rollen))]:Z.slice(0,je);
-  return '<div class="eliste'+(schmal?' schmal':W<260||sp2?' eng':'')+(sp2?' zwei':'')+'" style="--n:'+(sp2?Math.min(rollen,je):rows.length)+'">'+(titel?'<div class="ettl">'+esc(d.name||'Energie')+'</div>':'')+
-    '<div class="ezn">'+rows.map(r=>{ const c=eColorCls(r.n); return '<div class="ez'+(c==='idle'?' idle':'')+'"><svg class="ezi" viewBox="-12 -12 24 24">'+eIconMarkup(r.n,c,0,24,2)+'</svg><span>'+esc(r.name)+'</span><b>'+esc(r.val)+'</b></div>'; }).join('')+'</div></div>'; }
+  const titel=H>=150, hoch=H-(titel?24:0), sp2=W>=380&&H<E_KREIS[1]&&rest.length>1&&rollen>1, je=Math.max(Math.min(4,Math.floor(hoch/20)),Math.floor(hoch/(schmal?23:28)),1);
+  const su=Z.findIndex(z=>z.summe), li=sp2?(su>0?su:rollen):0;   // zweispaltig: links Netz, PV, Speicher, rechts der Verbrauch mit seinen Teilen
+  const rows=sp2?[...Z.slice(0,Math.min(li,je)),...Z.slice(li,li+je)]:Z.slice(0,je), reihen=sp2?Math.max(Math.min(li,je),rows.length-Math.min(li,je)):rows.length;
+  const fehlt=Z.length-rows.length, zh=hoch/reihen, tipp=zh>=30;   // niedrigere Zeilen trifft kein Finger: dann oeffnet die Kachel den Energiefluss
+  return '<div class="eliste'+(schmal?' schmal':W<260||sp2?' eng':'')+(sp2?' zwei':'')+'" style="--n:'+reihen+'">'+(titel?'<div class="ettl">'+esc(d.name||'Energie')+(fehlt?'<i>+'+fehlt+' weitere</i>':'')+'</div>':'')+
+    '<div class="ezn">'+rows.map(r=>{ const c=eColorCls(r.n), k=Z.indexOf(r), rechts=sp2&&k>=li, teil=su>=0&&k>su;
+      return '<div class="ez'+(c==='idle'?' idle':'')+(rechts&&teil?' ohne':'')+(r.summe?' summe':'')+(teil?' teil':'')+'"'+(sp2?' style="grid-column:'+(rechts?2:1)+'"':'')+(tipp&&r.i>=0&&(r.n.nav||r.n.ziel)?' data-ek="'+r.i+'" role="button"':'')+'><svg class="ezi" viewBox="-12 -12 24 24">'+eIconMarkup(r.n,c,0,24,2)+'</svg>'+eFluss(r.n)+'<span class="ezt">'+esc(r.name)+(r.summe&&fehlt&&!titel&&!schmal?' <i>+'+fehlt+' weitere</i>':'')+'</span><b>'+esc(r.val)+'</b></div>'; }).join('')+'</div></div>'; }
 // Zeichnet in elc: nur bei Strukturaenderung Neuaufbau, sonst in-place -> Punkte laufen weiter.
 function paintEnergy(elc,d,px){
-  d=d||{}; if(px){ elc._ed=d; elc._px=px; eGroesse(elc); } if(px===true){ eKlick(elc); d=Object.assign({},d,{tipp:true}); }   // Gruppen nur in der Detailansicht antippbar
-  const alsListe=()=>{ const h=eListe(elc,d).replace(/emk\d+/g,'emkL'); if(elc._lh!==h){ elc._lh=h; elc.innerHTML=eListe(elc,d); } elc._esig=''; };
-  if(px===2&&(elc.clientWidth<E_KREIS[0]||elc.clientHeight<E_KREIS[1]||(d.nodes||[]).length>6)) return alsListe();
+  d=d||{}; if(px){ elc._ed=d; elc._px=px; eGroesse(elc); } if(px) eKlick(elc); if(px===true){ d=Object.assign({},d,{tipp:true}); }   // Gruppen nur in der Detailansicht antippbar
+  // Nur der Wert neu: Text tauschen, sonst faengt die Bewegung der Winkel bei jeder Messung von vorn an
+  const alsListe=()=>{ const roh=eListe(elc,d), h=roh.replace(/emk\d+/g,'emkL'), ohne=h.replace(/<b>[^<]*<\/b>/g,'<b></b>');
+    if(elc._lh!==h){ if(elc._lo===ohne&&elc._lh){ const v=[...h.matchAll(/<b>([^<]*)<\/b>/g)]; elc.querySelectorAll('.ez>b').forEach((b,i)=>{ if(v[i]&&b.innerHTML!==v[i][1]) b.innerHTML=v[i][1]; }); } else elc.innerHTML=roh; }
+    elc._lh=h; elc._lo=ohne; elc._esig=''; };
+  if(px===2&&(!eGross(elc)||(d.nodes||[]).length>6)) return alsListe();
   const dm=px?{w:Math.round(elc.clientWidth),h:Math.round(elc.clientHeight)-(px===2?34:0)}:null;   // px===2: Kachel mit Titel- und Summenzeile (ca. 34 px), Detail blendet beide aus
   const sig=energySig(d,dm);
   if(elc._esig===sig && elc.querySelector('.ewrap svg')){ updateEnergyPane(elc,d); return; }
-  const html=energyInner(d,dm); if(!html) return alsListe();   // Beschriftungen passen nicht nebeneinander
+  const html=energyInner(d,dm); if(px===2&&!html.includes('enlab')) return alsListe();   // Kreis nur mit Namen
   elc._esig=sig; elc._lh='';
   elc.innerHTML=html;
   eOvFit(elc);

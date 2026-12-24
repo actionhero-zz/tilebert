@@ -12,6 +12,7 @@ Die Adapter arbeiten auf dem rohen LoxAPP3.json-Control-Dict
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from typing import Any
 
@@ -83,7 +84,31 @@ class LightControllerV2Adapter(ControlAdapter):
         # eine Aus-Kennung ist.
         on = any(m not in off for m in active)
         label = ", ".join(str(names.get(i, i)) for i in active if i not in off) or "Aus"
+        if not on and self._kreis_an(control, states):   # einzeln eingeschaltet: Loxone laesst die Stimmung auf "Aus"
+            on, label = True, "An"
         return {"on": on, "label": label, "activeMoods": active}
+
+    @staticmethod
+    def _kreis_an(control: dict, states: dict) -> bool:
+        """Brennt ein Lichtkreis (ohne Master-Helligkeit/-Farbe)?"""
+        det = control.get("details") or {}
+        master = {det.get("masterValue"), det.get("masterColor")} - {None}
+        for su, sc in (control.get("subControls") or {}).items():
+            if not isinstance(sc, dict) or su in master or sc.get("uuidAction") in master:
+                continue
+            st, t = sc.get("states") or {}, sc.get("type")
+            v = states.get(st.get({"Switch": "active", "Dimmer": "position", "EIBDimmer": "position"}.get(t, "color")))
+            if t in ("ColorPickerV2", "Colorpicker"):   # hsv(h,s,v), temp(b,k), lumitech(b,k)
+                m = re.match(r"hsv\([^,]*,[^,]*,([^,)]*)|(?:temp|lumitech)\(([^,)]*)", str(v or "").strip())
+                v = (m[1] or m[2]) if m else 0
+            elif t not in ("Switch", "Dimmer", "EIBDimmer"):
+                continue
+            try:
+                if float(v or 0) > 0:
+                    return True
+            except (TypeError, ValueError):
+                pass
+        return False
 
     def moods(self, control: dict, states: dict) -> list[dict]:
         """Oeffentlich: verfuegbare Stimmungen [{id,name,...}]."""

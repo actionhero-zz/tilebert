@@ -106,13 +106,20 @@ def detail_lightcontrollerv2(app, uuid, c, t, route, tab, reihe):
     if app._dim_subs(c):
         cells += [{"icon": "minus", "cmd": {"uuid": c.get("uuidAction"), "cmd": "__dimall/-10"}},
                   {"icon": "plus", "cmd": {"uuid": c.get("uuidAction"), "cmd": "__dimall/10"}}]
+    # Praesenzerkennung: Nebentaste rechts (getoent = an), auf beiden Reitern erreichbar
+    pr = app._num(app._state(c, "presence"))
+    if pr is not None and int(pr) & 4:
+        pon = bool(int(pr) & 2)
+        cells.append({"icon": "people", "mini": True, "on": pon, "aus": not pon, "label": "Präsenzerkennung",
+                      "sagt": "Präsenzerkennung aus" if pon else "Präsenzerkennung an",
+                      "cmd": {"uuid": c.get("uuidAction"), "cmd": "presence/off" if pon else "presence/on"}})
     # Aus-Szene steht schon in der Aktionsreihe -> nicht doppelt als Kachel
     scenes = [i for i in items if not (cells and cells[0].get("icon") == "power"
                                        and i["cmd"]["cmd"] == cells[0]["cmd"]["cmd"])]
     # Detail-Schema fuer Auswahlbausteine: Zustand EINZEILIG ("An · Tag / viel Licht"),
     # damit die Szenenliste Platz hat. Aus-Stimmung steht nur im Aus-Knopf, nie in der Liste;
     # bei Licht aus nennt die Zeile ihren Namen (ausser er lautet selbst "Aus").
-    extra = r["label"] if r["on"] else ""
+    extra = r["label"] if r["on"] and r["label"] != "An" else ""
     if not r["on"]:
         _an = next((str(m.get("name") or "") for m in LIGHT.moods(cu, app.states)
                     if m.get("id") in active and m.get("id") in _off), "")
@@ -133,11 +140,6 @@ def detail_lightcontrollerv2(app, uuid, c, t, route, tab, reihe):
             n_on = sum(1 for x in circ if x.get("on"))
             extra = " · ".join(x for x in (extra, f"{n_on} von {len(circ)} Kreisen an") if x)
         blocks = [{"k": "big", "text": "An" if r["on"] else "Aus", "tone": "", "line": True, "extra": extra}]
-        pr = app._num(app._state(c, "presence"))
-        if pr is not None and int(pr) & 4:
-            pon = bool(int(pr) & 2)
-            blocks.append({"k": "mline", "text": "", "chip": {"label": "Präsenzerkennung", "on": pon,
-                           "cmd": {"uuid": c.get("uuidAction"), "cmd": "presence/off" if pon else "presence/on"}}})
         if tabs:
             blocks.append(tabs)
         blocks.append({"k": "scenes", "items": scenes})
