@@ -134,7 +134,7 @@
     .wrap .plist{order:1;} .wrap .addbtn{order:2;} .wrap .sidetog{order:3;flex:none;}
     .wrap .sidefoot{order:4;padding-top:6px;}
     .wrap.slim .sidefoot{display:none;}
-    .wrap .sidetog{width:36px;height:36px;}
+    .wrap .sidetog{width:44px;height:44px;}
   }
   /* 8) Ein Link-Stil: Petrol, ohne Unterstreichung, beim Zeigen unterstrichen */
   a,.gdlink,.ovlnk,.gchg{color:var(--sel);text-decoration:none;}

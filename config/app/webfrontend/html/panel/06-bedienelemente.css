@@ -107,12 +107,11 @@
   /* Zentral Audio: je Zone Play/Pause und -/+, rechts der gemeinsame Balken wie auf der Musikseite */
   .mvol{display:flex;align-items:center;gap:4px;} .mvn{width:32px;text-align:center;font-family:var(--font-num,"Sora",sans-serif);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
   .avol.lock,.mvol.lock{opacity:.4;} .avol.lock *,.mvol.lock *{cursor:default;}   /* Zone steht: Designsystem "gesperrt" = 40 % */
-  @media (max-width:500px){ .mrow.hvol{padding-left:10px;gap:8px;} .mrow.hvol .mi svg{width:16px;height:16px;} .mrow.hvol .mvol{gap:0;} .mrow.hvol .mt b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;hyphens:auto;overflow-wrap:anywhere;} }
-  @media (max-width:460px){ .mrow.hvol{flex-wrap:wrap;padding:8px 8px 8px 14px;} .mrow.hvol .mi svg{width:24px;height:24px;} .mrow.hvol .mt{width:calc(100% - 34px);flex:none;} .mrow.hvol .mr{width:100%;margin-left:-6px;} .mrow.hvol .mvol{margin-right:auto;gap:4px;} }
+  @media (max-width:500px){ .mrow.hvol{padding-left:10px;gap:8px;} .mrow.hvol .mi svg{width:16px;height:16px;} .mrow.hvol .mvol{gap:0;} .mrow.hvol .mt b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;hyphens:auto;overflow-wrap:anywhere;} .liste.karte .mrow.hvol::before{left:34px;} }
+  @media (max-width:460px){ .liste.karte .mrow.hvol::before{left:46px;} .mrow.hvol{flex-wrap:wrap;padding:8px 8px 8px 14px;} .mrow.hvol .mi svg{width:24px;height:24px;} .mrow.hvol .mt{width:calc(100% - 34px);flex:none;} .mrow.hvol .mr{width:100%;margin-left:-6px;} .mrow.hvol .mvol{margin-right:auto;gap:4px;} }
   .pantop:has(>.avolc){display:grid !important;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto auto minmax(0,1fr);column-gap:12px;}
-  .pantop:has(>.avolc)>*{grid-column:1;} .pantop>.avolc{grid-column:2 !important;grid-row:1 / -1;align-self:stretch;}
+  .pantop:has(>.avolc)>*{grid-column:1;} .pantop>.avolc{grid-column:2 !important;grid-row:2 / -1;align-self:stretch;} .pantop:has(>.avolc)>.dhead{grid-column:1 / -1;} .pantop:has(>.avolc)>.pbig.lst{padding-left:56px;box-sizing:border-box;}   /* Titel und Zustand mittig wie ueberall, Balken beginnt unter dem Kopf */
   .pantop:has(>.avolc)>.mlist{max-height:100%;margin-block:0;}   /* viele Zonen: die Liste scrollt, nicht die Seite */
-  .grid.panel:has(>.pantop>.avolc)>.panbot{padding-right:56px;}   /* Taste mittig unter der Liste */
   .mswatch{flex:none;width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(var(--wash,255,255,255),.18);}
   .mchev{color:var(--muted);display:grid;place-items:center;cursor:pointer;}
   .mchev svg{width:18px;height:18px;}
@@ -181,9 +180,11 @@
   .btn.icon.mini{width:44px;height:44px;}
   .brow .btn.icon.mini[aria-label="Ein/Aus"]{margin-left:10px;}   /* Ein/Aus abgesetzt: kein Fehltipp neben Wiederholen */
   .btn.icon.mini svg{width:20px;height:20px;}
-  .btn.icon.mini.on{background:rgba(var(--on-rgb),.22);color:var(--glow);}
-  .brow.act .btn.icon.mini{flex:1 1 0;width:auto;height:56px;background:var(--tile);}   /* Nebenknoepfe schmaler als Zurueck/Play/Weiter, gleiche Flaeche */
-  .brow.act .btn.icon.mini.on{background:rgba(var(--on-rgb),.22);color:var(--glow);}
+  .btn.icon.mini.on{background:var(--glow);color:var(--on-glow,var(--tile));}   /* Funktion an: Farbe wie der Schalter */
+  .grid.panel .brow.act:has(.mini) .btn.icon{padding:0;} .grid.panel .brow.act .btn.icon.mini svg{width:28px;height:28px;}
+  .brow.act .btn.icon.mini{flex:1 1 0;width:auto;height:56px;background:var(--tile);} .grid.panel .brow.act .btn.icon.mini{min-width:44px;} .grid.panel .brow.act .btn.icon:not(.mini)+.btn.icon.mini{margin-left:6px;} @media (max-width:380px){ .grid.panel .brow.act:has(.mini){gap:6px;} }   /* 10 + 6 = 10 x 1,618: Gruppe absetzen */   /* Nebenknoepfe schmaler als Zurueck/Play/Weiter, gleiche Flaeche */
+  .brow.act .btn.icon.mini.on{background:var(--glow);color:var(--on-glow,var(--tile));}
+  .brow.act .btn.icon.mini.nav.on{background:var(--ink);color:var(--tile);}   /* andere Ansicht gewaehlt: dunkel wie jede Auswahl */
   .btn.icon.aus svg{opacity:.55;} .btn.icon.aus{position:relative;} .btn.icon.aus::after{content:"";position:absolute;left:50%;top:50%;width:30px;height:2px;border-radius:2px;background:currentColor;transform:translate(-50%,-50%) rotate(-45deg);}   /* abgeschaltet: durchgestrichen */
   .brow.act.n5:not(.wraprow) .btn:not(.icon){flex:2 1 0;white-space:nowrap;font-size:14px;padding:0 8px;}   /* "Alle aus" bricht nicht um */
   .amid .amt .agrp{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:15px;margin-top:6px;}

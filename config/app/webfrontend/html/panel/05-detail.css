@@ -89,8 +89,9 @@
   .sline{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;max-width:100%;text-align:center;}
   .sline .pchip{flex:none;}
   /* Auswahlbausteine (Licht): Zustand einzeilig "An · Tag / viel Licht" statt grosser Zahl */
-  .grid .pantop>.pbig.lst{font-size:clamp(20px,5vh,24px) !important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;letter-spacing:-.01em;word-spacing:.06em;}   /* !important: schlaegt die Hero-Groessen (.word/.wide/:has(~.scenes)) */
-  .pbig.lst .lx{font-family:var(--font,"Manrope",system-ui,sans-serif);font-size:.6em;font-weight:500;color:var(--ink-2,var(--muted));letter-spacing:0;}
+  .grid .pantop>.pbig.lst{font-size:22px !important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;letter-spacing:-.01em;word-spacing:.06em;}   /* !important: schlaegt die Hero-Groessen (.word/.wide/:has(~.scenes)) */
+    .pbig.lst b{font-weight:600;} .grid .pantop>.pbig.lst:not(:has(.lx)){white-space:normal;text-align:center;}   /* b in 600 hiesse 900 */
+  .pbig.lst .lx{font-family:var(--font,"Manrope",system-ui,sans-serif);font-size:14px;font-weight:500;color:var(--ink-2,var(--muted));letter-spacing:0;}
 
 
   /* ==== Raumregelung-Detail: Pillen, Sollwert-Zeile, Tagesplan ====
@@ -99,7 +100,7 @@
   .pchip{height:var(--pill-s,30px);padding:0 14px;border-radius:var(--r-pill);display:inline-flex;align-items:center;max-width:100%;
     font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     background:transparent;box-shadow:inset 0 0 0 1px rgba(var(--wash,255,255,255),.14);}
-  .pchip.heat{color:color-mix(in srgb,var(--heat-c,#f0643c) 70%,var(--ink));} .pchip.cool{color:color-mix(in srgb,var(--cool-c,#3f8fe0) 70%,var(--ink));}
+  .pchip.heat{color:color-mix(in srgb,var(--heat-c,#f0643c) 55%,var(--ink));} .pchip.cool{color:color-mix(in srgb,var(--cool-c,#3f8fe0) 55%,var(--ink));}
   .pchip.tap{background:var(--tile);box-shadow:none;cursor:pointer;}
   .pchip.tap::after{content:"";display:inline-block;width:14px;height:14px;margin:0 -3px 0 5px;opacity:.6;vertical-align:-2px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;}
   /* Sollwert-Gruppe: [-] Wert/Beschriftung [+], Knoepfe 44 px (Trefferflaeche), Wert dazwischen.
@@ -109,7 +110,7 @@
   .psetp.card{background:color-mix(in srgb,var(--tile) 55%,transparent);border-radius:var(--r-l,20px);padding:8px 10px 8px;display:flex;flex-direction:column;gap:4px;}
   @supports not (color:color-mix(in srgb,red,blue)){.psetp.card{background:rgba(var(--wash,255,255,255),.06);}}
   .psrow{display:flex;align-items:center;justify-content:center;gap:10px;}
-  .psrow.n2{justify-content:space-between;}
+  .psrow.n2{justify-content:space-evenly;}
   .spg{display:flex;align-items:center;gap:8px;min-width:0;}
   .psrow.n1 .spg{gap:14px;}   /* -/+ direkt am Wert (Regel), Wert mittig */
   .spg.ro{justify-content:center;}
@@ -117,7 +118,7 @@
   .psetp .sb svg{width:22px;height:22px;}
   .psetp .spv{display:flex;flex-direction:column;align-items:center;line-height:1;min-width:0;}
   .psetp .spv b{font-family:var(--font-num,"Sora",var(--font,"Manrope",sans-serif));font-size:30px;font-weight:600;letter-spacing:-.02em;color:var(--ink);white-space:nowrap;}
-  .psetp .spv b small{font-size:.6em;color:var(--muted);font-weight:500;}
+  .psetp .spv b small{font-size:15px;color:var(--muted);font-weight:500;}
   .psetp .spv>span{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:3px;white-space:nowrap;}
   .psrow.n2 .spv b{font-size:26px;}
   .psst{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;color:var(--ink);min-width:0;text-align:center;}
@@ -186,7 +187,7 @@
   html.phone .screen>.grid:not(.panel):not(.list):not(.scheme){grid-auto-rows:calc((100vw - 40px - (var(--cc,2) - 1) * var(--gap,10px)) / var(--cc,2));}
 
   .grid.panel.wide .brow.act{width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
-  .grid.panel.wide:has(.liste) :is(.brow.act,.mseg.tabs){max-width:none;}   /* gleiche Kanten wie die Liste */
+  .grid.panel.wide:has(.liste,.dimcard,.dstate) :is(.brow.act,.mseg.tabs){max-width:none;}   /* gleiche Kanten wie die Liste */
   /* Nur Nebenaktionen (Verlauf/Verknuepft): ganz rechts, auch in der 2-Flaechen-Ansicht */
   .grid.panel.wide .brow.act.n0.hasc{max-width:none;}
   /* Zustandsflaeche: Statuswoerter (Alarm, Keine Eintraege ...) ruhiger als Messwerte */

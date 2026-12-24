@@ -106,6 +106,11 @@ def detail_lightcontrollerv2(app, uuid, c, t, route, tab, reihe):
     if app._dim_subs(c):
         cells += [{"icon": "minus", "cmd": {"uuid": c.get("uuidAction"), "cmd": "__dimall/-10"}},
                   {"icon": "plus", "cmd": {"uuid": c.get("uuidAction"), "cmd": "__dimall/10"}}]
+    # Lichtkreise statt Szenen: Nebentaste (getoent = Kreise sichtbar), ersetzt die Route, kein neuer Stapel-Eintrag
+    circ = _light_circuits(app, c)
+    if circ:
+        cells.append({"icon": "kreise", "mini": True, "on": tab == "circ", "label": "Lichtkreise",
+                      "route": {"view": "control", "id": uuid, **({} if tab == "circ" else {"tab": "circ"})}})
     # Praesenzerkennung: Nebentaste rechts (getoent = an), auf beiden Reitern erreichbar
     pr = app._num(app._state(c, "presence"))
     if pr is not None and int(pr) & 4:
@@ -125,23 +130,14 @@ def detail_lightcontrollerv2(app, uuid, c, t, route, tab, reihe):
                     if m.get("id") in active and m.get("id") in _off), "")
         if _an and _an.strip().lower() != "aus":
             extra = _an
-    circ = _light_circuits(app, c)
-    tabs = None
     if circ:
-        # Reiter Szenen | Lichtkreise: Wechsel ersetzt die Route (tab), kein neuer Stapel-Eintrag
-        tabs = {"k": "mseg", "tabs": True, "items": [
-            {"label": "Szenen", "on": tab != "circ", "route": {"view": "control", "id": uuid}},
-            {"label": "Lichtkreise", "on": tab == "circ", "route": {"view": "control", "id": uuid, "tab": "circ"}}]}
+        n_on = sum(1 for x in circ if x.get("on"))
+        extra = " · ".join(x for x in (extra, f"{n_on} von {len(circ)} Kreisen an") if x)
+    blocks = [{"k": "big", "text": "An" if r["on"] else "Aus", "tone": "", "line": True, "extra": extra}]
     if circ and tab == "circ":
         route = {"view": "control", "id": uuid, "tab": "circ"}
-        blocks = [tabs, {"k": "mlist", "rows": circ}]
+        blocks.append({"k": "mlist", "rows": circ})
     else:
-        if circ:
-            n_on = sum(1 for x in circ if x.get("on"))
-            extra = " · ".join(x for x in (extra, f"{n_on} von {len(circ)} Kreisen an") if x)
-        blocks = [{"k": "big", "text": "An" if r["on"] else "Aus", "tone": "", "line": True, "extra": extra}]
-        if tabs:
-            blocks.append(tabs)
         blocks.append({"k": "scenes", "items": scenes})
     if cells:
         blocks.append({"k": "row", "act": True, "cells": cells})

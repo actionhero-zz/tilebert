@@ -251,14 +251,14 @@ window.addEventListener('pointercancel', endHold);
 document.addEventListener('visibilitychange', ()=>{ if(document.hidden) endHold(); });
 window.addEventListener('blur', endHold);
 
-function bindCell(btn,c){ btn._cmd=c.cmd||null; btn._release=c.release||null; btn._hold=!!c.hold; btn._menu=c.menu||null; btn._swap=!!c.swap; btn._sagt=c.sagt||''; }
+function bindCell(btn,c){ btn._cmd=c.cmd||null; btn._release=c.release||null; btn._hold=!!c.hold; btn._menu=c.menu||null; btn._swap=!!c.swap; btn._sagt=c.sagt||''; btn._route=c.route||null; }
 // Alarmanlage: Nach "Scharf" steht an derselben Stelle "Unscharf" und umgekehrt. Tauscht die Reihe nach
 // einem eigenen Befehl, nehmen Tasten mit swap 1 s lang nichts an - ein Doppeltipp hoebe ihn sonst auf.
 let _swapBis=0;
 function rowSig(blocks){ return blocks.filter(b=>b.k==='row').map(b=>b.cells.map(c=>c.cmd?c.cmd.cmd:'').join(',')).join('|'); }
 // Strich-Icons der Aktionsreihe (power/minus/plus) als Linie zeichnen, die
 // uebrigen Knopf-Icons (play/pause ...) wie bisher gefuellt.
-const STROKE_ICONS={power:1,minus:1,plus:1,chart:1,shield:1,link:1,bolt:1,list:1,check:1,fail:1};   // als Linie zeichnen (nicht gefuellt)
+const STROKE_ICONS={kreise:1,power:1,minus:1,plus:1,chart:1,shield:1,link:1,bolt:1,list:1,check:1,fail:1};   // als Linie zeichnen (nicht gefuellt)
 ICONS.check=ICONS.check||'<path d="M5 12.5l4.5 4.5L19 7"/>'; ICONS.fail=ICONS.fail||'<path d="M6 6l12 12M18 6L6 18"/>';   // Taster-Historie
 ICONS.shuffle=ICONS.shuffle||'<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/>';
 ICONS.repeat=ICONS.repeat||'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>';
@@ -273,7 +273,7 @@ ICONS.bolt=ICONS.bolt||'<path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/>';   // Erzwin
 // (Linien-Icons wie unsere). Sie werden zur Laufzeit geholt - nicht mitgeliefert -,
 // streng bereinigt (nur Formen, keine Skripte/Links), eingefaerbt und im Browser
 // zwischengespeichert. Ohne Miniserver bleibt das eigene Symbol stehen.
-const LOX_ICONS={bulb:'lightbulb-2',central:'central',blind:'blinds-half-closed',window:'window-1',music:'music-note',
+const LOX_ICONS={bulb:'lightbulb-2',kreise:'ceiling-lights',central:'central',blind:'blinds-half-closed',window:'window-1',music:'music-note',
   alarm:'alarm-1',gate:'gate-closed-1',thermo:'thermometer',fan:'fan-1',cam:'cc-camera',shield:'shield-2',drop:'water-drop',
   mailbox:'mailbox-1',person:'person-1',people:'presence',home:'home-3',door:'door-open',lock:'lock-close-1',bell:'bell',
   trash:'bin-1',plug:'electricity-outlet-1',sun:'sun',moon:'night-mode',car:'car',leaf:'plant',bed:'bed-double',
@@ -451,9 +451,9 @@ function cellHtml(c,i){
   const minor=isChartCell(c);
   const inner=minor?cellIco(c.icon||'info'):(c.icon?cellIco(c.icon):esc(c.label));
   const tip=minor&&c.label?' title="'+esc(c.label)+'" aria-label="'+esc(c.label)+'"':'';
-  const cls='btn'+(c.icon?' icon':'')+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.menu?' toggler':'')+(c.on?' on':'')+(c.aus?' aus':'')+(c.nav&&!c.cmd?' nav':'');
+  const cls='btn'+(c.icon?' icon':'')+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.menu?' toggler':'')+(c.on?' on':'')+(c.aus?' aus':'')+((c.nav||c.route)&&!c.cmd?' nav':'');
   const nm=cellName(c), al=!minor&&nm?' aria-label="'+esc(nm)+'"':'';
-  return '<div class="'+cls+'" data-c="'+i+'"'+tip+al+' role="button">'+inner+'</div>';
+  return '<div class="'+cls+'" data-c="'+i+'"'+tip+al+(c.mini&&c.on!=null?' aria-pressed="'+!!c.on+'"':'')+' role="button">'+inner+'</div>';
 }
 // anim: Tipp daneben -> kurz ausblenden (wie das Oeffnen, nicht bei "Keine"); Auswahl/Navigation: sofort weg
 function closeMenu(anim){ const m=document.querySelector('.menuov:not(.closing)'); if(!m) return;
@@ -1033,6 +1033,7 @@ function renderPanel(blocks){
           markSent(); doSecure(btn._cmd.uuid,btn._cmd.cmd,'',btn._release); return; }
         if(btn._hold&&btn._cmd){ sendCmd(btn._cmd.uuid,btn._cmd.cmd,view&&view.secured); holdRelease=btn._release||null; }
       });
+      if(c.route) btn.addEventListener('click',()=>{ if(justLeftSaver()||!btn._route||!stack.length) return; stack[stack.length-1]=btn._route; send({t:'nav',route:btn._route}); });   // andere Ansicht derselben Seite
       tippen(btn, ()=>(c.nav||btn._menu||btn._hold)?null:btn._cmd, x=>{ if(btn._swap&&Date.now()<_swapBis) return; const sagt=btn._sagt; sendCmd(x.uuid,x.cmd,view&&view.secured); if(sagt&&!(view&&view.secured)&&!isSec(x.uuid)) lpToast('sagt',dsT(sagt),'ok',2.5); });   // Symboltaste ohne Wort: sagen, was sie tut
     });
   }
@@ -1093,7 +1094,7 @@ function updatePanel(blocks){
   paintCharts(g,blocks);   // Verlauf nachgeladen oder Fenster vorgerueckt: neu zeichnen, Knoepfe bleiben
   rowBlocks.forEach((b,ri)=>{ const rowEl=rows[ri]; if(!rowEl)return;
     b.cells.forEach((c,ci)=>{ const btn=rowEl.querySelector('[data-c="'+ci+'"]'); if(!btn)return;
-      if(c.icon){ const h=cellIco(c.icon); if(btn._ih!==h){ btn._ih=h; btn.innerHTML=h; } btn.className='btn icon'+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.on?' on':'')+(c.aus?' aus':''); const nm=cellName(c); if(nm&&btn.getAttribute('aria-label')!==nm) btn.setAttribute('aria-label',nm); }
+      if(c.icon){ const h=cellIco(c.icon); if(btn._ih!==h){ btn._ih=h; btn.innerHTML=h; } btn.className='btn icon'+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.on?' on':'')+(c.aus?' aus':'')+(c.route?' nav':''); if(c.mini&&c.on!=null) btn.setAttribute('aria-pressed',String(!!c.on)); const nm=cellName(c); if(nm&&btn.getAttribute('aria-label')!==nm) btn.setAttribute('aria-label',nm); }
       else { btn._ih=null; btn.textContent=c.label; btn.className='btn'+(c.menu?' toggler':'')+(c.on?' on':''); }
       bindCell(btn,c);
     });

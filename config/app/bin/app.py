@@ -1400,7 +1400,7 @@ class App:
     _SIDE_LABEL = {"list": "Quellen", "link": "Verknüpft", "chart": "Verlauf"}
 
     # Kurze Beschriftungen fuer die Aktionsreihe (Platz auf 480 px).
-    _ACT_SHORT = {"Einschalten": "Ein", "Ausschalten": "Aus", "Automatik": "Auto",
+    _ACT_SHORT = {"Einschalten": "Ein", "Ausschalten": "Aus",
                   "Ganz Auf": "Ganz auf", "Ganz Ab": "Ganz ab"}
 
     # Zentral-Listen, deren Mitglieder "an" sein koennen (Licht mit aktiver

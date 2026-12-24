@@ -323,7 +323,7 @@ def _derive(grundfarbe: str) -> dict | None:
         "--crit": satz["netz"], "--crit-rgb": tripel(satz["netz"]),
         "--crit-dot": satz["netz"],
         # Gefuellte Stoerungskachel.
-        "--crit-fill": satz["fuellung"], "--crit-ink": satz["f_ink"],
+        "--warn-txt": satz["ink"], "--crit-fill": satz["fuellung"], "--crit-ink": satz["f_ink"],
         "--crit-muted": satz["f_muted"],
         "--cool": satz["kuehl"],
         "--on-glow": _gegenfarbe(satz["glow"]), "--on-accent": _gegenfarbe(satz["good"]),
@@ -434,8 +434,11 @@ def design_vars(d: dict | None) -> dict:
     # Signalfarben als TEXT: auf hellen Kartenflaechen reichen Gruen/Rot nicht
     # fuer 3:1 (grosse Schrift) -> dunklere Toene; auf dunklen die normalen.
     helle_flaeche = luminanz(c["face1"]) > 0.4
-    v["--good-txt"] = "#2f7d52" if helle_flaeche else "#52b881"
-    v["--crit-txt"] = "#b8433a" if helle_flaeche else "#e2695f"
+    # Alle drei >= 4,5:1 auf jeder Karte und Kachel. Das Dashboard liegt auf dem Rahmen: eigene Werte (--sv-*).
+    for vor, hell in (("--", helle_flaeche), ("--sv-", luminanz(c["bezel"]) > 0.4)):
+        v[vor + "good-txt"] = "#22633f" if hell else "#52b881"
+        v[vor + "crit-txt"] = "#9c332c" if hell else "#e87c73"
+        v[vor + "warn-txt"] = "#785010" if hell else "#e0b45a"
     for i in range(1, 6):
         v[f"--face-{i}"] = c[f"face{i}"]
         v[f"--dot-{i}"] = c[f"dot{i}"]

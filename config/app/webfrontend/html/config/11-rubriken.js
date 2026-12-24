@@ -309,7 +309,7 @@ function bindDesign(host, getUi, redraw){
 // Schriftauswahl (Liste + eigene Angabe) - fuer Grundschrift und Zahlen/Titel.
 function fontField(label,key,ui,id){
   const v=ui[key];
-  return '<div class="field" style="max-width:220px"><label class="lbl">'+T(label)+'</label>'+
+  return '<div class="field" style="max-width:220px"><label class="lbl" for="'+id+'Sel">'+T(label)+'</label>'+
     '<select id="'+id+'Sel">'+FONTS.map(f=>'<option value="'+esc(f.v)+'"'+(sameFont(v,f.v)?' selected':'')+'>'+esc(f.v===''&&rubric==='global'?T('Standard'):T(f.label))+'</option>').join('')+
       '<option value="__custom"'+(customFont(v)?' selected':'')+'>Eigene…</option></select>'+
     '<input type="text" id="'+id+'Custom" value="'+esc(customFont(v)?v:'')+'" placeholder="'+esc(T('z. B. Pacifico, cursive'))+'"'+(customFont(v)?'':' hidden')+'></div>';
@@ -393,10 +393,10 @@ function renderCatColors(p){
       '<span class="tgl'+(amp?' on':'')+'" data-catt="'+esc(nm)+'" title="'+esc(T('Zustands-Ampel an/aus'))+'">◐</span>'+
       '<span class="ccnm">'+esc(nm)+'</span>'+
       (amp
-        ? '<label class="cclbl">'+T('Aktiv')+'</label><input type="color" data-catc="'+esc(nm)+'" data-slot="on" value="'+esc(on)+'">'+
-          '<label class="cclbl">'+T('OK')+'</label><input type="color" data-catc="'+esc(nm)+'" data-slot="off" value="'+esc(off)+'">'
+        ? '<label class="cclbl">'+T('Aktiv')+'</label><input type="color" data-catc="'+esc(nm)+'" data-slot="on" aria-label="'+esc(nm)+', '+T('Aktiv')+'" value="'+esc(on)+'">'+
+          '<label class="cclbl">'+T('OK')+'</label><input type="color" data-catc="'+esc(nm)+'" data-slot="off" aria-label="'+esc(nm)+', '+T('OK')+'" value="'+esc(off)+'">'
         : (single
-            ? '<label class="cclbl">'+T('Farbe')+'</label><input type="color" data-catc="'+esc(nm)+'" data-slot="single" value="'+esc(single)+'">'
+            ? '<label class="cclbl">'+T('Farbe')+'</label><input type="color" data-catc="'+esc(nm)+'" data-slot="single" aria-label="'+esc(nm)+', '+T('Farbe')+'" value="'+esc(single)+'">'
             : '<span class="ccmut">'+T('neutral')+'</span>'))+
       (ms ? '<button class="minibtn ccms" data-catms="'+esc(nm)+'" title="'+esc(T('Farbe aus der Loxone-Konfiguration übernehmen'))+'" style="--sw:'+esc(ms)+'"><span class="ccsw"></span>'+T('Loxone-Farbe')+'</button>' : '')+
       (has ? '<button class="minibtn ccreset" data-catr="'+esc(nm)+'" title="'+esc(T('Farbe der Kategorie zurücksetzen'))+'">'+T('Zurücksetzen')+'</button>' : '')+

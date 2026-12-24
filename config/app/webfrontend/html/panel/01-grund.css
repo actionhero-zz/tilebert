@@ -310,9 +310,13 @@
   .tile .ico.img{display:inline-block;width:var(--ico-size,38px);height:var(--ico-size,38px);background-color:var(--ico,var(--muted));
     -webkit-mask:var(--u) no-repeat center/contain;mask:var(--u) no-repeat center/contain;}
   .tile.on .ico.img{background-color:var(--ico-fixed,var(--glow));}
-  .tile.good .ico.img{background-color:var(--good);}
-  .tile.crit .ico.img{background-color:var(--crit-ink,var(--crit));}
-  .tile .chev{color:var(--muted);opacity:.55;}
+  .tile.good .ico.img{background-color:var(--good-txt);}
+  .tile.crit .ico.img{background-color:var(--crit-ink,var(--crit-txt));}
+  /* Eigene Symbolfarbe (Kategorie, Raum) auf der Kachel: mit Schriftfarbe gemischt, sonst sind helle Toene auf Weiss kaum zu sehen */
+  @supports (color:color-mix(in srgb,red,blue)){
+    .tile[style*="--ico:"]:not(.on):not(.good):not(.crit):not(.warn):not(.tbig) :is(.ico,.icowrap){color:color-mix(in srgb,var(--ico) 65%,var(--ink));}
+    .tile[style*="--ico:"]:not(.on):not(.good):not(.crit):not(.warn):not(.tbig) .ico.img{background-color:color-mix(in srgb,var(--ico) 65%,var(--ink));} }
+  .tile .chev{color:var(--muted);opacity:.7;}
   /* Ein/Aus-Schnellschalter oben rechts (ersetzt dort den Pfeil) - klassischer
      Schieber wie im Original-Loxone-Plugin: Knopf springt links/rechts,
      Farbe zeigt den Zustand. Eigene Touch-Zone (siehe panel.html: n.onclick
@@ -388,7 +392,7 @@
   .tile.good .ico,.tile.good .icowrap,.tile.good .sub{color:var(--good-txt);}
   .tile.crit{background:var(--crit-fill,rgba(var(--crit-rgb,226,107,95),.16));
     border:1px solid rgba(var(--crit-rgb,226,107,95),.55);}
-  .tile.crit .ico,.tile.crit .icowrap,.tile.crit .sub{color:var(--crit-ink,var(--crit));}
+  .tile.crit .ico,.tile.crit .icowrap,.tile.crit .sub{color:var(--crit-ink,var(--crit-txt));}
   /* Gefuellte Stoerungskachel: dann tragen Name, Raumzeile und Pfeil die
      Gegenfarbe. Ohne --crit-ink/--crit-muted aendert sich nichts. */
   .tile.crit .name{color:var(--crit-ink,var(--name-color,inherit));}
@@ -481,7 +485,7 @@
     padding:8px 8px;word-break:break-word;}
   .pbig.good{color:var(--good-txt);} .pbig.crit{color:var(--crit-txt);}
   /* Raumregelung: Farbton des Istwerts nach Loxone-Zustand (heizt/kuehlt), nur Theme-Farben */
-  .pbig.heat{color:var(--dot-3,#ff9e7a);} .pbig.cool{color:var(--cool,#7fb2e6);}
+  .pbig.heat{color:color-mix(in srgb,var(--heat-c,#f0643c) 60%,var(--ink));} .pbig.cool{color:color-mix(in srgb,var(--cool-c,#3f8fe0) 60%,var(--ink));}   /* wie der Chip: feste Toene, mit Tinte gemischt */
   .grid.panel.bigpage{justify-content:center;gap:14px;}
   /* Verlaufs-Diagramm (Block k:'chart'). Farben nur ueber Theme-Variablen. */
   /* Verlauf wie die Wetter-Diagramme: weisse Flaeche (Kachelfarbe), Werte/Linien in Theme-Farben */
@@ -518,6 +522,7 @@
      unter seinen Inhalt, sonst laege er unter der Bedienung (aus LoxPanel #81). */
   .grid.panel.eng .hero{display:none;}
   .grid.panel.eng .pbig{font-size:clamp(40px,10vw,56px);padding:2px 8px;}
+  .grid.panel.wide.eng:not(:has(.ptl)) .istrow .pbig{font-size:90px;}   /* Tablet: 56 waere der doppelte Schritt nach unten, 90 = 56 x 1,618 passt */
   .grid.panel.chartpage .pbig{font-size:clamp(40px,10vw,56px);padding:2px 8px;}
   /* anchor:bottom (IRR/Klima): Anzeige oben zentriert, Bedienung unten fixiert.
      Aufklappende Auswahl steht im .panbot VOR den festen Zeilen -> waechst nach oben. */

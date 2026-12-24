@@ -4,6 +4,7 @@
   .dsbox{flex:1;min-height:0;display:flex;flex-direction:column;}
   .dsl{flex:none;height:52px;margin:8px 12px 0;padding-left:4px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
   .dsl{border-bottom:1px solid var(--line);margin-bottom:0;padding-bottom:6px;height:58px;}   /* Kopf dezent abgesetzt */
+  .dsl{justify-content:flex-start;padding-left:0;} .dsl>.dsback{order:-1;}   /* Zurueck links wie auf allen Seiten */
   .dsl>div:first-child{min-width:0;}
   .dshd{display:flex;align-items:center;gap:12px;min-width:0;}   /* Marke + Titel; Abstand ~ eine Kachelkante der Marke (logo-spec clear_space) */
   .dsmk{flex:none;width:28px;height:28px;display:block;}
@@ -13,7 +14,7 @@
   .dsback{all:unset;box-sizing:border-box;flex:none;height:var(--pill-m);padding:0 18px;display:grid;place-items:center;cursor:pointer;border-radius:var(--r-m);
     background:var(--tab-active,rgba(255,255,255,.08));color:var(--tab-active-ink,var(--ink));font-size:15px;font-weight:600;}
   .dsback:active{transform:scale(.97);}
-  .dsrw{flex:1;min-height:0;position:relative;margin:10px 12px 12px;border-radius:var(--r-xl);background:var(--face-1,var(--screen));overflow:hidden;display:flex;flex-direction:column;}
+  .dsrw{flex:1;min-height:0;position:relative;margin:4px 12px 12px;border-radius:var(--r-xl);background:var(--face-1,var(--screen));overflow:hidden;display:flex;flex-direction:column;}
   /* Zahnrad-Wasserzeichen wie .tile.tbig .head (8 %, ink), unten rechts angeschnitten, unter den Karten */
   .dswm{position:absolute;left:-110px;bottom:-110px;width:300px;height:300px;opacity:.08;color:var(--ink);pointer-events:none;z-index:0;}
   .dswm svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
@@ -156,7 +157,7 @@
     justify-content:center;gap:6px;padding:10px;background:rgba(var(--wash,255,255,255),.05);}
   .dstate .sico svg{width:44px;height:44px;}
   .dstate .pbig{font-size:clamp(40px,13vw,72px);max-width:100%;}
-  .dstate .ssub{font-size:18px;color:var(--muted);text-align:center;}
+  .dstate .ssub{font-size:18px;color:var(--muted);color:color-mix(in srgb,var(--muted) 80%,var(--ink));text-align:center;}
   .dstate.tone-good{background:rgba(var(--good-rgb,82,184,129),.14);color:var(--good-txt);}
   .dstate.tone-crit{background:rgba(var(--crit-rgb,226,107,95),.18);color:var(--crit-txt);animation:critPulse 1.6s ease-in-out infinite;}
   .dstate.tone-good .pbig,.dstate.tone-crit .pbig{color:inherit;}
@@ -175,7 +176,7 @@
   .dimcard.ro{cursor:default;}
   .dimpm{position:absolute;right:10px;top:10px;bottom:10px;display:flex;flex-direction:column;justify-content:space-between;z-index:1;}
   .dimpm .sbar{cursor:pointer;touch-action:none;}
-  .shade.lbl .shb{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;}
+  .shade.lbl{gap:4px;} .shade.lbl .shb{width:62px;display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;}
   .shade.lbl .shb>span{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;}
   .scene.ro{cursor:default;}
   .scene .stx{display:flex;flex-direction:column;gap:2px;min-width:0;}
@@ -192,7 +193,7 @@
   /* Beschriftung immer einzeilig (alle Kacheln gleich hoch, Werte auf einer Linie); schmale Kachel: Schrift schrumpft per Container-Breite bis 11 px */
   .kpis>div{container-type:inline-size;}
   .kpis span{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  @container (max-width:122px){ .kpis span{font-size:max(11px,10.6cqw);} }
+  @container (max-width:122px){ .kpis span{font-size:12px;} } @container (max-width:108px){ .kpis span{font-size:11px;} }
   .kpis b{font-family:var(--font-num,"Sora",sans-serif);font-size:18px;font-weight:600;}
   /* Audio: Cover transparent im Hintergrund, Titel mittig, Lautstaerke-Balken rechts */
   .dcover{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;border-radius:inherit;}
@@ -203,7 +204,7 @@
   html.lite .dcover img{filter:none;transform:none;opacity:.3;}
   .dcover~.dhead .droom,.dcover~.dhead .dname,.dcover~* .dhead .droom,.dcover~* .dhead .dname,.dcover~* .amt b,.dcover~* .amt span{
     text-shadow:0 0 3px var(--cov-bg,var(--face,var(--bg))),0 0 12px var(--cov-bg,var(--face,var(--bg)));}
-  .dcover~* .amt span,.dcover~.dhead .droom,.dcover~* .dhead .droom{color:var(--ink);opacity:.82;}   /* Kontrast ueber dem Cover */
+  .dcover~* .dhead .droom,.dcover~.dhead .droom,.dcover~.amid .amt span,.dcover~* .amid .amt span{color:var(--ink);opacity:.82;}   /* Kontrast ueber dem Cover */
   .dcover::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 0%,var(--face) 85%);}
   .amid{flex:1 1 auto;min-height:0;align-self:stretch;display:flex;gap:12px;align-items:stretch;}
   .amid .amsp{width:44px;flex:none;}
@@ -212,7 +213,7 @@
   .amid .amt span{font-size:18px;color:var(--muted);}
   .avol{width:44px;flex:none;display:flex;flex-direction:column;gap:6px;}
   .avol .btn{flex:none;height:44px;border-radius:var(--r-pill);background:var(--tile);display:grid;place-items:center;padding:0;border:0;color:var(--ink);}
-  .avol .btn svg{width:20px;height:20px;}
+  .avol .btn svg{width:22px;height:22px;}
   .avbar{flex:1;min-height:0;border-radius:var(--r-l);background:rgba(var(--wash,255,255,255),.08);position:relative;overflow:hidden;
     display:grid;place-items:end center;touch-action:none;cursor:ns-resize;}
   .avbar i{position:absolute;left:0;right:0;bottom:0;background:var(--dot,var(--accent));opacity:.7;}
@@ -261,11 +262,12 @@
   /* Beschattung: hoch / Stellung / runter */
   .shade,.istrow{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:14px;flex-shrink:0;min-width:0;}
   .sbar{flex:none;width:var(--pill-m,44px);height:var(--pill-m,44px);min-height:0;background:var(--tile);border-radius:var(--radius-control,50%);display:grid;place-items:center;color:var(--ink);cursor:pointer;}
-  .sbar svg{width:24px;height:24px;}
+  .sbar svg{width:22px;height:22px;}
   .sbar.on{background:var(--ink);color:var(--tile);}
   .sbsp{flex:none;width:var(--pill-m,44px);height:var(--pill-m,44px);}   /* Platzhalter, wenn -/+ fehlen: Wert bleibt mittig */
   .sbar.pos{flex:0 1 auto;width:auto;height:auto;border-radius:0;background:none;cursor:default;min-width:0;}
   .shade .sbar.pos .pbig{min-width:2.9em;}   /* Platz fuer "100 %": die Pfeile wandern nicht mit der Zahl */
+  .shade.lbl .sbar.pos{flex:1 1 0;} .shade.lbl .sbar.pos .pbig{min-width:0;}   /* Pfeilspalten fest 62 px: die Zahl steht in der Mitte */
   .sbar.pos i{display:none;}   /* Stellung steht als Zahl; keine Fuellflaeche mehr */
   .pantop>.shade + .status{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   /* Dimmen: Flaeche = Regler */
@@ -274,7 +276,7 @@
   .dimcard i{position:absolute;left:0;right:0;bottom:0;background:var(--glow);opacity:.5;}
   .dimcard.heat i{background:var(--dot-3,#ff9e7a);opacity:.55;}
   .dimcard .dimtxt{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;}
-  .dimcard .dcap,.dimcard .dsub{font-size:15px;color:var(--ink);opacity:.78;}   /* auf der farbigen Fuellung: Tinte statt --muted (Kontrast in hell/dunkel) */
+  .dimcard .dcap,.dimcard .dsub{font-size:15px;color:var(--ink);} .dimcard .pbig small{color:var(--ink);}   /* auf der farbigen Fuellung: Tinte statt --muted (Kontrast in hell/dunkel) */
   /* Aktionsreihe: alle Knoepfe als gleich hohe Pille (56 px).
      Breiten: 1 Pille = 1/2 (mittig), 2 Pillen = je 1/4 (mittig), mehr = teilen
      sich die Breite. Der Verlauf ist die unwichtigste Aktion: neben anderen im
@@ -317,8 +319,8 @@
   .tswitch{background:rgba(var(--wash,255,255,255),.2);border-color:transparent;}
   .tile.good,.tile.crit{border-width:2px;}
   /* Screensaver = Ruhemodus auf dem Rahmen: helle Schrift, Karten leicht getoent. */
-  .saver.ambdark{color:#eef1f7;--ink:#eef1f7;--muted:rgba(238,241,247,.72);--bezel-ink:#eef1f7;}
-  .saver{color:var(--bezel-ink,var(--ink));--ink:var(--bezel-ink,#e7ede7);--muted:var(--tab-idle,#9fb0a4);
+  .saver.ambdark{color:#eef1f7;--ink:#eef1f7;--muted:rgba(238,241,247,.72);--bezel-ink:#eef1f7;--good-txt:#52b881;--crit-txt:#e87c73;--warn-txt:#e0b45a;}
+  .saver{--good-txt:var(--sv-good-txt,var(--good));--crit-txt:var(--sv-crit-txt,var(--crit));--warn-txt:var(--sv-warn-txt,#e0b45a);color:var(--bezel-ink,var(--ink));--ink:var(--bezel-ink,#e7ede7);--muted:var(--tab-idle,#9fb0a4);
     --wash:var(--bezel-ink-rgb,255,255,255);--line:rgba(var(--bezel-ink-rgb,255,255,255),.08);
     --tile:rgba(var(--bezel-ink-rgb,255,255,255),.06);}
 
