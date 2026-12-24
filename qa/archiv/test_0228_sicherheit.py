@@ -99,7 +99,7 @@ def energie():
     pruef("Rest = Gruppe minus Kinder", kv(grp("g"))[-1] == ("Rest", 1440, "out"), kv(grp("g"))); g2.append(tv)
     nodes[1]["actualEfmState"] = "actual0"; pruef("Wert laut actualEfmState", k()["Gruppe"]["w"] == 800); del nodes[1]["actualEfmState"], nodes[1]["rest"]
     v = lambda *p: e.gruppe_efm(anlage(ct, st), "efm", list(p)); arten = lambda x: [b["k"] for b in x["blocks"]]
-    pruef("Seite: Titel, Pfad, Kreis bzw. Liste", arten(v("g")) == ["dhead", "eflow", "kpis"] and arten(v("g", "l")) == ["dhead", "kpis", "mlist"] and v("g", "l")["blocks"][0] == {"k": "dhead", "room": "E · Gruppe", "name": "Licht"}, v("g", "l"))
+    pruef("Seite: Titel, Pfad, Kreis bzw. Liste", arten(v("g")) == ["dhead", "big", "eflow"] and arten(v("g", "l")) == ["dhead", "big", "mlist"] and v("g", "l")["blocks"][0] == {"k": "dhead", "room": "E · Gruppe", "name": "Licht"}, v("g", "l"))
     alt, nodes[1]["nodes"] = g2, [{"uuid": f"k{i}", "title": f"K{i}", "nodeType": "Load", "ctrlUuid": "mw"} for i in range(12)]
     pruef("Zwoelf Kinder: alle in der Liste", len(v("g")["blocks"][2]["rows"]) == 12); nodes[1]["nodes"] = alt
     ct["mb"]["details"].update(storageFormat="%.1f kWh", storageMax=10); st["bs"] = 5; pruef("Ladestand aus Inhalt", k()["Batterie"]["soc"] == 50)

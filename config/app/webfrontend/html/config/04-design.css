@@ -44,6 +44,8 @@
     .main{overflow:visible;} .savebar{position:sticky;bottom:0;z-index:30;}
     .subtabs{scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,black calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,black calc(100% - 28px),transparent);}
     .subtabs::-webkit-scrollbar{display:none;}
+    .subtabs.links{-webkit-mask-image:linear-gradient(90deg,transparent,black 28px,black calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,black 28px,black calc(100% - 28px),transparent);}
+    .subtabs::after{content:"";flex:0 0 30px;}   /* letzter Reiter faehrt aus dem Verlauf heraus */
   }
   @media (pointer:coarse){
     .stab,.rub,.btn,.btn.ghost,.palbtn,.sidefoot .langsel,.dcols summary,.ddwrap summary,.xdet>summary,.devhelp summary{min-height:44px;}
@@ -124,7 +126,7 @@
   .spane:not(:has(.card ~ .card))>.card{column-span:all;}
   .spane>.card.icwrap{column-span:all;}
   /* spaltenuebergreifende Karten: Abstand nach oben, da der untere Rand der letzten Spaltenkarte am Spaltenende entfaellt */
-  @media(min-width:1140px){ .spane>.card.icwrap,.spane>.card.camcard,.spane>.card.npchoice{margin-top:18px;} }
+  @media(min-width:1140px){ .spane>.card.icwrap,.spane>.card.camcard,.spane>.card.npchoice{margin-top:18px;} .spane>.card:first-child{margin-top:0;} }
   .icwrap .icbox{border:1px solid var(--line);box-shadow:none;background:var(--panel2);}
   .icwrap .muted{padding:0;}
   /* Aufklapper: überall derselbe Pfeil › rechts (dreht beim Öffnen) */

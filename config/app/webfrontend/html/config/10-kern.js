@@ -335,6 +335,12 @@ function qPlace(){ if(!qOpen) return; const {b,pop}=qOpen; if(!b.isConnected){ q
 document.addEventListener('click',e=>{ if(qOpen&&!qOpen.pop.contains(e.target)&&!qOpen.b.contains(e.target)) qClose(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&qOpen){ const b=qOpen.b; qClose(); b.focus(); } });
 window.addEventListener('resize',qPlace); document.addEventListener('scroll',qPlace,true);
+// Feldname <-> Feld verbinden (genau ein Feld), Meldungsplaetze ansagen
+let _fldNr=0;
+function beschriften(root){ root=root||document;
+  root.querySelectorAll('.field').forEach(fd=>{ const l=fd.querySelector('label.lbl:not([for])'); if(!l||l.querySelector('input,select')) return;
+    const f=fd.querySelectorAll('input:not([type=hidden]),select,textarea'); if(f.length!==1||(f[0].labels&&f[0].labels.length)) return; if(!f[0].id) f[0].id='fld'+(++_fldNr); l.htmlFor=f[0].id; });
+  root.querySelectorAll('.toast:not([role])').forEach(t=>t.setAttribute('role','status')); }
 function helpify(root){
   // Feldhilfe: .field > p.fhelp wandert hinter einen ?-Knopf neben dem Feldnamen (.lbl)
   (root||document).querySelectorAll('.field').forEach(fd=>{
@@ -379,8 +385,8 @@ function helpify(root){
 const NOW_SEL='#dBgPick,#dBgDel,#at_send,#dg_dl,#np_go,#secSet,#secOff,#secOut,.dren_go,[data-dglog],[data-act],.dbri_get,.ddel,.ic_soundtest,.ddetuse';
 function markNow(root){ (root||document).querySelectorAll(NOW_SEL).forEach(el=>{ if(el.classList.contains('now')) return;
   el.classList.add('now'); const t=T('Wirkt sofort, ohne Speichern'); el.title=el.title?el.title+' · '+t:t; }); }
-setTimeout(()=>markNow(),400);
-{ let t=null; const mo=new MutationObserver(()=>{ clearTimeout(t); t=setTimeout(()=>{ helpify($('#scroll')); markNow($('#scroll')); },30); });
+setTimeout(()=>{ markNow(); beschriften(); },400);
+{ let t=null; const mo=new MutationObserver(()=>{ clearTimeout(t); t=setTimeout(()=>{ helpify($('#scroll')); markNow($('#scroll')); beschriften($('#scroll')); },30); });
   mo.observe(document.querySelector('#scroll'),{childList:true,subtree:true}); }
 
 // ---- Startseite: Warnzeile (nur bei Stoerung), Einrichtung (bis die Pflicht erledigt ist), Miniserver, Geraete ----
@@ -411,7 +417,7 @@ function renderOverview(){
   const opt=[[!!cal,T('Kalender einrichten'),'system:calendar'],[!!ADMIN.enabled,ADMIN.enabled?T('Passwort gesetzt'):T('Passwort setzen'),'system:password']];
   const done=must.filter(s=>s[0]).length, pct=Math.round(done/must.length*100), optOpen=opt.filter(s=>!s[0]);
   const dot=on=>'<i class="sdot'+(on?' on':'')+'"></i>';
-  const step=([ok,l,g])=>'<button class="ovstep'+(ok?' ok':'')+'" data-goto="'+g+'"><span class="ck">'+(ok?'✓':'')+'</span>'+esc(l)+'</button>';
+  const step=([ok,l,g])=>'<button class="ovstep'+(ok?' ok':'')+'" data-goto="'+g+'"><span class="ck">'+(ok?svg('<path d="M5 12.5l4.5 4.5L19 7"/>'):'')+'</span>'+esc(l)+'</button>';
   let setup='';
   if(done<must.length)
     setup='<div class="ovcard ovcheck"><span class="ovk">'+T('Einrichtung')+' · '+done+'/'+must.length+'</span>'+
@@ -538,8 +544,12 @@ async function renderAdminCard(){
   const out=$('#secOut'); if(out) out.onclick=async()=>{ await post('/api/admin/logout'); location.reload(); };
 }
 // Abgelaufene Anmeldung: Server antwortet 401 -> Seite neu laden (zeigt die Anmeldung)
+// ... ausser es gibt Ungespeichertes: dann nur sagen, wie man es rettet
+let _abgem=false;
+function abgemeldet(){ if(!(dirty||SECT_DIRTY.size)){ location.reload(); return; } if(_abgem) return; _abgem=true;
+  dlgAsk(T('Anmeldung abgelaufen'),T('Melde dich in einem neuen Tab an und speichere danach hier. Beim Neuladen gehen deine Änderungen verloren.'),T('Neu laden'),true,T('Hier bleiben')).then(j=>{ if(j){ dirty=false; SECT_DIRTY.clear(); location.reload(); } else setTimeout(()=>{ _abgem=false; },60000); }); }
 { const f0=window.fetch.bind(window);
-  window.fetch=async(...a)=>{ const r=await f0(...a); if(r.status===401){ try{ const j=await r.clone().json(); if(j&&j.login){ dirty=false; location.reload(); } }catch(e){} } return r; }; }
+  window.fetch=async(...a)=>{ const r=await f0(...a); if(r.status===401){ try{ const j=await r.clone().json(); if(j&&j.login) abgemeldet();  }catch(e){} } return r; }; }
 
 // ---- Befehlspalette (Strg/⌘+K): Seiten, Panels, Tabs, Geraete, Aktionen ----
 // Suchbegriffe (Synonyme), die nicht im Titel stehen: Panel = Ansicht/Visu, Gerät = Wandpanel/Display

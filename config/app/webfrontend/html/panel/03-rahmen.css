@@ -92,6 +92,7 @@
   .screen>.tabs .crumbs{min-width:0;display:flex;align-items:center;padding-left:4px;overflow:hidden;pointer-events:auto;}
   .crumb{flex:0 1 44px;min-width:36px;height:52px;border-radius:var(--r-m);display:grid;place-items:center;cursor:pointer;
     color:var(--dot);animation:crumbIn calc(160ms * var(--anim-scale)) var(--ease) both;}
+  .crumb{box-sizing:border-box;padding-bottom:10px;} html:is(.sqbig,.adaptive) .crumb{padding-bottom:0;}   /* gleiche Hoehe wie die Tab-Symbole (dort Platz fuer den Punkt) */
   .crumb.cur{background:rgba(var(--bezel-ink-rgb,255,255,255),.06);}
   .crumb .ico,.crumb .icowrap,.crumb .blindico,.crumb .windowico{--ico:var(--dot);--ico-fixed:var(--dot);color:var(--dot);}
   .crumb .ico,.crumb .ico.img{display:inline-grid;place-items:center;width:26px;height:26px;}

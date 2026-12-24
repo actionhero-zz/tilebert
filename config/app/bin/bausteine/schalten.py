@@ -146,7 +146,7 @@ def detail_radio(app, uuid, c, t, route, tab, reihe):
                       "icon": "stop", "cmd": {"uuid": ua, "cmd": "reset"}})
     for k in sorted(outs, key=lambda x: int(x)):
         items.append({"id": f"{uuid}:{k}", "label": outs[k], "on": ao == int(k),
-                      "icon": "mood", "cmd": {"uuid": ua, "cmd": str(k)}})
+                      "icon": "punkt", "cmd": {"uuid": ua, "cmd": str(k)}})
     # Wie die Lichtszenen: grosse Auswahl-Kacheln 2x2, aktive dunkel.
     cur = next((i["label"] for i in items if i["on"]), "")
     return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom",

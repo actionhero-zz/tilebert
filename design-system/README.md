@@ -75,6 +75,7 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - Einträge (Lichtszenen, Zonen, Wecker, Ausgänge, Stimmungen) sind Listenzeilen, siehe „Listen“.
 - **Aktionsreihe:** eine Taste 61,8 % breit, zwei teilen die Reihe, ab drei höchstens drei je Reihe. Vier Worttasten (z. B. Alle auf, Beschatten, Automatik, Alle zu) stehen nebeneinander, bis 500 px Breite je nach Wortlänge, am Handy hochkant 2 × 2. Text ragt nie aus der Taste und hat mindestens 6 px Rand.
 - **Umschalter in der Aktionsreihe** (Präsenzerkennung beim Licht, Zufall und Wiederholen bei Musik): Symboltaste rechts neben den Hauptaktionen, schmaler als diese. An = `on` 22 % getönt, Symbol `glow`; aus = Symbol 55 % und durchgestrichen. Weil das Wort fehlt, sagt eine Meldung nach dem Tipp 2,5 s lang, was jetzt gilt („Präsenzerkennung aus“). Ohne angeschlossenen Melder entfällt die Taste.
+- **Symboltasten haben immer einen Namen** (`aria-label`): vom Server oder aus `CELL_NAME`; Schalter tragen den Namen ihrer Zeile und `aria-checked`. Symbole sind SVG, keine Schriftzeichen wie ⌫ ✕ ▾, denn die fehlen auf manchen Geräten.
 - **Licht an** heißt: eine Stimmung ist aktiv oder ein Lichtkreis brennt. Ein einzeln eingeschalteter Kreis ergibt „An · 1 von 4 Kreisen an“, auch in Kachel und Zentral-Licht.
 - Kamera „ganzes Bild“: freie Ränder in Kartenfarbe oder als verwischtes Bild – nie weiße Streifen.
 
@@ -113,6 +114,11 @@ Ein Standard für alle Listen im Panel, auf allen Geräten. Vorschau: Komponente
 **Reihenfolge:** wie in der Loxone Config. Zentral-Listen und Fenster: Abweichler zuerst, festgelegt beim Öffnen. Wecker nach Uhrzeit, Lasten nach Priorität, Verläufe neueste zuerst. Solange die Seite offen ist, tauscht keine Zeile den Platz.
 
 **Sonderfälle:** Bausteinsperre = „Gesperrt“ ist der Zustand, der Grund steht dahinter; leer = ein Satz in `ink-2`; Wert fehlt = „–“ bzw. „ohne Meldung“; gesperrt = nur Bedienelemente 40 % und wirkungslos, Namen bleiben voll lesbar; fehlgeschlagen = in `crit`. Wecker: Wochentage zuerst („Mo–Fr · Feiertag“), dann der Name, wenn er mehr sagt als „Wecker“.
+
+## PIN und Verbindung
+- Der PIN-Dialog nennt den Baustein. OK ist bis zur ersten Ziffer blass und wirkungslos.
+- „PIN falsch – nochmal“ nur, wenn der Miniserver sie abgelehnt hat. Keine Antwort und die Sperre nach fünf Versuchen haben eigene Meldungen („In 2 min wieder möglich.“).
+- Geht ein Befehl nicht hinaus, steht das immer da, und eine Eingabe bleibt stehen.
 
 ## Zurück
 - Pfeil links oben: ein Tipp geht sofort eine Ebene zurück, **ein zweiter innerhalb von 400 ms direkt zum Dashboard**. Langsames Tippen bleibt Ebene für Ebene. Eine bestimmte Ebene erreicht man über die Pfad-Symbole.

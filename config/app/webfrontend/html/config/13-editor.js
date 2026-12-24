@@ -751,8 +751,8 @@ async function saveRun(){
   const t=$('#toast');
   if(SECT_DIRTY.size){ const n=SECT_DIRTY.size, ok=await sectSaveAll(); saveInfo();
     if(!dirty){ saveBtnFlash(ok); t.className='toast show'+(ok?'':' err'); t.textContent=ok?T('Gespeichert')+' ('+n+' '+T(n===1?'Bereich':'Bereiche')+')':T('Nicht alles gespeichert. Details stehen in der markierten Karte.');
-      setTimeout(()=>t.classList.remove('show'),4000); return; } }
-  if(!dirty){ return; }
+      clearTimeout(t._t); if(ok) t._t=setTimeout(()=>t.classList.remove('show'),4000); return; } }
+  if(!dirty){ snack(T('Keine Änderungen.')); return; }
   try{
     // Stand beim Klick einfrieren: nur dieser Stand gilt danach als gespeichert, Aenderungen
     // waehrend der Anfrage bleiben ungespeichert (Upstream #98).
@@ -777,7 +777,7 @@ async function saveRun(){
     else { if(!j.konflikt) saveBtnFlash(false); t.className='toast show'+(j.konflikt?'':' err'); t.textContent=speicherText(j.ok?{error:errT}:j); }
   }catch(e){ saveBtnFlash(false); t.className='toast show err'; t.textContent=fehlerText(T('Speichern fehlgeschlagen.'),e); }
   // Eine Warnung ueber nicht Uebernommenes bleibt bis zur naechsten Aenderung stehen.
-  setTimeout(()=>{ if(t && !t.classList.contains('warn')) t.classList.remove('show'); }, 4000);
+  clearTimeout(t._t); t._t=setTimeout(()=>{ if(!t.classList.contains('warn')&&!t.classList.contains('err')) t.classList.remove('show'); }, 4000);   // Fehler bleiben bis zur naechsten Aenderung
 }
 
 // ---- Kachel-Editor ----

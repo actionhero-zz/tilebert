@@ -11,7 +11,7 @@ let CAL_PALETTE=['#e0a24d','#52b881','#6aa9e0','#c98ad4','#e2695f','#4fc3c3','#b
 function calStatHTML(q){
   const st=q.key?CAL_STAT[q.key]:null;
   if(!st) return q.url?'<span class="calst">'+T('noch nicht geladen')+'</span>':'';
-  if(st.error) return '<span class="calst err"><b class="bad">'+T('Fehler:')+'</b> '+esc(st.error)
+  if(st.error) return '<span class="calst err"><b class="bad">'+T('Fehler:')+'</b> '+rohFehler(st.error,'Kalender nicht geladen. Prüfe die Adresse.')
     +(st.stale?' · '+T('Das Panel zeigt den Stand von {zeit} Uhr.').replace('{zeit}',esc(st.stale)):'')+'</span>';
   return '<span class="calst"><b class="ok">'+T('geladen')+'</b> · '+(st.count||0)+' '+T('Termine')+'</span>';
 }
@@ -39,7 +39,7 @@ function renderCals(){
           '<input type="color" class="cal_c" data-i="'+i+'" value="'+esc(q.color||CAL_PALETTE[i%CAL_PALETTE.length])+'"></div>'+
       '</div>'+
       '<div class="field"><label class="lbl">'+T('iCal-Abo-Link')+'</label>'+
-        '<input type="text" class="cal_u" data-i="'+i+'" value="'+esc(q.url||'')+'" placeholder="webcal://p…-caldav.icloud.com/published/2/…"></div>'+
+        '<input type="text" class="cal_u" spellcheck="false" autocapitalize="off" data-i="'+i+'" value="'+esc(q.url||'')+'" placeholder="webcal://p…-caldav.icloud.com/published/2/…"></div>'+
     '</div></div></div>'; }).join('');
   box.querySelectorAll('.cal.xfold').forEach(r=>xfoldBind(r, CAL_OPEN, +r.dataset.i));
   // Eingaben laufen in die Arbeitskopie, ohne die Liste neu zu zeichnen (das
@@ -304,17 +304,20 @@ function mzOpen(){
     $('#mzBack').onclick=()=>{ if(MZ.step>0){ MZ.step--; mzRender(); } };
     $('#mzNext').onclick=mzNext; $('#mzX').onclick=mzTryClose;
     ov.addEventListener('mousedown',e=>{ if(e.target===ov) mzTryClose(); });
+    ov.addEventListener('keydown',e=>{ if(e.key!=='Tab') return; const f=[...ov.querySelectorAll(PW_FOCUSABLE)].filter(x=>x.getClientRects().length), i=f.indexOf(document.activeElement);   // Tab bleibt im Dialog
+      if(f.length&&(e.shiftKey?i<=0:i<0||i===f.length-1)){ e.preventDefault(); f[e.shiftKey?f.length-1:0].focus(); } });
     document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('#mzOv').hidden){ e.preventDefault(); mzTryClose(); } });
   }
   MZ.devices=[]; MZ.modes=[]; MZ.step=0; MZ.benannt='';
   // bestehende Modi der Geraete als Vorschlag uebernehmen
   ov.hidden=false; mzRender();
   // Browser-Zurueck schliesst den Assistenten (mit Rueckfrage, sobald etwas gewaehlt ist)
+  MZ.opener=document.activeElement; setTimeout(()=>{ if(!$('#mzOv').hidden) $('#mzX').focus(); },0);
   MZ.h=dlgHist({alive:()=>!$('#mzOv').hidden, dirty:mzHasInput, close:mzHide,
     ask:()=>dlgAsk(T('Eingaben verwerfen?'),T('Deine Auswahl geht verloren.'),T('Verwerfen'),true,T('Weiter bearbeiten'))});
 }
 function mzHasInput(){ return MZ.devices.length>0||MZ.modes.length>0||MZ.step>0; }
-function mzHide(){ MZ.h=null; const ov=$('#mzOv'); if(ov) ov.hidden=true; }
+function mzHide(){ MZ.h=null; const ov=$('#mzOv'); if(ov) ov.hidden=true; if(MZ.opener&&MZ.opener.isConnected) MZ.opener.focus(); MZ.opener=null; }
 function mzClose(fn){ const h=MZ.h; if(h) h.leave(fn); else { mzHide(); if(fn) fn(); } }
 function mzTryClose(){ if(MZ.h) MZ.h.tryClose(); else mzHide(); }
 function mzRender(){
@@ -335,7 +338,7 @@ function mzRender(){
     b.innerHTML='<p class="wzq">'+T('Welche Betriebsmodi?')+'</p><div class="mzopts">'+
       MZ_PRESETS.map(m=>{ const on=MZ.modes.some(x=>x.key===m.key);
         return '<button type="button" class="mzopt'+(on?' on':'')+'" data-mzmode="'+esc(m.key)+'" data-mzlabel="'+esc(m.label)+'"><b>'+esc(T(m.label))+'</b><span>'+T('Loxone sendet')+' <code>'+esc(m.key)+'</code></span></button>'; }).join('')+'</div>'+
-      '<div class="mzadd"><div class="field"><label class="lbl">'+T('Eigener Modus')+'</label><input type="text" id="mzCustomIn" placeholder="'+T('z. B. Kino')+'"></div>'+
+      '<div class="mzadd"><div class="field"><label class="lbl" for="mzCustomIn">'+T('Eigener Modus')+'</label><input type="text" id="mzCustomIn" placeholder="'+T('z. B. Kino')+'"></div>'+
         '<button type="button" class="btn ghost" id="mzAdd">+ '+T('Modus hinzufügen')+'</button></div>'+
       (mzCustom().length?'<div class="mzchips">'+mzCustom().map(m=>'<span class="mzchip rmchip">'+esc(m.label)+'&nbsp;<code>'+esc(m.key)+'</code>'+rmBtn('data-mzdel="'+esc(m.key)+'"',m.label)+'</span>').join('')+'</div>':'');
   } else if(key==='zuordnung'){

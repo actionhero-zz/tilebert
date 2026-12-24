@@ -269,7 +269,9 @@ window.addEventListener('beforeunload',e=>{ if(dirty||SECT_DIRTY.size){ e.preven
    SETTINGS-Rubrik (frühere /settings-Seite als Reiter)
    ============================================================ */
 let SET=null;
-function flash(el,msg,ok){ if(!el)return; el.textContent=msg; el.className='toast show '+(ok?'ok':'err'); setTimeout(()=>{ if(!el.classList.contains('warn')) el.classList.remove('show'); },4000); }
+function flash(el,msg,ok){ if(!el)return; el.textContent=msg; el.className='toast show '+(ok?'ok':'err'); clearTimeout(el._t); if(ok) el._t=setTimeout(()=>{ if(!el.classList.contains('warn')) el.classList.remove('show'); },4000); }   // Fehler mit Ursache und Abhilfe bleiben stehen
+// Technische Rohtexte (Errno, Exception) hinter "Details", sichtbar steht, was zu tun ist
+function rohFehler(e,klar){ return /\[Errno|Traceback|Exception|\w+Error\b/.test(String(e||''))?T(klar)+' <details class="rohd"><summary>'+T('Details')+'</summary>'+esc(e)+'</details>':esc(e); }
 // Zentrale Fehlertexte: "<Was> fehlgeschlagen. <Ursache>. <Abhilfe>." Typische Fälle werden erkannt:
 // Server/Netzwerk nicht erreichbar, adb nicht freigegeben, Gerät offline, ungültige Eingabe.
 function fehlerGrund(src){
@@ -283,6 +285,8 @@ function fehlerGrund(src){
     return T('ADB ist nicht freigegeben.')+' '+T('Tippe am Gerät bei „USB-Debugging zulassen?“ auf „Immer erlauben“ und versuche es noch einmal.');
   if(/nicht per adb erreichbar|adb nicht erreichbar|nicht online|nicht erreicht|nicht erreichbar|offline/.test(low))
     return T('Das Gerät ist offline.')+' '+T('Prüfe Strom und WLAN, bei Android außerdem „ADB über WLAN“.');
+  if((src&&src.login)||/anmeldung nötig/.test(low))
+    return T('Anmeldung abgelaufen')+'. '+T('Melde dich in einem neuen Tab an und speichere danach hier.');
   if(/ung(ü|ue)ltig|nötig|noetig|(name|host|adresse|passwort|feld|text|device) fehlt|unbekannt|zu groß|nicht unterstützt|muss mit/.test(low))
     return T('Ungültige Eingabe.')+' '+T(String(raw).replace(/[.\s]+$/,''))+'. '+T('Prüfe die Felder und versuche es noch einmal.');
   return raw?T('Grund:')+' '+T(String(raw).replace(/[.\s]+$/,''))+'. '+T('Versuche es noch einmal oder prüfe System → Diagnose.')
@@ -309,7 +313,7 @@ async function loadSettings(force){
   // Version · Commit · Installiert (Commit/Zeit stempelt preroot.sh bei der Installation)
 window.SHOWN_VER=window.SHOWN_VER||'';
 function loadVersion(){ fetch('/api/version').then(r=>r.json()).then(v=>{ const e=$('#appVersion'); window.SHOWN_VER=v.version||'';
-  const bt=v.built?new Date(v.built):null, bts=bt&&!isNaN(bt)?bt.toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  const bt=v.built?new Date(v.built):null, bts=bt&&!isNaN(bt)?bt.toLocaleString((window.I18N&&I18N.lang)==='de'?'de-DE':'en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
   if(e){ e.innerHTML='<b>'+esc(v.version)+'</b>';   // einzeilig; Commit und Installationszeit nur im title
     e.title='tilebert '+v.version+(v.commit?'\nCommit '+v.commit:'')+(bts?'\nInstalliert '+bts:'')+'\n'+T('GitHub öffnen'); }
   const b=$('#brand'); if(b) b.title='Version '+v.version; }).catch(()=>{}); }
@@ -479,7 +483,7 @@ checkUpdate();
         +T('{n} von {gesamt} Kalendern nicht geladen').replace('{n}',kaputt).replace('{gesamt}',qs.length)
         +'</b> <span class="ccmut">· '+T('Den Grund nennt der jeweilige Kalender.')+'</span>'
         +' · '+(st.cal_count||0)+' '+T('Termine')+stale;
-      else if(st.cal_error) cs.innerHTML='<b class="bad">'+T('Fehler:')+'</b> '+esc(st.cal_error)+stale;
+      else if(st.cal_error) cs.innerHTML='<b class="bad">'+T('Fehler:')+'</b> '+rohFehler(st.cal_error,'Kalender nicht geladen. Prüfe die Adresse.')+stale;
       else cs.innerHTML='<b class="ok">'+T('Kalender geladen')+'</b> · '+(st.cal_count||0)+' '+T('Termine')
         +(CALS.length>1?' <span class="ccmut">'+T('aus {n} Kalendern').replace('{n}',CALS.length)+'</span>':'');
     }
@@ -509,7 +513,7 @@ function wxRender(cal, st, autoGeo){
     else h+=mut(T('wartet auf Daten'));
   } else if(om){
     h='<span class="wxname">Open-Meteo</span> ';
-    if(st.wx_error) h+=bad(T('Fehler:'))+' '+esc(st.wx_error)+stale;
+    if(st.wx_error) h+=bad(T('Fehler:'))+' '+rohFehler(st.wx_error,'Wetter nicht geladen. Prüfe die Internetverbindung.')+stale;
     else if(cal.wx_active==='open-meteo') h+=ok(T('aktiv'));
     else if(!autoGeo&&!(cal.lat!=null&&cal.lat!=='')) h+=mut(T('Kein Standort eingetragen.'));
     else h+=mut(T('wartet auf Daten'));

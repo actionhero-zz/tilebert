@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import re
 import ssl as _ssl
 import time
@@ -730,6 +731,17 @@ def not_permitted(app, uuid: str, cmd: str) -> bool:
     return time.monotonic() >= app._pin_fail.get(uuid, (0, 0.0))[1]
 
 
+def pin_sperre(app, uuid: str, cmd: str = "") -> int:
+    """Minuten (aufgerundet), die ein Baustein nach zu vielen falschen PINs noch gesperrt ist, sonst 0.
+    Sammelbefehle (__central/) geben die PIN an ihre Mitglieder weiter: laengste Sperre der Mitglieder."""
+    ids = [uuid]
+    if cmd.startswith("__central/"):
+        mitglieder = ((app.controls.get(uuid) or {}).get("details") or {}).get("controls") or []
+        ids += [(app.controls.get(m.get("uuid")) or {}).get("uuidAction") for m in mitglieder]
+    rest = max(app._pin_fail.get(i, (0, 0.0))[1] for i in ids) - time.monotonic()
+    return max(0, math.ceil(rest / 60))
+
+
 async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
     """Loxone secured-command: getvisusalt -> Hash(visuPw:salt) -> HMAC(key) -> ios."""
     if app._sperre_text(uuid):
@@ -761,6 +773,8 @@ async def _secured_command(app, uuid: str, cmd: str, pin: str) -> str | None:
         app._pin_fail.pop(uuid, None)
     elif str(code) == "423" and not_permitted(app, uuid, cmd):
         pass        # PIN stimmte, Benutzer gerade nicht berechtigt (NFC output/<n>): kein Fehlversuch
+    elif code is None:
+        pass        # keine Antwort: sagt nichts ueber die PIN, also kein Fehlversuch
     else:
         fails += 1
         app._pin_fail[uuid] = (fails, time.monotonic() + (60 * 2 ** min(fails - 5, 4) if fails >= 5 else 0))

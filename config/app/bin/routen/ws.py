@@ -201,6 +201,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     continue
                 code = await app.command(str(data.get("uuid") or ""), str(data.get("cmd") or ""),
                                          None if pin is None else str(pin))
+                gesperrt = miniserver.pin_sperre(app, str(data.get("uuid") or ""), str(data.get("cmd") or "")) if pin is not None else 0
                 if code != "200":
                     _echter_stand()
                 pu = verteilung.push_uuid(app, str(data.get("uuid") or "")) if data.get("cmd") == "pulse" else None
@@ -216,6 +217,12 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                         await verteilung._send_or_drop(app, ws, {"t": "cmdresult", "ok": False, "np": True})
                     await verteilung._send_or_drop(app, ws, {"t": "notify", "level": "warn", "secs": 4,
                                                  "text": "Gerade nicht berechtigt"})
+                elif pin is not None and (code is None or (gesperrt and code != "200")):
+                    # Keine Antwort oder zu viele Versuche: die PIN war nicht falsch, also nicht erneut fragen
+                    await verteilung._send_or_drop(app, ws, {"t": "cmdresult", "ok": False, "gesperrt": True})
+                    await verteilung._send_or_drop(app, ws, {"t": "notify", "level": "warn", "secs": 5, "text":
+                                        "Befehl nicht ausgeführt – Miniserver antwortet nicht" if code is None
+                                        else f"Zu viele falsche PINs. In {gesperrt} min wieder möglich."})
                 elif pin is not None:
                     await verteilung._send_or_drop(app, ws, {"t": "cmdresult", "ok": code == "200"})
                 elif code != "200" and data.get("uuid") and data.get("cmd"):

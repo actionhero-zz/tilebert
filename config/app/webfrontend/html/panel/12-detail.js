@@ -109,7 +109,7 @@ function alarmEditHtml(b){
     : '<div class="aedays">'+b.days.map((d,i)=>'<div class="btn'+(d.on?' on':'')+(d.mode?'':' ro')+'" data-ad="'+i+'">'+esc(d.k)+'</div>').join('')+'</div>';
   return '<div class="aedit">'+
     '<div class="aetime">'+col('h',String(h).padStart(2,'0'))+'<b class="pbig aesep">:</b>'+col('m',String(m).padStart(2,'0'))+'</div>'+
-    days+'<div class="mline"><span class="mchip" data-aa="1" role="switch">'+esc(dsT('Aktiv'))+mTog(b.active)+'</span></div>'+
+    days+'<div class="mline"><span class="mchip" data-aa="1" role="switch" aria-checked="'+(b.active?'true':'false')+'">'+esc(dsT('Aktiv'))+mTog(b.active,false)+'</span></div>'+
     '<div class="brow act n2"><div class="btn" data-acancel="1">'+esc(dsT('Abbrechen'))+'</div><div class="btn on" data-asave="1">'+esc(dsT('Übernehmen'))+'</div></div></div>';
 }
 // Loxone nimmt im Befehl nur harmlose Zeichen: Name prozentkodiert, auch ! ' * ~
@@ -122,7 +122,7 @@ function bindAlarmEdit(g,blocks){
     g.querySelector('[data-aev="m"]').textContent=String(m).padStart(2,'0');
     g.querySelectorAll('[data-ad]').forEach(n=>n.classList.toggle('on',!!st.days[+n.dataset.ad].on));
     g.querySelectorAll('[data-anl]').forEach(n=>n.classList.toggle('on',(n.dataset.anl==='1')===st.daily));
-    const t=g.querySelector('[data-aa] .mtog'); if(t) t.classList.toggle('on',st.active); };
+    const t=g.querySelector('[data-aa] .mtog'); if(t){ t.classList.toggle('on',st.active); t.parentNode.setAttribute('aria-checked',String(!!st.active)); } };
   // - / +: Stunde in 1er-, Minute in 5er-Schritten; gedrueckt halten wiederholt
   g.querySelectorAll('[data-ae]').forEach(n=>{ const k=n.dataset.ae[0], dir=n.dataset.ae[1]==='+'?1:-1; let t=null, r=null;
     const step=()=>{ st.secs=((st.secs+(k==='h'?3600:300)*dir)%86400+86400)%86400; paint(); };
@@ -139,8 +139,8 @@ function bindAlarmEdit(g,blocks){
     const last=b.nl?(st.daily?'1':'0'):st.days.filter(d=>d.on&&d.mode).map(d=>d.mode).concat(b.other||[]).join(',');
     const cmd='entryList/put/'+encCmd(b.eid)+'/'+encCmd(b.name)+'/'+st.secs+'/'+(st.active?1:0)+'/'+last;
     // Gesicherter Wecker: erst nach der PIN zurueck (Abbruch laesst die Aenderungen stehen)
-    const go=()=>setTimeout(()=>back(),400);
-    if((view&&view.secured)||isSec(b.uuid)) askPin(pin=>{ if(pin==null) return; pendingSecure={uuid:b.uuid,cmd}; send({t:'cmd',uuid:b.uuid,cmd,pin}); go(); },'');
+    const go=()=>{ if(ws&&ws.readyState===1) setTimeout(()=>back(),400); };   // ohne Verbindung stehen bleiben, die Eingabe ginge sonst verloren
+    if((view&&view.secured)||isSec(b.uuid)) askPin(pin=>{ if(pin==null) return; pendingSecure={uuid:b.uuid,cmd}; send({t:'cmd',uuid:b.uuid,cmd,pin}); go(); },'',pinName(b.uuid));
     else { sendCmdQ(b.uuid,cmd); go(); } });
 }
 var _aeStop=null;   // laufende Wiederholung von -/+ (Wecker); renderPanel beendet sie
@@ -444,12 +444,15 @@ function bindRegler(g,blocks){
   if(gr&&g._glKey===gk) gr.classList.add('glq'); g._glKey=gk;
   const tb=sb&&sb.tl?sb.tl:blocks.find(b=>b.k==='tline'), te=g.querySelector('.ptl'); if(te){ te._b=tb; paintTline(te,tb); } }
 setInterval(()=>{ const te=document.querySelector('.ptl'); if(te&&te._b) paintTline(te,te._b); },60000);
+// Name einer Symboltaste fuer Vorlesehilfen (Handy, iPad)
+const CELL_NAME={prev:'Zurück',next:'Weiter',play:'Abspielen',pause:'Pause',power:'Aus',plus:'Mehr',minus:'Weniger',stop:'Stopp'};
+function cellName(c){ return c.icon?(c.label||dsT(CELL_NAME[c.icon]||'')):''; }
 function cellHtml(c,i){
   const minor=isChartCell(c);
   const inner=minor?cellIco(c.icon||'info'):(c.icon?cellIco(c.icon):esc(c.label));
   const tip=minor&&c.label?' title="'+esc(c.label)+'" aria-label="'+esc(c.label)+'"':'';
   const cls='btn'+(c.icon?' icon':'')+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.menu?' toggler':'')+(c.on?' on':'')+(c.aus?' aus':'')+(c.nav&&!c.cmd?' nav':'');
-  const al=!minor&&c.icon&&c.label?' aria-label="'+esc(c.label)+'"':'';
+  const nm=cellName(c), al=!minor&&nm?' aria-label="'+esc(nm)+'"':'';
   return '<div class="'+cls+'" data-c="'+i+'"'+tip+al+' role="button">'+inner+'</div>';
 }
 // anim: Tipp daneben -> kurz ausblenden (wie das Oeffnen, nicht bei "Keine"); Auswahl/Navigation: sofort weg
@@ -497,7 +500,7 @@ const MK={mlist:1,msld:1,mseg:1,mline:1,mhero:1,minput:1};
 const HUE_NAMES=[[15,'Rot'],[45,'Orange'],[70,'Gelb'],[160,'Grün'],[200,'Türkis'],[255,'Blau'],[290,'Violett'],[340,'Pink'],[361,'Rot']];
 function hueName(h){ h=((+h%360)+360)%360; const n=HUE_NAMES.find(x=>h<x[0]); return dsT(n?n[1]:'Rot'); }
 const M_CHEV='<path d="m9 6 6 6-6 6"/>';
-function mTog(on){ return '<span class="mtog'+(on?' on':'')+'" role="switch" aria-checked="'+(on?'true':'false')+'"></span>'; }
+function mTog(on,name){ return '<span class="mtog'+(on?' on':'')+'"'+(name===false?' aria-hidden="true"':' role="switch" aria-checked="'+(on?'true':'false')+'"'+(name?' aria-label="'+esc(name)+'"':''))+'></span>'; }   // name===false: der Rahmen ist schon der Schalter
 function mRange(s){ const mn=+s.min||0, mx=(s.max!=null&&s.max!=='')?+s.max:100; return [mn,mx]; }
 function mPct(s,v){ const [mn,mx]=mRange(s); return mx>mn?Math.max(0,Math.min(100,(v-mn)/(mx-mn)*100)):0; }
 function mVal(s,v){ if(s.vtext!=null&&+v===+s.value) return s.vtext; if(s.hue) return hueName(v); const st=+s.step||1;
@@ -514,7 +517,7 @@ function mRowHtml(r,i){
     (r.btn?'<span class="mbtn'+(r.btn.on?' on':'')+'" data-mb="0" role="button" aria-label="'+esc(r.btn.label||'')+'">'+(r.vol?cellIco(r.btn.icon):svg(ICONS[r.btn.icon]||ICONS.info))+'</span>':'')+
     (r.btns||[]).map((x,k)=>'<span class="mbtn'+(x.on?' on':'')+'" data-mb="'+(k+1)+'" role="button" aria-label="'+esc(x.label||'')+'">'+svg(ICONS[x.icon]||ICONS.info)+'</span>').join('')+
 
-    (r.tog?mTog(r.tog.on):'')+
+    (r.tog?mTog(r.tog.on,r.label):'')+
     (r.nav?'<span class="mchev">'+svg(M_CHEV)+'</span>':'');
   return '<div class="mrow '+zeilenArt(r)+(r.on?' on':'')+(r.icon?'':' noic')+(r.fluss?' mfl':'')+(r.nav?' nav':'')+(r.vol?' hvol':'')+(r.sld?' regler':'')+'" data-r="'+i+'">'+
     (r.icon?'<span class="mi">'+svg(ICONS[r.icon]||ICONS.info)+'</span>':'')+
@@ -530,7 +533,7 @@ function mInner(b){
     (it.icon?svg(ICONS[it.icon]||ICONS.info):esc(it.label||''))+'</div>').join('');
   if(b.k==='mhero') return (b.swatch!=null?'<span class="mswatch big"'+(b.swatch?' style="background:'+esc(b.swatch)+'"':'')+'></span>':'')+'<b class="pbig">'+fmtBig(b.text||'')+'</b>';
   if(b.k==='mline') return (b.dot?'<span class="mdot '+esc(b.dot)+'"></span>':'')+'<span class="t">'+esc(b.text||'')+'</span>'+
-    (b.chip?'<span class="mchip" data-mc="1" role="switch" aria-checked="'+(b.chip.on?'true':'false')+'">'+esc(b.chip.label||'')+mTog(b.chip.on)+'</span>':'');
+    (b.chip?'<span class="mchip" data-mc="1" role="switch" aria-checked="'+(b.chip.on?'true':'false')+'">'+esc(b.chip.label||'')+mTog(b.chip.on,false)+'</span>':'');
   return ''; }
 // Freitext nur auf grossen Geraeten (Handy, Tablet, PC); kleine Wandpanels (480 px) nur Anzeige
 function mInputOk(){ return isPhone() || Math.min(innerWidth, innerHeight) > 480; }
@@ -580,7 +583,7 @@ function bindM(g,blocks){
       let enc=encCmd(t.replace(/\.{2,}/g,'…').replace(/^\./,'·')); if(/^[-().]/.test(enc)) enc='%'+enc.charCodeAt(0).toString(16).toUpperCase()+enc.slice(1);
       _pressEl=box.querySelector('.send'); sendCmd(B.cmd.uuid,enc,view&&view.secured); f.value=''; f.blur(); });
     box.addEventListener('click',e=>{ if(justLeftSaver&&justLeftSaver()) return; const B=box._b;
-      if(B.k==='mline'){ const ch=e.target.closest('[data-mc]'); if(ch&&B.chip&&B.chip.cmd){ const t=ch.querySelector('.mtog'); if(t) t.classList.toggle('on'); box._h=null; mSend(B.chip.cmd,ch); } return; }
+      if(B.k==='mline'){ const ch=e.target.closest('[data-mc]'); if(ch&&B.chip&&B.chip.cmd){ const t=ch.querySelector('.mtog'); if(t) ch.setAttribute('aria-checked',String(t.classList.toggle('on'))); box._h=null; mSend(B.chip.cmd,ch); } return; }
       if(B.k==='mseg'){ const n=e.target.closest('[data-i]'); const it=n&&(B.items||[])[+n.dataset.i]; if(!it) return;
         if(it.route){ if(it.on) return; const top=stack[stack.length-1]; if(!top) return; stack[stack.length-1]=it.route; send({t:'nav',route:it.route}); return; }
         if(it.cmd){ box.querySelectorAll('[data-i]').forEach(x=>x.classList.toggle('on',x===n)); box._h=null; mSend(it.cmd,n); } return; }
@@ -590,7 +593,7 @@ function bindM(g,blocks){
         // Schalter: auch knapp daneben (rechter Bereich ausser Pfeil) schaltet, oeffnet nie versehentlich
         const tgl=row.querySelector('.mtog');
         const tz=!(view&&view.gesperrt)&&(e.target.closest('.mtog')||(it.tog&&tgl&&!e.target.closest('.mchev,.mbtn,.mpill,.mtrack')&&e.clientX>=tgl.getBoundingClientRect().left-16&&e.clientX<=tgl.getBoundingClientRect().right+4));
-        if(tz&&it.tog){ const tg=row.querySelector('.mtog'); if(it.tog.cmd){ if(tg) tg.classList.toggle('on'); box._h=null; mSend(it.tog.cmd,row); } return; }
+        if(tz&&it.tog){ const tg=row.querySelector('.mtog'); if(it.tog.cmd){ if(tg) tg.setAttribute('aria-checked',String(tg.classList.toggle('on'))); box._h=null; mSend(it.tog.cmd,row); } return; }
         const mb=e.target.closest('[data-mb]'); if(mb){ const k=+mb.dataset.mb, x=k?(it.btns||[])[k-1]:it.btn; if(x&&x.cmd) mSend(x.cmd,mb); return; }
         const mp=e.target.closest('[data-mp]'); if(mp&&it.pill){ if(it.pill.menu){ openMenu(mp,it.pill.menu); return; } mSend(it.pill.cmd,mp); return; }
         if(it.nav){ _crumbNext={lvl:stack.length, html:svg(ICONS[it.icon]||ICONS.info)}; nav(it.nav); } } });
@@ -1090,7 +1093,7 @@ function updatePanel(blocks){
   paintCharts(g,blocks);   // Verlauf nachgeladen oder Fenster vorgerueckt: neu zeichnen, Knoepfe bleiben
   rowBlocks.forEach((b,ri)=>{ const rowEl=rows[ri]; if(!rowEl)return;
     b.cells.forEach((c,ci)=>{ const btn=rowEl.querySelector('[data-c="'+ci+'"]'); if(!btn)return;
-      if(c.icon){ const h=cellIco(c.icon); if(btn._ih!==h){ btn._ih=h; btn.innerHTML=h; } btn.className='btn icon'+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.on?' on':'')+(c.aus?' aus':''); }
+      if(c.icon){ const h=cellIco(c.icon); if(btn._ih!==h){ btn._ih=h; btn.innerHTML=h; } btn.className='btn icon'+(c.big?' big':'')+(c.mini?' mini':'')+(isChartCell(c)?' cht':'')+(c.on?' on':'')+(c.aus?' aus':''); const nm=cellName(c); if(nm&&btn.getAttribute('aria-label')!==nm) btn.setAttribute('aria-label',nm); }
       else { btn._ih=null; btn.textContent=c.label; btn.className='btn'+(c.menu?' toggler':'')+(c.on?' on':''); }
       bindCell(btn,c);
     });

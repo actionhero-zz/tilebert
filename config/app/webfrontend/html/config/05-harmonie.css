@@ -180,9 +180,9 @@
     -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E") center/contain no-repeat;
     mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E") center/contain no-repeat;}
   /* Tabs-Leiste: gleichmaessige Spalten, kein einzelnes Umbrechen */
-  .tbstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));}
+  .tbstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));}
   .tbstrip .tbsep,.tbstrip .tbspacer{display:none;}
-  .tbstrip .tbchip{min-width:0;}
+  .tbstrip .tbchip{min-width:0;} .tbstrip .tbchip.srt{grid-column:span 2;} @media (max-width:600px){ .tbstrip .tbchip.srt{grid-column:1/-1;} }   /* gewaehlter Tab: Name neben den Pfeilen */
   /* Seitenleiste: ✕ (loeschen) und ↗ (oeffnen) klein, ohne Tippflaeche ueber den Chip hinaus, nie unsichtbar-klickbar;
      ✕ nur mit Maus (Hover/aktiv), auf Touch/schmal nur im Panel unter Einstellungen > Allgemein */
   .pitem .pdel,.pitem .popen{width:24px;height:24px;line-height:24px;font-size:12px;}

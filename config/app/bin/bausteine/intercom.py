@@ -50,7 +50,7 @@ def _intercom_live(app, uuid: str, c: dict, route: dict) -> dict:
     blocks = [{"k": "video", "src": f"/mjpeg?id={quote(uuid)}", "bell": bell,
                "reconnectH": seiten.tabs._cam_reconnect_h(app, uuid)}] if has_url else \
              [{"k": "state", "icon": "cam", "tone": "crit" if bell else "idle",
-               "text": "Es klingelt" if bell else "Kein Video", "sub": "" if bell else "Video-Adresse unter System → Kameras eintragen"}]
+               "text": "Es klingelt" if bell else "Kein Video", "sub": "" if bell else "Einrichten in der Konfiguration: System → Kameras"}]
     if cells:
         blocks.append({"k": "row", "act": True, "cells": cells[:4]})
     v = {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}

@@ -2,6 +2,7 @@ const ICONS = {
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   bulb:'<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.8 1 1.4 1 2.5h6c0-1.1.3-1.7 1-2.5A6 6 0 0 0 12 3Z"/>',
   switch:'<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="8" cy="12" r="2.5"/>',
+  punkt:'<circle cx="12" cy="12" r="4"/>',weg:'<path d="M6 6l12 12M18 6 6 18"/>',loesch:'<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="m12 9.5 5 5M17 9.5l-5 5"/>',
   mood:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>',
   plug:'<path d="M9 3v5"/><path d="M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/>',   // Wallbox
   central:'<path d="M3 11 12 4l9 7"/><path d="M5 10v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9"/>',
@@ -257,6 +258,7 @@ let _cmdZeit=0;   // letzter eigener Befehl (Tausch-Sperre der Aktionsreihe, 12-
 function send(o){
   if(o.t==='cmd') _cmdZeit=Date.now();
   if(o.t==='cmd' && cmdWatch && o.pin==null) return sendWatched(o);
+  if(o.t==='cmd' && (!ws || ws.readyState!==1)){ keineVerbindung(o.uuid); if(o.pin!=null){ pendingSecure=null; window.dispatchEvent(new Event('pinweg')); } return; }
   ws && ws.readyState===1 && ws.send(JSON.stringify(o)); }
 // Befehls-Monitoring (System -> Miniserver): jeder Befehl bekommt eine Nummer,
 // der Server quittiert, sobald der Miniserver geantwortet hat. Fehlt die
@@ -265,8 +267,9 @@ function send(o){
 // Die Bedienung wartet nie darauf.
 let cmdWatch=false, cmdSeq=0;
 const cmdPend=new Map();   // uuid -> {id, el, t}
+function keineVerbindung(uuid){ secMeld(uuid,'Keine Verbindung. Befehl nicht gesendet.'); showNotify('Keine Verbindung – Befehl nicht gesendet','warn',4); }
 function sendWatched(o){
-  if(!ws || ws.readyState!==1){ secMeld(o.uuid,'Keine Verbindung. Befehl nicht gesendet.'); showNotify('Keine Verbindung – Befehl nicht gesendet','warn',4); return; }
+  if(!ws || ws.readyState!==1){ keineVerbindung(o.uuid); return; }
   const id=++cmdSeq, key=o.uuid||'', old=cmdPend.get(key);
   if(old) clearTimeout(old.t);
   const ent={id, el:_pressEl, t:setTimeout(()=>{

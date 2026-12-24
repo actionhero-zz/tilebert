@@ -158,7 +158,7 @@ const SECTS=[
 const SECT_DIRTY=new Set();
 // Zaehler je Bereich: eine Aenderung WAEHREND des Speicherns darf nicht als gespeichert gelten.
 const SECT_GEN={};
-function sectDirty(k){ SECT_GEN[k]=(SECT_GEN[k]||0)+1; if(!SECT_DIRTY.has(k)){ SECT_DIRTY.add(k); const t=$('#toast'); if(t){ t.className='toast'; t.textContent=''; } } saveInfo(); }
+function sectDirty(k){ SECT_GEN[k]=(SECT_GEN[k]||0)+1; SECT_DIRTY.add(k); { const t=$('#toast'); if(t&&t.textContent){ t.className='toast'; t.textContent=''; } } saveInfo(); }
 function sectBind(){
   SECTS.forEach(sc=>{ const b=$(sc.btn); if(!b) return; b.hidden=true; b.classList.add('sectsave');
     (sc.root?[...document.querySelectorAll(sc.root)]:[b.closest('.card')]).forEach(root=>{ if(!root||root._sect) return; root._sect=sc.k;
@@ -211,13 +211,15 @@ $('#palBtn').onclick=()=>openPalette();
   const hide=()=>{ if(pop) pop.hidden=true; };
   si.addEventListener('mouseenter',show); si.addEventListener('mouseleave',hide); si.addEventListener('click',()=>{ if(pop&&!pop.hidden) hide(); else show(); }); }
 $('#mzOpenBtn').onclick=()=>{ goTo('devices','list'); mzOpen(); };
-$('#discardBtn').onclick=()=>{ dirty=false; SECT_DIRTY.clear(); location.reload(); };
+$('#discardBtn').onclick=async()=>{ if(!await dlgAsk(T('Änderungen verwerfen?'),T('Alle nicht gespeicherten Änderungen gehen verloren.'),T('Verwerfen'),true,T('Weiter bearbeiten'))) return; dirty=false; SECT_DIRTY.clear(); location.reload(); };
 $('#saveBtn').onclick=save;
 saveInfo();
 
 // System: eigene Reiter + "Alle Panels" (laeuft intern als Rubrik "global" im Panel-Editor),
 // Liste aus NAV (navBar). SYS_TABS/DEV_TABS/PCONF_TABS bleiben fuer QC und Werkzeuge.
 function SYS_TABS(){ return navBar('settings').map(x=>({k:(x.at.indexOf('global:')===0?'g:':'')+navSub(x.at),label:x.label})); }
+function reiterZeigen(bar){ const a=bar.querySelector('.stab.active'); if(a) bar.scrollLeft=a.offsetLeft-bar.offsetLeft-(bar.clientWidth-a.offsetWidth)/2; // Handy: aktiven Reiter ins Bild, Verlauf auch links, wenn dort etwas liegt
+  const links=()=>bar.classList.toggle('links',bar.scrollLeft>4); bar.onscroll=links; links(); }
 function renderSubtabs(){
   const tabs=navBar(rubric), here=rubric+':'+getSub();
   const bar=$('#subtabs');
@@ -228,8 +230,9 @@ function renderSubtabs(){
     setSub(navSub(at));
     if(rubric==='devices'&&navSub(at)==='list'&&DEV_CUR) gdClose();
     bar.querySelectorAll('.stab').forEach(x=>x.classList.toggle('active',x===b));
-    showSub(navSub(at));
+    showSub(navSub(at)); reiterZeigen(bar);
   });
+  reiterZeigen(bar);
   { const nv=document.querySelector('.rubrics'); if(nv) nv.setAttribute('aria-label',T('Hauptmenü')); }
 if(window.I18N) I18N.autoChrome('.stab');
 }
@@ -442,7 +445,7 @@ function renderEditor(){
          '<button type="button" class="btn ghost sm" id="phCopy" title="'+T('Start-Adresse kopieren')+'" aria-label="'+T('Start-Adresse kopieren')+'">'+T('Kopieren')+'</button>'+
          '<a class="pstartopen" id="pStartOpen" href="'+esc(startUrl(cur))+'" target="_blank" rel="noopener" title="'+T('Panel in neuem Tab öffnen')+'">'+T('Öffnen')+
            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a></div>'+
-         '<div class="hint">'+T('Diese Adresse trägst du am Gerät ein.')+'</div></div>'+
+         '<div class="hint">'+(npLocalHost(location.host)?T('Am Gerät brauchst du statt localhost die Adresse des Servers im Heimnetz, z. B. 192.168.1.10:8099.'):T('Diese Adresse trägst du am Gerät ein.'))+'</div></div>'+
      '</div>'+(cur!=='default'?'<div class="delrow"><p class="hint">'+T('Wirkt erst beim Speichern.')+'</p><button type="button" class="btn del" id="pDelBtn">'+T('Panel entfernen')+'</button></div>':'')+'</div>'+
      '<div class="card"><h3>'+T('Bildschirm')+'</h3>'+
      '<div class="pfgrid">'+

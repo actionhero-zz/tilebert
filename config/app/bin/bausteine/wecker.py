@@ -62,8 +62,9 @@ def detail_alarmclock(app, uuid, c, t, route, tab, reihe):
             it.update(val="Ein" if it["on"] else "Aus", vc="b" if it["on"] else "")
             it.pop("nav")
     # Ueberschrift passend zum Loxone-Zustand: ohne naechste Weckzeit "Wecker"
-    blocks = [{"k": "big", "text": nxt or "Kein Wecker aktiv"},
-              {"k": "status", "text": "Nächster Wecker" if nxt else "Wecker"}]
+    # Eingeschaltet, aber keine Zeit gemeldet: nicht "Kein Wecker aktiv" ueber einen aktiven Wecker schreiben
+    blocks = [{"k": "big", "text": nxt or ("Nächster Wecktermin unbekannt" if any(e["active"] for e in entries) else "Kein Wecker aktiv")},
+              {"k": "status", "text": "Nächster Wecker" if nxt else "" if any(e["active"] for e in entries) else "Wecker"}]
     if items:
         blocks.append({"k": "mlist", "rows": items})
     return {"t": "view", "title": _clean(c.get("name")), "route": route, "anchor": "bottom", "blocks": blocks}

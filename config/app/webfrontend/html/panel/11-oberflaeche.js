@@ -24,7 +24,7 @@ function sheetSwipe(box, close){
 function lpToast(id, text, level, secs){
   const s=document.querySelector('.screen')||document.body;
   let c=document.getElementById('lptoasts');
-  if(!c){ c=document.createElement('div'); c.id='lptoasts'; s.appendChild(c); }
+  if(!c){ c=document.createElement('div'); c.id='lptoasts'; c.setAttribute('role','status'); s.appendChild(c); }
   let n=document.getElementById(id);
   if(!n){ n=document.createElement('div'); n.id=id; c.appendChild(n); }
   n.className='lpnotify lv-'+(level||'ok'); n.textContent=text;
@@ -253,29 +253,30 @@ el('tabs').addEventListener('pointerdown',ev=>{ _zurAuf=!!ev.target.closest('#ta
 el('tabs').addEventListener('click',ev=>{ if((ev.target.closest('#tabback')||(_zurAuf&&ev.target===el('tabs')))&&!justLeftSaver()) zurueckTipp(ev); _zurAuf=false; });
 
 let pendingSecure=null;
-function askPin(cb,msg){
+// wozu: Name des Bausteins, damit man die PIN nicht fuer den falschen eingibt
+function askPin(cb,msg,wozu){
   const s=document.querySelector('.screen'); let ov=s.querySelector('.pinov'); if(ov)ov.remove();
   ov=document.createElement('div'); ov.className='pinov';
   let val='';
   const keys=['1','2','3','4','5','6','7','8','9','del','0','ok'];
-  ov.innerHTML='<div class="pinbox"><div class="pinhd"><div class="pinttl">PIN eingeben</div><div class="pinx">✕</div></div>'+
+  ov.innerHTML='<div class="pinbox" role="dialog" aria-modal="true" aria-label="PIN eingeben"><div class="pinhd"><div class="pinttl">PIN eingeben'+(wozu?'<small>'+esc(wozu)+'</small>':'')+'</div><div class="pinx" role="button" aria-label="Schließen">'+svg(ICONS.weg)+'</div></div>'+
     '<div class="pindisp" id="pindisp"></div>'+
-    '<div class="pinmsg">'+esc(msg||'')+'</div>'+
+    '<div class="pinmsg" role="status">'+esc(msg||'')+'</div>'+
     '<div class="pinpad">'+keys.map(k=>{
       const cls='pinkey'+(k==='ok'?' ok':'')+(k==='del'?' del':'');
-      const lbl=k==='del'?'⌫':(k==='ok'?'OK':k);
-      return '<div class="'+cls+'" data-k="'+k+'">'+lbl+'</div>';
+      const lbl=k==='del'?svg(ICONS.loesch):(k==='ok'?'OK':k);
+      return '<div class="'+cls+'" data-k="'+k+'" role="button"'+(k==='del'?' aria-label="Letzte Ziffer löschen"':'')+'>'+lbl+'</div>';
     }).join('')+'</div></div>';
   s.appendChild(ov); sheetFit(ov,false); popZoomIn(ov.querySelector('.pinbox'));
   const disp=ov.querySelector('#pindisp');
-  const draw=()=>{ disp.textContent='•'.repeat(val.length); };
+  const ok=ov.querySelector('.pinkey.ok'), draw=()=>{ disp.textContent='•'.repeat(val.length); ok.classList.toggle('leer',!val); ok.setAttribute('aria-disabled',String(!val)); }; draw();
   const done=v=>{ ov.remove(); cb(v); };
   ov._cancel=()=>done(null);
   const closeAnim=()=>popZoomOut(ov.querySelector('.pinbox'),()=>done(null));
   sheetSwipe(ov.querySelector('.pinbox'),closeAnim);
   ov.querySelectorAll('.pinkey').forEach(b=>{ b.onclick=()=>{
     const k=b.dataset.k;
-    if(k==='ok') done(val);
+    if(k==='ok'){ if(val) done(val); }   // leere PIN zaehlte als Fehlversuch
     else if(k==='del'){ val=val.slice(0,-1); draw(); }
     else if(val.length<12){ val+=k; draw(); }
   };});
@@ -291,7 +292,7 @@ function askPin(cb,msg){
 let DEV_TOK='', DEV_BTN=false;
 const DS={el:null, d:null, view:'', panelSel:null, idle:0, q:Promise.resolve(), err:''};
 const DS_IDLE_MS=60000;
-const DS_EN={"Zyklus":"Cycle",'Leiser':'Volume down','Lauter':'Volume up',"Bedarf":"Demand","Zeitraum":"Period","Mindestlaufzeit":"Minimum runtime","von der Logik vorgegeben":"Defined by logic","Zyklus starten":"Start cycle","Zyklus abbrechen":"Cancel cycle","Zyklus wirklich abbrechen?":"Really cancel the cycle?","Der geplante Zyklus wird beendet.":"The scheduled cycle will end.","Weiterlaufen lassen":"Keep running","Schließen":"Close",'Gesperrt':'Locked','Typ nicht unterstützt':'Type not supported','Senden':'Send','Zeichen / ? # \\ sind nicht möglich':'Characters / ? # \\ are not possible','Rot':'Red','Orange':'Orange','Gelb':'Yellow','Grün':'Green','Türkis':'Cyan','Blau':'Blue','Violett':'Violet','Pink':'Pink','Einstellungen':'Settings','Einmal':'Once','Täglich':'Daily','Aktiv':'Active','Abbrechen':'Cancel','Übernehmen':'Apply','Effekte':'Effects','Animation':'Animation','Keine':'None','Mittel':'Medium','Viel':'High',
+const DS_EN={"Zyklus":"Cycle",'Zurück':'Previous','Weiter':'Next','Abspielen':'Play','Pause':'Pause','Aus':'Off','Mehr':'More','Weniger':'Less','Stopp':'Stop','Leiser':'Volume down','Lauter':'Volume up',"Bedarf":"Demand","Zeitraum":"Period","Mindestlaufzeit":"Minimum runtime","von der Logik vorgegeben":"Defined by logic","Zyklus starten":"Start cycle","Zyklus abbrechen":"Cancel cycle","Zyklus wirklich abbrechen?":"Really cancel the cycle?","Der geplante Zyklus wird beendet.":"The scheduled cycle will end.","Weiterlaufen lassen":"Keep running","Schließen":"Close",'Gesperrt':'Locked','Typ nicht unterstützt':'Type not supported','Senden':'Send','Zeichen / ? # \\ sind nicht möglich':'Characters / ? # \\ are not possible','Rot':'Red','Orange':'Orange','Gelb':'Yellow','Grün':'Green','Türkis':'Cyan','Blau':'Blue','Violett':'Violet','Pink':'Pink','Einstellungen':'Settings','Einmal':'Once','Täglich':'Daily','Aktiv':'Active','Abbrechen':'Cancel','Übernehmen':'Apply','Effekte':'Effects','Animation':'Animation','Keine':'None','Mittel':'Medium','Viel':'High',
   'Kontrast':'Contrast','Lichtszenen':'Light scenes','Werte groß':'Large values','Animierte Symbole':'Animated icons','‹ Zurück':'‹ Back','Panel':'Panel','Töne':'Sounds','Klingel':'Doorbell','Alarm':'Alarm','Wecker':'Alarm clock',
   'Hinweis':'Notice','Tipp':'Tap','Nachts abdunkeln':'Dim at night','Präsenzerkennung':'Presence detection','Helligkeit':'Brightness','Auto':'Auto','Fest':'Fixed',
   'Standard':'Default','Helligkeit fest':'Fixed brightness','geändert':'changed','Auf Standard zurücksetzen':'Reset to default','Alarm ausschalten?':'Turn alarm off?',
@@ -507,9 +508,11 @@ function isSec(uuid){ return SEC.has(uuid); }
 function sendCmdQ(uuid,cmd,secured){ if(secured||isSec(uuid)) doSecure(uuid,cmd,''); else send({t:'cmd',uuid,cmd}); }
 // rel: Loslassen einer Halten-Taste; geht nach dem Druck mit derselben PIN raus
 // (das Loslassen waehrend der Abfrage darf sie nicht ersetzen, Upstream #99).
+function pinName(uuid){ const r=stack[stack.length-1]||{}; if(view&&view.title&&!saverOn()&&r.view==='control'&&(r.id===uuid||String(uuid).startsWith(r.id+'/'))) return view.title;
+  const t=[...((view&&view.items)||[]),...Object.values((saverData&&saverData.tiles)||{})].find(x=>x&&(x.id===uuid||x.uuid===uuid||(x.nav&&x.nav.id===uuid))); return (t&&(t.label||t.name))||''; }
 function doSecure(uuid,cmd,msg,rel){
   askPin(pin=>{ if(pin==null){pendingSecure=null;window.dispatchEvent(new Event('pinweg'));return;} pendingSecure={uuid,cmd,rel}; send({t:'cmd',uuid,cmd,pin});
-    if(rel) send({t:'cmd',uuid:rel.uuid,cmd:rel.cmd,pin}); }, msg);
+    if(rel) send({t:'cmd',uuid:rel.uuid,cmd:rel.cmd,pin}); }, msg, pinName(uuid));
 }
 function sendCmd(uuid,cmd,secured){ markSent(); sendCmdQ(uuid,cmd,secured); }
 // Rueckmeldung (Mockup): Knopf reagiert sofort (:active ohne Verzoegerung) und

@@ -106,9 +106,9 @@ def detail_jalousie(app, uuid, c, t, route, tab, reihe):
     # Detail-Schema: grosse Stellung (Auf/Ab als runde Knoepfe daneben),
     # Loxone-Text darunter, Aktionspillen unten.
     blocks = [{"k": "shade", "pct": pct, "lbl": True, "up": auf, "down": ab}]
-    if not moving and pct is not None and (pct >= 100 or pct <= 0):
+    if not moving and pct is not None:
         # Klartext wie die App ("Geschlossen"/"Geöffnet"), vor dem Loxone-Grund
-        line = " · ".join(x for x in ("Geschlossen" if pct >= 100 else "Geöffnet", line) if x)
+        line = " · ".join(x for x in ("Geschlossen" if pct >= 100 else "Geöffnet" if pct <= 0 else "Teilweise geschlossen", line) if x)
     ml = {"k": "mline", "text": line}
     if app._state(c, "safetyActive") or app._state(c, "locked"):
         ml["dot"] = "crit"

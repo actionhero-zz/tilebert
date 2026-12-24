@@ -5,6 +5,7 @@
     grid-template-rows:minmax(0,1fr) auto;grid-template-columns:1fr;transform:none;}
   html.phone .screen>.grid,html.phone .screen>.scrollind,html.phone .screen>.conn{grid-row:1;}
   html.phone .screen>.grid{margin:calc(env(safe-area-inset-top,0px) + 10px) 10px 6px;padding:10px;border-radius:30px;}
+  html.phone .screen>.grid:is(.paged,.hasdots){padding-right:28px;}   /* Spur der Seitenpunkte, sonst liegen sie auf den Kacheln */
   html.phone .screen>.tabs{grid-row:2;margin:4px 10px calc(env(safe-area-inset-bottom,0px) + 8px);}
   html.phone .saver.layout .sv-bar{top:calc(env(safe-area-inset-top,0px) + 8px);left:10px;right:10px;}
   html.phone .saver.layout .sv-grid{inset:calc(env(safe-area-inset-top,0px) + 70px) 10px calc(env(safe-area-inset-bottom,0px) + 10px);padding:10px;border-radius:30px;}
@@ -88,8 +89,8 @@
   .sline{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;max-width:100%;text-align:center;}
   .sline .pchip{flex:none;}
   /* Auswahlbausteine (Licht): Zustand einzeilig "An · Tag / viel Licht" statt grosser Zahl */
-  .grid .pantop>.pbig.lst{font-size:clamp(20px,5vh,24px) !important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}   /* !important: schlaegt die Hero-Groessen (.word/.wide/:has(~.scenes)) */
-  .pbig.lst .lx{font-family:var(--font,inherit);font-size:.6em;font-weight:500;color:var(--ink-2,var(--muted));letter-spacing:0;}
+  .grid .pantop>.pbig.lst{font-size:clamp(20px,5vh,24px) !important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;letter-spacing:-.01em;word-spacing:.06em;}   /* !important: schlaegt die Hero-Groessen (.word/.wide/:has(~.scenes)) */
+  .pbig.lst .lx{font-family:var(--font,"Manrope",system-ui,sans-serif);font-size:.6em;font-weight:500;color:var(--ink-2,var(--muted));letter-spacing:0;}
 
 
   /* ==== Raumregelung-Detail: Pillen, Sollwert-Zeile, Tagesplan ====
@@ -100,7 +101,7 @@
     background:transparent;box-shadow:inset 0 0 0 1px rgba(var(--wash,255,255,255),.14);}
   .pchip.heat{color:color-mix(in srgb,var(--heat-c,#f0643c) 70%,var(--ink));} .pchip.cool{color:color-mix(in srgb,var(--cool-c,#3f8fe0) 70%,var(--ink));}
   .pchip.tap{background:var(--tile);box-shadow:none;cursor:pointer;}
-  .pchip.tap::after{content:'\25BE';margin-left:7px;opacity:.55;font-size:.82em;}
+  .pchip.tap::after{content:"";display:inline-block;width:14px;height:14px;margin:0 -3px 0 5px;opacity:.6;vertical-align:-2px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;}
   /* Sollwert-Gruppe: [-] Wert/Beschriftung [+], Knoepfe 44 px (Trefferflaeche), Wert dazwischen.
      Als Karte (Raumregelung): Werte, Zeitleiste, Zustand, Fusszeile auf einer Flaeche. */
   .psetp{flex-shrink:0;width:100%;max-width:640px;margin:0 auto;box-sizing:border-box;}
@@ -140,6 +141,7 @@
   .istrow.gl{--glc:var(--heat-c,#f0643c);position:relative;isolation:isolate;}   /* feste Farbtoene: --dot-3 ist je Design verschieden (Dunkel = gruen) */
   .istrow.gl-cool{--glc:var(--cool-c,#3f8fe0);}
   .istrow.gl .pbig{text-shadow:0 0 .32em color-mix(in srgb,var(--glc) 42%,transparent);}   /* Ziffern bleiben Tinte (hell: kein Braun) */
+  .istrow.gl .sbar{contain:layout;} .istrow.gl .pbig{overflow:visible;}   /* Schein nicht am Rahmen abschneiden */
   .istrow.gl .pbig small{color:color-mix(in srgb,var(--glc) 55%,var(--muted));}
   .istrow.gl-cool .pbig{text-shadow:0 0 .3em color-mix(in srgb,var(--glc) 60%,transparent);}
   @supports not (color:color-mix(in srgb,red,blue)){.istrow.gl .pbig{text-shadow:0 0 .28em var(--glc);}}
@@ -184,6 +186,7 @@
   html.phone .screen>.grid:not(.panel):not(.list):not(.scheme){grid-auto-rows:calc((100vw - 40px - (var(--cc,2) - 1) * var(--gap,10px)) / var(--cc,2));}
 
   .grid.panel.wide .brow.act{width:100%;max-width:640px;margin-left:auto;margin-right:auto;}
+  .grid.panel.wide:has(.liste) :is(.brow.act,.mseg.tabs){max-width:none;}   /* gleiche Kanten wie die Liste */
   /* Nur Nebenaktionen (Verlauf/Verknuepft): ganz rechts, auch in der 2-Flaechen-Ansicht */
   .grid.panel.wide .brow.act.n0.hasc{max-width:none;}
   /* Zustandsflaeche: Statuswoerter (Alarm, Keine Eintraege ...) ruhiger als Messwerte */

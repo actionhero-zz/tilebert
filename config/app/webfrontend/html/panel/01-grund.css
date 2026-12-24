@@ -541,7 +541,8 @@
   .brow.collapsed{display:none;}
   .brow.wraprow{flex-wrap:wrap;}
   .brow.wraprow .btn{flex:1 1 28%;min-width:82px;}
-  .btn.toggler::after{content:'▾';margin-left:7px;opacity:.55;font-size:.82em;vertical-align:middle;}
+  .btn.toggler::after{content:"";display:inline-block;width:14px;height:14px;margin-left:6px;opacity:.6;vertical-align:middle;background:currentColor;
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;}
   /* Aktions-Pillen sind ein Grid: der Pfeil gehoert in dieselbe Zeile wie der Text */
   .brow.act .btn.toggler{display:flex;align-items:center;justify-content:center;}
   /* Auswahl-Popup (Klima Modus/Fan) */
@@ -660,7 +661,7 @@
   .saver .sv-time{font-size:78px;font-weight:300;line-height:1;letter-spacing:1px;
     font-variant-numeric:tabular-nums;color:var(--ink);}
   .saver .sv-date{font-size:20px;color:var(--muted);margin-top:8px;text-transform:capitalize;}
-  .saver .sv-hint{margin-top:6px;font-size:13px;color:var(--muted);opacity:.5;}
+  .saver .sv-hint{margin-top:6px;font-size:13px;color:var(--muted);}
   /* Anti-Einbrennen: Inhalt driftet langsam ueber den Schirm. Kleinere Amplitude
      als bei der reinen Uhr, damit Wetter/Termine nicht ueber den Rand wandern. */
   .saver .sv-wrap{display:flex;flex-direction:column;align-items:center;gap:16px;
