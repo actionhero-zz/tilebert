@@ -33,6 +33,7 @@
   /* Manuelle wie System-Praeferenz respektieren: Bewegung ganz aus. */
   @media (prefers-reduced-motion:reduce){ :root{ --anim-scale:0 !important; } }
   *{box-sizing:border-box;}
+  :focus-visible{outline:2px solid var(--ink);outline-offset:2px;} .tabs :focus-visible{outline-color:var(--bezel-ink,var(--ink));}   /* Tastatur (iPad): auf dem Rahmen in Rahmentinte */
   [hidden]{display:none !important;}   /* el.hidden zuverlaessig, trotz eigener display-Regeln */
   /* Touch-Panel (Wandpanel/Tablet): keinen Mauszeiger anzeigen — auch nicht die
      pointer-Hand ueber Kacheln. Am Desktop (echte Maus) bleibt der Cursor.
@@ -133,7 +134,7 @@
   .epane .eic.prod{stroke:var(--accent);} .epane .eic.cons{stroke:var(--glow);} .epane .eic.grid{stroke:var(--crit);} .epane .eic.idle{stroke:var(--muted);}
   /* echtes Loxone-Icon: SVG-<mask> (Alpha des Bildes), Rechteck in Rollenfarbe darunter */
   .epane .emask.prod{fill:var(--accent);} .epane .emask.cons{fill:var(--glow);} .epane .emask.grid{fill:var(--crit);} .epane .emask.idle{fill:var(--muted);}
-  .epane .enval{fill:var(--ink);font-size:19px;font-weight:600;text-anchor:middle;}
+  .epane .enval{fill:var(--ink);font-size:20px;font-weight:600;text-anchor:middle;}
   .epane .enval.idle{fill:var(--muted);}
   .epane .enlab{fill:var(--muted);font-size:12px;text-anchor:middle;}
   .epane svg.px .enval,.epane svg.px .enlab{text-anchor:middle;}

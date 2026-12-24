@@ -129,8 +129,8 @@ function listenPflege(){
       if(l._ln!==k){ l._ln=k; l.classList.remove('l-lang'); if(n.some(b=>b.scrollWidth>b.clientWidth+1)){ l.classList.add('l-lang'); if(l.scrollHeight>l.clientHeight+1) l.classList.remove('l-lang'); } } }
     const upd=()=>{ const mehr=l.scrollHeight-l.clientHeight-l.scrollTop>4, u=l.scrollTop+l.clientHeight+l.offsetTop;
       l.classList.toggle('more', mehr); l.classList.toggle('oben', l.scrollTop>4);
-      // Endet die Liste genau zwischen zwei Zeilen, sieht sie vollstaendig aus -> Winkel unten
-      l.classList.toggle('knapp', mehr&&![...l.querySelectorAll('.lz')].some(z=>z.offsetTop<u-14&&z.offsetTop+z.offsetHeight>u+12)); };
+      // Endet die Liste genau zwischen zwei Zeilen (hoechstens 4 px Rand fehlen), sieht sie vollstaendig aus -> Winkel unten; sonst Blende
+      l.classList.toggle('knapp', mehr&&![...l.querySelectorAll('.lz')].some(z=>z.offsetTop<u-14&&z.offsetTop+z.offsetHeight>u+4)); };
     upd(); if(!l._fadeB){ l._fadeB=true; l.addEventListener('scroll',upd,{passive:true}); } });
 }
 // Detailseite auf Panel/Tablet, die nur knapp nicht passt (Schrift-/Rundungsunterschiede am Geraet,

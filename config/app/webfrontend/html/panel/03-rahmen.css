@@ -290,7 +290,7 @@
   .brow.act .btn svg{width:28px;height:28px;}
   .brow.act .btn.on{background:var(--ink);color:var(--tile);}   /* aktueller Zustand (Ein/Aus, Modus) */
   /* Rueckmeldung: sofort gedrueckt, "gesendet" pulsiert bis zur Bestaetigung */
-  .btn:active,.sbar:active,.tile:active,.ub:active,.tapbtn:active{transform:scale(.96);opacity:.85;transition:none;}
+  .btn:active,.sbar:active,.tile:active,.ub:active,.tapbtn:active{transform:scale(.97);opacity:.85;transition:none;}
   .sent{animation:sentPulse .9s ease-in-out infinite !important;}
   @keyframes sentPulse{0%,100%{opacity:1;}50%{opacity:.55;}}
   .tile .name,.pbig,.saver .sv-time,.svw-clock .t,.sv-wx .now .t,.cpval,.fp-now .t{
@@ -304,8 +304,7 @@
   html:is([data-motion="mid"],[data-motion="off"]) .sent{animation:none !important;opacity:.55;}   /* ohne Puls: "gesendet" steht still abgedunkelt */
   /* Energiefluss-Punkte (.edot) laufen auch bei "Mittel": Bewegung = Flussrichtung (Info). Nur "Keine" haelt sie an. */
   html[data-motion="off"] .edot{animation:none !important;}
-  html[data-motion="mid"] .btn:active,html[data-motion="mid"] .tile:active,html[data-motion="mid"] .sbar:active,
-  html[data-motion="mid"] .ub:active,html[data-motion="mid"] .tapbtn:active{transform:none;}
+  html:is([data-motion="mid"],[data-motion="off"]) :is(.btn,.tile,.sbar,.ub,.tapbtn,.tctrls .tb,.tab,.tabback,.dact,.pinkey,.icab,.moreb):active{transform:none;opacity:.85;}   /* nur abdunkeln */
   .zghost{position:absolute;z-index:20;grid-area:1/1/-1/-1;pointer-events:none;border-radius:var(--r-l);
     background:var(--tile);transform-origin:0 0;will-change:transform,opacity;}
   .zghost.grow{transition:transform var(--zoom-dur,240ms) var(--zoom-ease,cubic-bezier(.2,0,0,1));}

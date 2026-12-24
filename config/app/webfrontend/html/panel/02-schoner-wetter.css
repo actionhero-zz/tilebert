@@ -342,7 +342,7 @@
   .sv-ev .when .day{font-size:12px;color:var(--muted);}
   .sv-ev .when .tm{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;}
   .sv-ev .ttl{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .sv-ev .tag{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);
+  .sv-ev .tag{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);
     border:1px solid rgba(var(--accent-rgb,82,184,129),.4);background:rgba(var(--accent-rgb,82,184,129),.10);
     border-radius:999px;padding:2px 8px;white-space:nowrap;}
   /* "Fenster zur Aussenwelt": Intercom-Livebild statt Kalender, wenn kein iCal
@@ -382,7 +382,7 @@
   .icab{height:var(--pill-m);min-width:0;flex:0 1 auto;padding:0 12px;border-radius:var(--r-pill);border:1px solid rgba(255,255,255,.28);
     background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;
     font:600 13px/1 var(--font,inherit);cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%;}
-  .icab:active{transform:scale(.96);background:rgba(255,255,255,.55);color:#15182a;}
+  .icab:active{transform:scale(.97);background:rgba(255,255,255,.55);color:#15182a;}
   .campills{position:absolute;top:8px;right:8px;display:flex;gap:6px;z-index:2;}
   .campill{min-width:var(--pill-s);height:var(--pill-s);padding:0 8px;border-radius:var(--r-pill);   /* wie die Minibuttons (.ub) der Licht-/Rollladen-Kacheln */border:1px solid rgba(255,255,255,.28);
     background:rgba(0,0,0,.16);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;
@@ -531,7 +531,7 @@
     box-sizing:border-box;width:var(--shw,440px);max-height:100%;box-shadow:0 20px 50px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:10px;}
   .pinhd{display:flex;align-items:center;justify-content:space-between;min-height:56px;flex:none;}
   .pinttl{font-weight:700;font-size:18px;padding-left:6px;}
-  .pinx{position:relative;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:rgba(var(--wash,255,255,255),.10);font-size:16px;}
+  .pinx{position:relative;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:rgba(var(--wash,255,255,255),.10);font-size:15px;}
   .pinx::after{content:"";position:absolute;inset:-4px;}
   .pindisp{font-family:var(--font-num,"Sora",sans-serif);font-size:30px;text-align:center;letter-spacing:.35em;min-height:40px;line-height:40px;}
   .pinmsg{color:var(--crit-txt);font-size:14px;text-align:center;min-height:0;}
@@ -539,6 +539,6 @@
   .pinpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pinkey{height:56px;border-radius:var(--r-pill);display:grid;place-items:center;font-family:var(--font-num,"Sora",sans-serif);
     font-size:22px;font-weight:600;cursor:pointer;user-select:none;background:var(--tile);color:var(--ink);}
-  .pinkey:active{transform:scale(.96);}
+  .pinkey:active{transform:scale(.97);}
   .pinkey.ok{background:var(--ink);color:var(--screen);font-size:18px;}
   .pinov.short .pinkey{height:44px;}

@@ -171,7 +171,7 @@
   .minput-cur span{color:var(--muted);font-size:15px;} .minput-cur b{font-family:var(--font-num,"Sora",sans-serif);font-size:22px;font-weight:600;overflow-wrap:anywhere;}
   .minput{display:flex;gap:8px;}
   .minput .mf{flex:1;min-width:0;height:52px;border-radius:var(--r-m);background:rgba(var(--wash,255,255,255),.06);border:1px solid rgba(var(--wash,255,255,255),.16);
-    padding:0 16px;font:inherit;font-size:17px;color:var(--ink);outline:none;}
+    padding:0 16px;font:inherit;font-size:18px;color:var(--ink);outline:none;}
   .minput .mf:focus{border-color:var(--glow);}
   .minput .mpill.send{height:52px;padding:0 22px;background:var(--glow);color:var(--on-glow);border:0;font:inherit;font-weight:600;font-size:15px;}
   /* Farbfeld + Wert (Farbwahl) */

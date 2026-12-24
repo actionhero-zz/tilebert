@@ -24,7 +24,9 @@
   .brow.wraprow .btn{flex:0 1 calc((100% - 20px) / 3);}
   .brow.act.wraprow .btn{padding:0 8px;font-size:14px;line-height:1.15;text-align:center;}
   @media (max-width:500px){.brow.act.wraprow .btn{padding:0 4px;font-size:13px;}}
-  @media (max-width:440px){.brow.wraprow .btn{flex-basis:calc((100% - 10px) / 2);}}
+  @media (max-width:500px){.brow.act.n4:not(:has(.icon)) .btn{flex:1 1 auto;padding:0 8px;}}   /* vier Worttasten auf 480: Breite nach Wort, gleicher Rand */
+  @media (max-width:440px){.brow.wraprow .btn{flex-basis:calc((100% - 10px) / 2);}
+    .brow.act.n4:not(:has(.icon)){flex-wrap:wrap;} .brow.act.n4:not(:has(.icon)) .btn{flex:0 1 calc((100% - 10px) / 2);}}   /* vier Worttasten am Handy hoch: 2 x 2 statt ueberlaufendem Text */
   .brow.act .btn.cht{order:99;flex:1 1 0;height:var(--pill-m);background:transparent;color:var(--muted);
     box-shadow:inset 0 0 0 1.5px rgba(var(--wash,255,255,255),.3);font-size:13px;font-weight:600;}
   .brow.act .btn.cht.on{background:transparent;color:var(--ink);}
@@ -215,7 +217,6 @@
   /* Schwache Panels (Shelly): keine Glas-Unschaerfe - backdrop-filter rechnet bei jeder
      Aenderung darunter neu; stattdessen etwas dichtere Flaeche. */
   html.lite *{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;}
-  html.lite .video .vrow .btn,html.lite .video .vhead{opacity:.94;}
   /* Kamera-Overlays ohne Glas-Unschaerfe: backdrop-filter wird bei JEDEM Kamerabild
      neu berechnet - auf schwachen Panels (Shelly) eine Dauerlast. Dunklerer Grund statt Blur. */
   .campill,.camlbl,.icab{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;}

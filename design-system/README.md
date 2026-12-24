@@ -2,8 +2,8 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 
 ## Ebenen
 - **Ebene 0 – Dashboard und Screensaver:** das Dashboard-Tab mit Infoleiste. Der Screensaver ist dieselbe Ebene.
-- **Ebene −1 – Popups:** Alarme und Infos aus der Infoleiste. Sie legen sich bei Bedarf über Ebene 0, 1 und 2.
-- **Ebene 1 – Tabseite:** die Karte `face-*` mit dem Raster. **2×2 ist Standard** für neue Panels, 3×3 ist möglich (bestehende Profile ohne Angabe bleiben 3×3). Die Zellen füllen die Karte bis auf den Innenabstand, ohne Seitenrand, und haben je Gerät ein einheitliches Seitenverhältnis (Panel ca. 1,2 : 1, Handy 1 : 1). Hier wird gewählt und überblickt, nicht eingestellt.
+- **Ebene 3 – Popups:** Blätter, Menüs, Hinweise und Alarme. Sie legen sich bei Bedarf über Ebene 0, 1 und 2 (Reihenfolge siehe „Popups“).
+- **Ebene 1 – Tabseite:** die Karte `face-*` mit dem Raster. **2×2 ist Standard** für neue Panels (Zelle = halbe Modulbreite), 3×3 ist möglich (bestehende Profile ohne Angabe bleiben 3×3). Grundmaß bleibt das 480er-Modul: 3×3 Zellen à `cell` bzw. 2×2 Zellen à 1,5 `cell`. Die Zellen füllen die Karte bis auf den Innenabstand und haben je Gerät ein einheitliches Seitenverhältnis (Panel ca. 1,2 : 1, Handy und iPad 1 : 1). Hier wird gewählt und überblickt, nicht eingestellt.
 - **Ebene 2 – Baustein**, in zwei Formen:
   - **2a Kachel:** der Baustein im Raster mit Symbol, Raum, Name und einem Zustand. Tippen öffnet 2b. Direkt auf der Kachel schalten nur ihre **Schnellbedienungen**: Mini-Schalter (Ein/Aus), Mini-Buttons ‹ › (Stimmung/Helligkeit) und ˄ ˅ (Jalousie, Fenster). Bausteine ohne eigene Detailansicht (z. B. reiner Taster) lösen beim Tippen ihren Loxone-Befehl direkt aus.
   - **2b Detail:** derselbe Baustein geöffnet. Aufbau: Kopf, großer Wert, Einträge, Aktionen. Hier wird eingestellt.
@@ -11,8 +11,10 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 
 ## Grundsätze
 
-- **Einheitliches Seitenverhältnis je Gerät:** Alle Rasterzellen eines Bildschirms haben dieselbe Form (2×1 = doppelt so breit, 2×2 = vier Zellen inkl. Fuge). Auf Panels ergibt sich das Verhältnis aus der Karte (480×480: etwa 1,2 : 1, die Zellen füllen die Karte ohne Seitenrand), auf dem Handy sind die Zellen quadratisch und es wird senkrecht gescrollt.
-- **480 × 480 muss immer funktionieren.** Das Grundraster ist 3 × 3 Zellen à `cell` (160 px). iPads nutzen automatisch die verfügbare Browserfläche ohne globalen Zoom; vorhandene Rasterzahl, Widget-Belegung und Themes bleiben erhalten. Keine iPad-Profile oder zusätzlichen Widget-Größen im Editor. Schmale Split-View-Fenster nutzen das Handy-Layout. Andere Tablets behalten die bestehende Skalierung (`sqfit`/`sqbig`). Anpassungen gehen nie auf Kosten von 480 × 480.
+- **Einheitliches Seitenverhältnis je Gerät:** Alle Rasterzellen eines Bildschirms haben dieselbe Form (2×1 = doppelt so breit, 2×2 = vier Zellen inkl. Fuge). Auf Panels ergibt sich das Verhältnis aus der Karte (480×480: etwa 1,2 : 1, die Zellen füllen die Karte ohne Seitenrand), auf dem Handy sind die Zellen quadratisch und es wird senkrecht gescrollt. Auf dem iPad sind die Zellen ebenfalls quadratisch (siehe nächster Punkt).
+- **480 × 480 muss immer funktionieren.** Das Grundraster ist 3 × 3 Zellen à `cell` (160 px). Android-Tablets (7″) bekommen Anpassungen nur im gezoomten Modus (`sqfit`/`sqbig`), nie auf Kosten von 480 × 480.
+- **iPad (nativ, `html.adaptive`, seit 0.21.12):** Ausrichtung ist **immer quer** – entworfen und geprüft wird im Querformat; Hochformat ist nur Rückfall und bekommt keine eigenen Gestaltungsregeln. Kein Zoom. Das Zellmaß ergibt sich immer aus dem Platz für **zwei 480er-Module** – quer nebeneinander, hoch untereinander (≈ 165–210 px, quadratisch). Ein Tab mit einer Seite zeigt ein Modul, mit mehr Seiten zwei; die Karte ist genau so groß wie das sichtbare Raster, waagrecht mittig, oben unter der Tableiste. Raum-, Kategorie- und Zentralseiten fließen in so viele Zellen dieses Maßes, wie Platz ist. Schrift, Symbole und Abstände bleiben in Panel-Größe. Die Detailansicht nutzt vorerst die ganze Fläche. Schmale Split-View-Fenster nutzen das Handy-Layout. Keine iPad-Profile und keine zusätzlichen Widget-Größen im Editor.
+- **Kein Mini-Scrollen:** Fehlen einer Detailansicht auf dem Panel höchstens 24 px Höhe, rückt sie zusammen (`pfit`) statt zu scrollen.
 - **Tasten schalten beim Loslassen**, und nur, wenn der Finger auf derselben Taste aufgesetzt hat (`tippen()`): Ein Wisch, der auf einer Taste beginnt, schaltet nichts. Ausnahmen: Halten-Tasten, Regler, −/+ am Wert und die Tasten im Audio-Widget.
 - **Eine Taste, die gerade erschienen ist, nimmt 1 s lang nichts an**, wenn der Tipp noch der vorigen gelten kann: Scharf/Unscharf nach dem eigenen Befehl, alle Tasten im neuen Alarmbild.
 - **Hardwareunabhängig.** Keine Gerätegesten, kein Hover als einzige Bedienung, keine Schatten im Panel.
@@ -35,7 +37,9 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - **Eingeschaltet:** Symbol in `on`. Bei Szenen und Schaltleisten kippt die Fläche: Hintergrund `ink`, Schrift `tile`.
 - **Status:** `good` / `crit` nur zusammen mit Wort oder Symbol. Eine Störung kippt die Kachel zusätzlich in die gefüllte Form – Farbe allein reicht nicht (rot-grün-blind).
 - **Config** hat eigene, feste Farben (`cfg-*`): heller Lavendelgrund, weiße Karten, dunkler Hauptbutton, aktive Navigation in `cfg-active`.
-- Drei Vorlagen: **bunt** (Standard), **dunkel**, **hell**. Der Server leitet bei eigener Grundfarbe alle Werte her und prüft Kontraste (Hauptschrift 7:1, Rest 4,5:1, Grafik 3:1).
+- Drei Vorlagen: **bunt** (Standard), **dunkel**, **hell**. Der Server leitet bei eigener Grundfarbe alle Werte her und prüft Kontraste (Hauptschrift 7:1, Rest 4,5:1, Grafik 3:1). Gemessen an den Vorlagen: Schrift auf `tile`/`face-*` ≥ 5,6:1, aktiver Tab ≥ 4,9:1.
+- **`dot-*` ist Zuordnung, nie alleiniger Träger einer Information.** Bunt-Gelb `dot-1` hat auf `face-1` nur 1,4:1 – darum steht neben jedem Punkt ein Wort, in jeder Reglerfüllung die Zahl. Zustände, die man erkennen muss, tragen `ink`, `on` oder `crit`.
+- **Fokus** (nur `:focus-visible`, z. B. Tastatur am iPad): Kontur 2 px `ink`, Abstand 2 px; auf dem Rahmen (Tableiste) in `bezel-ink`; in den Geräteeinstellungen 3 px im Akzent. Nie `outline: none` ohne Ersatz.
 
 ## Typografie
 
@@ -46,7 +50,9 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 ## Form: Kacheln und Pillen
 
 - **Rundungen nach goldenem Schnitt, konzentrisch:** Karte `r-xl` (36) − Kartenabstand `space-card` (14) = Kachel `r-l` (22); darin Innenboxen `r-m` (14), Details `r-s` (8). Jede Stufe ist etwa φ (1,6) kleiner. Neue Elemente nehmen die Stufe ihrer Ebene, nie einen eigenen Wert.
-- **Schrift** nur aus der Skala 10 · 11 · 12 · 13 · 14 · 15 · 18 · 20 · 22 · 26 · 30 px; **Symbole** 16 · 24 · 32 · 44 px.
+- **Schrift** nur aus der Skala 11 · 12 · 13 · 14 · 15 · 18 · 20 · 22 · 26 · 30 px, große Werte darüber werden eingepasst. Ausnahmen: die Kachelschrift folgt der Schriftgröße aus Config → Aussehen und wird im 3×3-Raster anteilig verkleinert (Name × 0,8, Raum × 0,85); Widgets, die mit ihrer Fläche wachsen (Status), rechnen in `cqmin`. Nie unter 11 px.
+- **Symbole** nach Ort: 16 px Pille S und Mini-Buttons · 20 px Pille M · 22 px Kreis 44 px (Nebenaktion) · 24 px Listen · 26 px Tabs · 28 px Pille L und Kachel im 3×3-Raster · 38 px Kachel (Vorgabe, in Config → Aussehen änderbar) · 44 px Zustandsfläche.
+- **Pillen-Schrift:** L 15 px/600, M 15 px/600, S 13 px/600.
 - **Tippflächen** mindestens 44 px (Pille M), Abstand zwischen Tippflächen mindestens 8 px. Kleinere Bedienelemente (Mini-Buttons 30 px, Schalter 38×22) bekommen eine unsichtbar erweiterte Tippfläche.
 - **Symbole:** Loxone-IconsFilled vom Miniserver; eigene nur, wo Loxone keins hat (Pfeile, Plus/Minus, Ein/Aus, Verlauf, Verknüpft, Liste, Ordner).
 - **Schrift nie unter 11 px**, auch nicht in Badges.
@@ -60,11 +66,13 @@ tilebert ist eine Loxone-Visualisierung für Wandpanels ab 480 × 480 px (ein Lo
 - Der große Wert ist der **Ist-Zustand**: Licht „An/Aus“ (siehe Auswahlbausteine), Heizung die Ist-Temperatur (Sollwerte darunter, Verstellen mit −/+), Sensor die Zahl mit Einheit (Loxone-Text wie „sehr gute Luftqualität“ als Zeile darunter), Alarm „Scharf/Unscharf/Alarm“.
 - **Seiten mit Eintragsliste** (Licht-Stimmungen, Radio, Fenster/Türen, Bewässerungszonen, Zentral-Mitglieder): Zustand als EINE Zeile direkt unter dem Kopf (die bisherige Unterzeile wird zum Zusatz) – Zustandswort in Sora 22–30 px `ink`, dahinter „· aktive Auswahl“ in 60 % Größe `ink-2`, einzeilig mit „…“. Mix: „An · A, B“. Keine aktive Stimmung bekannt: nur „An“ bzw. „Aus“. Die große Hero-Stufe bleibt Zahlen ohne Liste (Sensor, Heizung) und Alarm. Die Aus-Stimmung steht nur als Aus-Knopf in der Aktionsreihe, nie zusätzlich in der Liste; bei Licht aus nennt die Zeile ihren Namen („Aus · Bereich verlassen“), sofern er nicht „Aus“ lautet. Die Liste scrollt beim Öffnen und beim Wechsel der Wahl zur gewählten Zeile (siehe „Listen“). Einen „An“-Knopf gibt es nicht – Loxone hat dafür keinen Standardbefehl, eingeschaltet wird über eine Szene.
 - Ist der Zustand ein Text statt einer Zahl (Taster „Zuletzt ausgelöst“), steht er kleiner (`value-hero` · Stufe 22–30 px), die Zeit darunter.
-- Zustandsfarbe des großen Werts nur aus dem Theme: heizt = Wärme-Token (`dot-3`), kühlt = kühler Token, ruht = `ink`.
+- Zustandsfarbe des großen Werts nur aus dem Theme: heizt = `dot-3`, kühlt = `cool`, ruht = `ink`. Leuchten hinter dem Wert, Chips und Kachel-Zweitzeile nehmen die festen Töne `heat-c` / `cool-c`, immer mit `ink` gemischt (60–70 %), damit sie auf jedem Theme lesbar bleiben.
 - Zusatzangaben (Betriebsart, Zeitplan, „Fenster offen“) als Chips unter dem Wert: Anzeige = transparent mit Haarlinie, tippbar = gefüllt mit Pfeil ˅/›.
-- Heizung wie der Rollladen aufgebaut: −/+ als runde Bedienelemente direkt links/rechts neben der Ist-Temperatur (wie ˄/˅ bei der Jalousie), darunter EINE ruhige Textzeile in `ink-2` („Soll 24,0° Komfort · Ruht · Ziel 22,0°“) plus nur die tippbaren Menü-Chips (z. B. „Automatik nur Heizen ˅“); optional die Zeitleiste 0–24 Uhr mit Komfortzeiten aus dem Loxone-Zeitplan; Betriebsarten als Pillen unten. Keine eigene Sollwert-Fläche.
+- **Heizung (Raumregelung) wie in der Loxone-App** (seit 0.20.34): Ist-Temperatur als großer Wert ohne Bedienelemente, darunter nur der tippbare Betriebsart-Chip (Pille S, z. B. „Heizen ˅“). Darunter EINE Sollwert-Karte (`tile` 55 %, `r-l`): −/+ als Kreise 44 px direkt links/rechts am Sollwert („22,0° MIN“; bei Heizen & Kühlen MIN und MAX nebeneinander, ein Wert ohne −/+ ist reine Anzeige), darunter die Zeitleiste 0–24 Uhr mit Komfortzeiten, der Zustand („● Komfort · heizt“, Indikator-Quadrat) und eine Fußzeile in `ink-2` (Feuchte). Betriebsarten (Komfort, Eco, Zeitplan) als Pillen L unten. Grundsatz: **−/+ sitzen immer am Wert, den sie ändern** – bei der Jalousie am großen Wert, bei der Heizung am Sollwert.
+- Zeitleiste: Beschriftungen berühren sich nie. Achsenzeiten, die an die vorige stoßen, entfallen (Anfang und Ende bleiben); der Modus-Text neben der Uhrzeit wird auf den freien Platz gekürzt („…“) und entfällt unter 48 px.
 - Alles passt auf ein Panel (960 × 480, 480 × 480) ohne Scrollen; Verläufe füllen den freien Platz, bei zu wenigen Messwerten steht „Noch zu wenig Messwerte“.
 - Einträge (Lichtszenen, Zonen, Wecker, Ausgänge, Stimmungen) sind Listenzeilen, siehe „Listen“.
+- **Aktionsreihe:** eine Taste 61,8 % breit, zwei teilen die Reihe, ab drei höchstens drei je Reihe. Vier Worttasten (z. B. Alle auf, Beschatten, Automatik, Alle zu) stehen nebeneinander, bis 500 px Breite je nach Wortlänge, am Handy hochkant 2 × 2. Text ragt nie aus der Taste und hat mindestens 6 px Rand.
 - Kamera „ganzes Bild“: freie Ränder in Kartenfarbe oder als verwischtes Bild – nie weiße Streifen.
 
 ## Listen
@@ -97,13 +105,14 @@ Ein Standard für alle Listen im Panel (Szenen, Zentral-Mitglieder, Fenster, Wec
 - Werden Texte gekürzt und passt die Liste einspaltig ohne Scrollen, bleibt sie einspaltig. Ein einzelner Eintrag und Verläufe nehmen die volle Breite.
 - Haarlinien-Listen haben 24 px Spaltenabstand, sonst 8 px.
 
-**Scrollen:** Nur die Liste scrollt, nie seitwärts. Weiche Blende 32 px (niedrige Liste 12 px oder keine) oben und unten, jeweils nur, wenn dort etwas folgt. Endet die Liste genau zwischen zwei Zeilen, zeigt unten ein Winkel ˅, dass es weitergeht. Wählen-Listen holen die gewählte Zeile beim Öffnen und beim Wechsel der Wahl ins Bild, andere Listen bleiben, wo sie sind.
+**Scrollen:** Nur die Liste scrollt, nie seitwärts. Weiche Blende 32 px (niedrige Liste 12 px oder keine) oben und unten, jeweils nur, wenn dort etwas folgt. Endet die Liste genau zwischen zwei Zeilen (höchstens 4 px der letzten fehlen), zeigt unten statt der Blende ein Winkel ˅, dass es weitergeht. Text wird nie hart angeschnitten. Wählen-Listen holen die gewählte Zeile beim Öffnen und beim Wechsel der Wahl ins Bild, andere Listen bleiben, wo sie sind.
 
 **Reihenfolge:** wie in der Loxone Config. Zentral-Listen und Fenster: Abweichler zuerst, festgelegt beim Öffnen. Lasten nach Priorität, Verläufe neueste zuerst. Solange die Seite offen ist, tauscht keine Zeile den Platz.
 
 **Sonderfälle:** leer = ein Satz in `ink-2`; Wert fehlt = „–“ bzw. „ohne Meldung“; gesperrt = nur Bedienelemente 40 % und wirkungslos, Namen bleiben voll lesbar; fehlgeschlagen = Symbol und Unterzeile in `crit`.
 
 ## Nebenaktionen
+- Der Begriff gilt nur für die Detailansicht des Panels: runde Knöpfe rechts oben, die eine Unterseite öffnen. In der Config heißen Nicht-Hauptknöpfe „Zweitaktion“, auf Kacheln „Schnellbedienung“.
 - Knöpfe, die eine Unterseite öffnen (Verlauf, Verknüpft, Quellen), stehen **rechts oben im Kartenkopf** der Detailansicht und ihrer Unterseiten, auf Höhe von Raum + Name – auf allen Geräten gleich. Raum + Name bleiben mittig.
 - Form: Kreis 44 px (`radius-control`), Fläche `tile` 55 %, ohne Umriss, Symbol 22 px, mit Beschriftung als Tooltip. Abstand 8 px. Reihenfolge von rechts: Verlauf, Verknüpft, Quellen.
 - **Höchstens zwei sichtbar.** Bei mehr: Verlauf plus „⋯“ mit Menü (Popup-Standard). Ein Knopf wird nie weggelassen.
@@ -128,23 +137,64 @@ Ein Standard für alle Listen im Panel (Szenen, Zentral-Mitglieder, Fenster, Wec
 
 ## Popups
 - **Blatt** (Status, Wetter, PIN): Hintergrund abgedunkelt, mittig, `r-xl` (sehr hoch: `r-l`), Kopf 56 px mit Titel links und Schließen-Kreis rechts (≥ 44 px Tippfläche). Breite 440 px auf 960 × 480 (breiter Inhalt 720), sonst Bildschirm − 32 px; Höhe nach Inhalt, auf Panels ohne Scrollen. Zeilen nach „Fläche heißt tippbar“, Aktionen als Pillen L, aktiv `ink`. Schließt über ✕, Tippen daneben, Wischen nach unten (Handy) und immer beim Navigieren.
-- **Menü** (Auswahl an einem Knopf): `r-m`, Einträge 44 px, mind. 160 px breit, aktive Wahl `ink`; schließt bei Wahl oder Tippen daneben.
+- **Menü** (Auswahl an einem Knopf): `r-m`, Einträge 44 px, mind. 160 px breit, aktive Wahl `ink`; schließt bei Wahl oder Tippen daneben (bei Wahl sofort, daneben kurz ausblendend).
+- Öffnen und Schließen folgen der Stufe (siehe „Bewegung“).
 - **Hinweis** (Meldung, Verbindung, Test-Ton): oben, `r-m`, Theme-Schrift, Stufenfarbe als Token, nicht tippbar, verschwindet selbst.
 - **Vollbild nur für Alarm:** über allem, schließt nur über „Ausblenden“ oder eine Aktion. Groß steht, was ausgelöst hat (Ursache oder Bausteinname, 28–56 px nach Länge), darunter der Raum; „Alarm“ nur klein im Kopf. Rückmeldungen zu Befehlen stehen im Bild selbst, denn Hinweise liegen darunter. Ausgeblendet bleibt unten „Alarm läuft: <Name>“, bis er endet. Die Klingel bleibt ein Hinweis in der Türstation.
 - Reihenfolge von hinten nach vorn: Menü < Blatt < Hinweis < Alarm < Nachtabdunklung.
 
 ## Fläche heißt tippbar
-- Alles Tippbare hat eine Fläche; der Rang zeigt sich an Größe und Deckkraft: Hauptaktion `tile` deckend (aktiv `ink`), Nebenaktion (Kreis 44 px, rechts oben im Kartenkopf) und Chips `tile` 55 %, ohne Umriss.
+- Alles Tippbare hat eine Fläche; der Rang zeigt sich an Größe und Deckkraft: Hauptaktion `tile` deckend (aktiv `ink`), Nebenaktion (siehe „Nebenaktionen“) und Chips `tile` 55 %, ohne Umriss.
 - Reine Anzeigen haben keine Fläche, nur eine Haarlinie. „Läuft/aktiv“ zeigt das Symbol in `on` und das Wort in `ink` fett – nie die dunkle `ink`-Füllung, die heißt „gewählt“.
 - Einträge, die eine Ansicht öffnen, sind Bedienelemente und tragen rechts einen Pfeil ›.
 - Keine eigene Logik: Was ein Eintrag kann, bestimmt allein der Loxone-Baustein (Standardbefehle).
 
 ## Bewegung
 
-- Dezent und abschaltbar: alle Dauern sind `anim-*` × `--anim-scale`; „Animationen aus“ in der Config bzw. `prefers-reduced-motion` setzt 0. Neue Animationen hängen an `html.ianim`.
+Bewegung bestätigt eine Handlung oder zeigt eine Richtung, nie Schmuck. Zielgerät ist das schwächste Panel (Shelly X2i, Android-WebView 131): was dort ruckelt, gibt es nicht.
+
+**Drei Stufen** (Gerät → Effekte → Animation; das Gerät setzt `data-motion` am `html`):
+
+| Stufe | Bedeutung | Standard für |
+|---|---|---|
+| **Keine** (`off`) | Zustände wechseln sofort. Nur Informationen, die sich selbst bewegen (Fortschritt), springen in Schritten. | „Bewegung reduzieren“ des Geräts gilt immer als Keine (`--anim-scale` 0) |
+| **Mittel** (`mid`) | Nur Ein- und Ausblenden und kurze Bestätigungen am bedienten Element. Keine Wege über den Bildschirm. | Shelly und andere schwache Panels |
+| **Viel** (`full`) | Zusätzlich räumliche Übergänge: Zoom Kachel → Detail, Tab gleitet aus seiner Richtung. | Tablets, Handys |
+
+Abfrage im Code nur über `motionLvl()` (liefert `off`, `mid` oder `full`, Reduzieren eingerechnet); `zoomOn()` heißt „Stufe Viel“. Symbol-Animationen hängen zusätzlich an `html.ianim` („Animierte Symbole“).
+
+**Zuordnung:**
+
+| Element | Keine | Mittel | Viel |
+|---|---|---|---|
+| Kacheln beim Seitenwechsel | sofort | einblenden (`opacity`, `anim-med`) | einblenden |
+| Tabwechsel | sofort | einblenden | Karte gleitet 28 px aus der Tab-Richtung, 200 ms |
+| Kachel → Detail, zurück | sofort | einblenden | Zoom-Fläche (`anim-zoom`) |
+| Blatt (Status, Wetter, PIN) öffnen | sofort | einblenden, `scale(.97)`, 220 ms | zoomt aus dem angetippten Element |
+| Blatt schließen | sofort | ausblenden, 8 px nach unten, 160 ms | zoomt zurück, 200 ms |
+| Menü öffnen / Tippen daneben | sofort | ein- und ausblenden, 120 ms | wie Mittel |
+| Wert nach −/+ (Sollwert, Dimmer, Lautstärke, Stellwert) | neue Zahl | geänderte Ziffern rollen in Schrittrichtung, 450 ms | wie Mittel |
+| Restzeit-Balken auf der Kachel | steht, folgt den Server-Meldungen | ein Schritt je Sekunde | gleitet |
+| Tippen auf Kachel/Taste | Deckkraft 85 % | Deckkraft 85 % | dazu `scale(.97)`, kleine Kreise und Tabs `scale(.92–.94)` |
+| Tippen auf Listenzeile | Deckkraft 85 % | wie Keine | wie Keine (Skalieren ruckelt beim Scrollen) |
+| Energiefluss | stehende Winkel in Flussrichtung | laufende Punkte | wie Mittel |
+| Befehl gesendet, noch nicht bestätigt | Deckkraft 55 % | Deckkraft 55 % | pulsiert bis zur Bestätigung |
+| Heizung/Kühlung aktiv (Leuchten hinter dem Ist-Wert) | steht | atmet 4 × 3,5 s, dann still | wie Mittel |
+
+**Regeln für neue Bewegung:**
+
+- Nur `transform` und `opacity`, eine Ebene statt vieler (z. B. das Raster als Ganzes, nicht jede Kachel). Kein animiertes `filter`, kein `backdrop-filter` über laufendem Kamerabild (Tasten dort: dichtere Fläche), keine Schatten- oder `clip-path`-Animation, keine Seitenkopien (View Transitions).
+- Dauern über die Tokens `anim-fast` (120), `anim-med` (220), `anim-zoom` (240), `anim-slow` (420); die festen Werte der Tabelle (160, 200, 450 ms) sind Ausnahmen mit Grund. Das Abdunkeln beim Tippen ist Rückmeldung, keine Bewegung – es gilt auf jeder Stufe und kommt ohne Übergang. Kurven: auf `cubic-bezier(.2,0,0,1)`, zu `cubic-bezier(.4,0,1,1)`.
+- Schließen spiegelt Öffnen. Ein Element, das weich kommt, geht weich (gleiche Stufe).
+- Rückmeldung nur auf eigenes Handeln: Live-Werte vom Server wechseln still. Rollende Ziffern nur nach −/+ am selben Gerät.
+- Dauerbewegung (pulsieren, atmen, gleiten über Minuten) nur, wenn sie Information trägt, und nur auf dem betroffenen Element. Laufende Vorgänge flackern nicht: kein Aufblinken bei jeder Sekunde Countdown.
+- Jede neue Animation bekommt eine Zeile in der Tabelle oben und wird am X2i (960 × 480) auf Ruckeln geprüft, bevor sie in „Mittel“ läuft.
+- Nicht gebaut, weil unpassend: gestaffeltes Einblenden, morphende Symbole, Ziehen zum Dimmen auf der Kachel, Glas-Optik.
+
+**Restzeit-Balken:** Läuft ein Vorgang mit bekanntem Ende (Treppenlicht, am Panel gestartete Bewässerung), liegt unten an der Kachel ein 3 px hoher Balken in `on` auf `tile`-Ton; er schrumpft nach links. Die Restzeit steht weiter als Text im Zustand. Der Server liefert `timer {left, total}` in Sekunden.
+
 - **Energiefluss, Aufbau:** Kreis mit 2 bis 6 Knoten (Netz oben), Name 13 px in `ink-2`, Wert 20 px in `ink`; Ringe in `good-txt`/`on`/`crit-txt`, Linien `ink-2` 70 %. Ladestand steht hinter dem Namen des Speichers und wird nie gekürzt. Gruppen tragen am Ring einen Kreis 22 px in `ink` mit Winkel › und öffnen eine eigene Seite (Kopf: Pfad und Gruppenname, Zurück je Ebene). Dort steht statt der Hauswerte die Summe der Gruppe („… gesamt“ bzw. „… liefert“). Bei einem oder mehr als 6 Einträgen Liste (siehe „Listen“). Fehlt ein Wert, steht „–“, auch in der Summe.
 - Energiefluss je Animationsstufe: „Viel“ und „Mittel“ zeigen laufende Punkte (Bewegung = Flussrichtung, also Information), als HTML-Overlay mit `transform`/`opacity`, damit sie auf dem Compositor laufen. „Keine“ zeigt stehende Chevrons in Flussrichtung und Rollenfarbe (2/3/4 Stück bei < 1 / < 2,5 / ≥ 2,5 kW) plus eine einmalige kurze Helligkeitswelle nur bei Richtungs- oder deutlicher Wertänderung. Linien ohne Fluss zeigen nichts.
-- Kachel-Einblendung nur über `opacity` (schwache Panel-Hardware wie Shelly). Tippen: `scale(.97)`. Zoom Kachel → Detail `anim-zoom`.
 
 ## Ikonografie
 
@@ -156,12 +206,12 @@ Ein Standard für alle Listen im Panel (Szenen, Zentral-Mitglieder, Fenster, Wec
 
 - Zwei Ebenen: dunkle Seitenleiste (`cfg-bezel`) und heller Inhalt (`cfg-bg`) mit Karten (`cfg-panel`, `r-l`, `shadow-cfg`) in Masonry-Spalten.
 - **Seitenleiste:** oben die Marke (28 px, `marke-klein`) mit „tilebert“, ohne Zusatz „Konfiguration“ (den Ort zeigen Favicon, Fenstertitel und Hauptnavigation); die Zeile hat 4 px Innenabstand oben, Marke, Überschriften und Karten stehen auf einer linken Kante; die Marke ist ein Knopf zur Übersicht (aria-label „tilebert – Übersicht“). Der Abschnittstitel „PANELS“ steht 28 px unter der Markenzeile (Lücke 14 px + `margin-top` 14 px). Unten steht die Version einzeilig nur als Nummer („0.20.39“); Commit und Installationszeit nur im `title`.
-- Eine gemeinsame Speicherleiste unten. Der Speichern-Knopf ist `cfg-prim`; bei Erfolg wird er 2 s grün mit „✓ Gespeichert“, bei Fehler rot.
+- **Zwei Speicherwege:** Panel-Inhalt (Profile, Tabs, Kacheln, Aussehen) speichert die gemeinsame Speicherleiste unten. Karten mit eigener Server-Einstellung (Miniserver, Wetter, Audio, Kalender, Symbole, Benachrichtigungen, Diagnose, Geräte) speichern über einen eigenen Knopf unten in der Karte mit Meldung daneben. Beide melden gleich: 2 s grün „✓ Gespeichert“, bei Fehler rot.
 - Lange Einstellungsblöcke sind zusammenklappbar; selten Genutztes eingeklappt.
 - **Seitenkopf mit Untermenü:** eine Zeile `.pagehead`. Links der Objektname (22 px, einzeilig mit …, voller Name im `title`), davor optional eine Art-Marke (11 px Versalien, `muted`, z. B. „PANEL“). Mit 16 px Abstand, mittig ausgerichtet, folgt das Untermenü als Pillen (32 px, aktiv `prim`, bei Touch bzw. bis 760 px Breite unsichtbar auf 44 px erweitert); das Menü schrumpft nie, bei Platzmangel bricht es in die nächste Zeile. Einen Titel gibt es nur, wenn die Hauptnavigation den Ort nicht schon zeigt (Panel ja; System und Geräte nein – dort gleicher Kopf ohne Titel, gleiche Pillen). Bis 760 px steht das Menü in eigener Zeile unter dem Namen und scrollt seitlich.
 - **Dichte Editor-Spalte** (Raster-Editor, Seitenleisten von Editoren): Bedienelemente 32 px am Desktop, 44 px bei Touch bzw. bis 760 px Breite.
 - Die Config ist für PC/Monitor optimiert. Icon-Knöpfe haben trotzdem mindestens 44 × 44 px Trefferfläche (Tablets, Standalone-Geräte); Textknöpfe dürfen 32–40 px hoch sein.
-- **Speichermodell:** Primär (`cfg-prim` gefüllt, Schrift `prim-ink`) ist nur „Speichern“ in der Speicherleiste – und „Weiter“ in Assistenten. Alles andere ist Nebenaktion: Fläche `field`, Rand `line`, Schrift `fg`. Sofort wirkende Aktionen (Test-Ton, Passwort, Log, Geräteaktionen …) tragen ein kleines Blitz-Symbol (11 px) mit Hinweis „Wirkt sofort“. Gefährliches (Entfernen, Löschen): `.btn.del` – Schrift `crit`, rote Kontur, keine Füllung, rechts abgesetzt bzw. in eigener Zeile mit Trennlinie; Rückfrage oder Rückgängig nach „Standards für Bedienmuster“. Zurücksetzen bleibt neutral (`.minibtn`); fragt es nach, ist erst der Bestätigen-Knopf im Dialog rot.
+- **Speichermodell:** Primär (`cfg-prim` gefüllt, Schrift `prim-ink`) ist nur „Speichern“ – in der Speicherleiste oder unten in einer Karte mit eigenem Speicherweg – und „Weiter“ in Assistenten. Alles andere ist **Zweitaktion** (nicht zu verwechseln mit den Nebenaktionen der Detailansicht): Fläche `field`, Rand `line`, Schrift `fg`. Sofort wirkende Aktionen (Test-Ton, Passwort, Log, Geräteaktionen …) tragen ein kleines Blitz-Symbol (11 px) mit Hinweis „Wirkt sofort“. Gefährliches (Entfernen, Löschen): `.btn.del` – Schrift `crit`, rote Kontur, keine Füllung, rechts abgesetzt bzw. in eigener Zeile mit Trennlinie; Rückfrage oder Rückgängig nach „Standards für Bedienmuster“. Zurücksetzen bleibt neutral (`.minibtn`); fragt es nach, ist erst der Bestätigen-Knopf im Dialog rot.
 - **Auswahl:** Ausgewählt = 2 px Ring in `prim` (ohne Layoutsprung) plus Häkchen-Quadrat 18 px (`radius-round`) oben rechts in `prim`, Häkchen in `prim-ink`; an Pillen als 16-px-Marke an der Ecke. Kleine Wahlfelder (< 44 px) und Tab-Chips nur Ring. Akzent-/Orangetöne sind für „ausgewählt“ nicht erlaubt.
 - **Karten:** Eine einzelne Karte füllt die Breite; Text steht immer in Karten; jeder Aufklapper trägt denselben Pfeil ›. Hilfe „?“ öffnet ein schwebendes Popover (`r-m`) statt Inhalt zu verschieben.
 - **Feldhilfe:** Braucht ein einzelnes Feld mehr als einen Satz Erklärung, steht der Text als `p.fhelp` direkt im `.field` (Feldname `.lbl` mit `id`); `helpify` setzt daraus ein „?“ (`.qhelp`, aria-label „Hilfe zu „<Feld>““, `aria-expanded`/`aria-controls`) hinter den Feldnamen und öffnet das schwebende `.qpop`. Kein ⓘ und kein `title` als einzige Hilfe.
@@ -171,7 +221,7 @@ Ein Standard für alle Listen im Panel (Szenen, Zentral-Mitglieder, Fenster, Wec
 
 ## Standards für Bedienmuster
 
-Gilt für die Config (`config.html`), Grundsätze auch für das Panel. Neue Elemente nutzen diese Bausteine, keine eigenen Varianten. Prüfskript: `audit/scripts/standards-0238.mjs`.
+Gilt für die Config (`config.html`), Grundsätze auch für das Panel. Neue Elemente nutzen diese Bausteine, keine eigenen Varianten.
 
 **Grundsatz Panel:** tilebert schaltet und informiert, konfiguriert nicht. Einstellen gehört in die Config (Ausnahme: Einrichtung am Standalone-Gerät).
 
